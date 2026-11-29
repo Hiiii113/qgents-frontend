@@ -56,7 +56,7 @@ export class ErrorBoundary extends Component<Props, State> {
           <p className="sub">{error.message || '发生未知错误，请重试或刷新页面。'}</p>
           <div className="row row--tight">
             <Button
-              variant="quiet"
+              variant="link"
               onClick={this.handleReset}
               icon={<Icon name="refresh" size={15} />}
             >

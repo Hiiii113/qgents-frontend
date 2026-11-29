@@ -48,7 +48,7 @@ export const T = {
   // 线：低透明头发丝细线
   line: PRIMITIVES.hairline,
   lineStrong: PRIMITIVES.hairlineStrong,
-  // 焦点与链接：低饱和石板蓝，不铺大面积
+  // 焦点与链接：中性深灰
   mark: PRIMITIVES.accent,
   markStrong: PRIMITIVES.accentStrong,
   markSoft: PRIMITIVES.accentSoft,

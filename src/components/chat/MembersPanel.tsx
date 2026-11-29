@@ -58,10 +58,10 @@ export function MembersPanel({
       <div className="members-panel__body">
         {pending ? <Skeleton rows={4} /> : null}
         {!pending && error ? (
-          <div className="members-panel__error">
+          <div className="err-block">
             <p className="err">{formatApiError(error)}</p>
             <Button
-              variant="quiet"
+              variant="link"
               size="sm"
               onClick={onRetry}
               icon={<Icon name="refresh" size={15} />}

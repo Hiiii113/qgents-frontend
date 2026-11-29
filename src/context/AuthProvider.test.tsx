@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { App as AntdApp } from 'antd'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { authApi } from '@/api/auth'
 import { useCurrentTeamId, useAppUiStore } from '@/store/appUiStore'
@@ -51,11 +52,13 @@ function SessionView() {
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
-    <QueryClientProvider client={client}>
-      <AuthProvider>
-        <SessionView />
-      </AuthProvider>
-    </QueryClientProvider>,
+    <AntdApp>
+      <QueryClientProvider client={client}>
+        <AuthProvider>
+          <SessionView />
+        </AuthProvider>
+      </QueryClientProvider>
+    </AntdApp>,
   )
   return client
 }
@@ -91,4 +94,16 @@ it('clears team context and cached data when logging out', async () => {
   fireEvent.click(screen.getByRole('button', { name: '退出' }))
   await waitFor(() => expect(screen.getByText('未登录:无团队')).toBeInTheDocument())
   expect(client.getQueryData(['teams', 'mine'])).toBeUndefined()
+})
+
+it('still logs out locally and warns through the themed message when the server revoke fails', async () => {
+  localStorage.setItem('qgents_access_token', 'test-token')
+  localStorage.setItem('qgents_refresh_token', 'test-refresh-token')
+  vi.spyOn(authApi, 'me').mockResolvedValue(me)
+  vi.spyOn(authApi, 'logout').mockRejectedValue(new Error('network down'))
+  setup()
+  await screen.findByText('小林:t2')
+  fireEvent.click(screen.getByRole('button', { name: '退出' }))
+  expect(await screen.findByText('已退出登录，但服务端未能确认撤销')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByText('未登录:无团队')).toBeInTheDocument())
 })

@@ -1,3 +1,12 @@
+/**
+ * 启动兜底页：品牌标记 + 一句状态 + 一个动作。
+ * 层级见 styles/layers.css 的层顺序声明。
+ */
+
+/* 层顺序的权威声明在 styles/layers.css；这里同序重复，保证单文件自身不会排出错误的层。 */
+@layer tokens, base, ui, pages;
+
+@layer pages {
 .startup {
   display: grid;
   place-items: center;
@@ -7,10 +16,14 @@
   color: var(--ink-900);
 }
 .startup__inner {
-  width: min(100%, 440px);
   display: grid;
   gap: var(--s-3);
   justify-items: start;
-  border-left: 2px solid var(--line-strong);
-  padding-left: var(--s-6);
+  width: min(100%, 440px);
+  padding: var(--s-8);
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+
 }

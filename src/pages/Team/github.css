@@ -1,10 +1,13 @@
-/* GitHub：集成状态卡与可访问仓库表。 */
+/* GitHub：集成状态卡与可访问仓库表。
+ * 层级见 styles/layers.css 的层顺序声明。 */
+
+/* 层顺序的权威声明在 styles/layers.css；这里同序重复，保证单文件自身不会排出错误的层。 */
+@layer tokens, base, ui, pages;
+
+@layer pages {
 
 .github-page .section + .section {
   margin-top: var(--s-8);
-}
-.github-page__card {
-  max-width: none;
 }
 .gh-conn {
   display: flex;
@@ -48,10 +51,29 @@
   padding-bottom: 11px;
 }
 
-.github-page__repos .table__row {
-  grid-template-columns: minmax(0, 2.4fr) 120px 90px 130px;
+.gh-repo-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
 }
-
+.gh-repo-cell__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--r-sm);
+  background: var(--surface-sunken);
+  color: var(--ink-500);
+}
+.gh-repo-cell__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .github-page__open {
   display: inline-flex;
   align-items: center;
@@ -73,7 +95,6 @@
   .gh-conn {
     flex-wrap: wrap;
   }
-  .github-page__repos .table__row {
-    grid-template-columns: minmax(0, 1fr);
-  }
+}
+
 }

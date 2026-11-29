@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { PATHS } from '@/routes/paths'
 import { useAuth } from '@/context/AuthContext'
@@ -25,10 +26,11 @@ interface RailItem {
 
 /**
  * 64px 竖轨：项目视图（聊天/Agent/记忆/Skill/代码）与团队视图（项目/成员/GitHub）
- * 换组显示；设置永远在底部；当前项用 2px 朱砂竖条标记。
+ * 换组显示；设置永远在底部；当前项用浅灰底色标记。
  */
 export function Rail({ mode, teamId, projectId, meOpen, onOpenMe, onCloseMe }: RailProps) {
   const navigate = useNavigate()
+  const meTriggerRef = useRef<HTMLButtonElement>(null)
   const { user } = useAuth()
   const home = teamId ? PATHS.teamDetail(teamId) : PATHS.APP
 
@@ -86,6 +88,7 @@ export function Rail({ mode, teamId, projectId, meOpen, onOpenMe, onCloseMe }: R
         <div className="anchored">
           <button
             type="button"
+            ref={meTriggerRef}
             className="rail__me"
             aria-label="打开个人菜单"
             aria-haspopup="dialog"
@@ -94,7 +97,7 @@ export function Rail({ mode, teamId, projectId, meOpen, onOpenMe, onCloseMe }: R
           >
             <Avatar name={name} src={user?.avatarUrl} />
           </button>
-          {meOpen ? <MeMenu open={meOpen} onClose={onCloseMe} /> : null}
+          {meOpen ? <MeMenu open={meOpen} onClose={onCloseMe} anchorRef={meTriggerRef} /> : null}
         </div>
       </div>
     </nav>

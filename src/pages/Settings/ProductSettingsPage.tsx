@@ -352,7 +352,9 @@ function Security() {
         </div>
         <div className="kv__row">
           <span className="kv__k">当前账号</span>
-          <span className="kv__v mono">{user?.email ?? '—'}</span>
+          <span className="kv__v mono">
+            {user?.email ? <span>{user.email}</span> : <span className="meta">未填写</span>}
+          </span>
         </div>
         <div className="kv__row">
           <span className="kv__k">退出登录</span>

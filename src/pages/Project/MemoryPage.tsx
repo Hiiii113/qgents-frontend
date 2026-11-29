@@ -120,7 +120,7 @@ export default function MemoryPage() {
                 </ul>
               </nav>
             ) : null}
-            <article className="doc memory-doc">
+            <article className="doc memory-doc md">
               <Markdown remarkPlugins={[remarkGfm]} components={components}>
                 {content}
               </Markdown>

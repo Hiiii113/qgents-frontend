@@ -1,6 +1,6 @@
 import { AuthContext, type AuthSession, type AuthContextValue } from './AuthContext'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { message } from 'antd'
+import { App } from 'antd'
 import type { User } from '@/types'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAppUiStore } from '@/store/appUiStore'
@@ -19,6 +19,7 @@ const ACCESS_TOKEN_KEY = 'qgents_access_token'
 const REFRESH_TOKEN_KEY = 'qgents_refresh_token'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const { message } = App.useApp()
   const queryClient = useQueryClient()
   const [user, setUser] = useState<User | null>(null)
   const [hasTeam, setHasTeam] = useState(false)
@@ -157,7 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       endLogout()
     }
-  }, [queryClient])
+  }, [queryClient, message])
 
   // ──── 把登录/注册结果一次性写入 state，供 LoginPage 在 navigate 的同一同步块内调用 ────
   const completeAuth = useCallback((session: AuthSession) => {

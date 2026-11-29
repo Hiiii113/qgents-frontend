@@ -104,10 +104,9 @@ export default function GithubPage() {
                   description={formatApiError(connections.error)}
                   action={
                     <Button
-                      variant="ghost"
-                      size="sm"
+                      variant="link"
                       onClick={() => void connections.refetch()}
-                      icon={<Icon name="refresh" size={14} />}
+                      icon={<Icon name="refresh" size={15} />}
                     >
                       重试
                     </Button>
@@ -195,28 +194,34 @@ export default function GithubPage() {
                   layout="plain"
                   className="github-page__repos"
                   columns={['仓库', '默认分支', '可见性', '']}
+                  widths={['minmax(0, 2.4fr)', 130, 96, 136]}
                 >
                   {repositories.data.map((repository) => (
                     <TableRow key={`${repository.installationId}-${repository.repositoryId}`}>
                       <TableCell>
-                        <a
-                          className="name mono"
-                          href={repository.htmlUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          {repository.fullName}
-                        </a>
+                        <span className="gh-repo-cell">
+                          <span className="gh-repo-cell__icon" aria-hidden>
+                            <Icon name="repo" size={14} />
+                          </span>
+                          <a
+                            className="name mono gh-repo-cell__name"
+                            href={repository.htmlUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {repository.fullName}
+                          </a>
+                        </span>
                       </TableCell>
-                      <TableCell className="mono">{repository.defaultBranch ?? '—'}</TableCell>
                       <TableCell>
-                        {repository.privateRepository ? (
-                          <Tag tone="readonly" icon="lock">
-                            私有
-                          </Tag>
-                        ) : (
-                          <Tag icon="eye">公开</Tag>
-                        )}
+                        {repository.defaultBranch ? (
+                          <span className="name mono">{repository.defaultBranch}</span>
+                        ) : null}
+                      </TableCell>
+                      <TableCell>
+                        <span className="name">
+                          {repository.privateRepository ? '私有' : '公开'}
+                        </span>
                       </TableCell>
                       <TableCell end>
                         <a

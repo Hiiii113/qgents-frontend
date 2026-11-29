@@ -1,6 +1,12 @@
 /**
- * 应用外壳：64px 竖轨 + 56px 顶栏 + 内容区。
+ * 应用外壳：64px 竖轨 + 50px 顶栏 + 内容区。
+ * 层级见 styles/layers.css 的层顺序声明。
  */
+
+/* 层顺序的权威声明在 styles/layers.css；这里同序重复，保证单文件自身不会排出错误的层。 */
+@layer tokens, base, ui, pages;
+
+@layer pages {
 
 .shell {
   display: grid;
@@ -68,7 +74,7 @@
 }
 .rail__btn[aria-current='page'] {
   color: var(--ink-900);
-  background: rgba(24, 24, 27, 0.065);
+  background: var(--mark-soft);
   font-weight: 500;
 }
 .rail__me {
@@ -132,20 +138,6 @@
   display: inline-flex;
   align-items: center;
 }
-.popover.popover--me {
-  position: fixed;
-  left: 72px;
-  bottom: 12px;
-  top: auto;
-  right: auto;
-}
-@media (max-width: 900px) {
-  .popover.popover--me {
-    left: var(--s-2);
-    bottom: auto;
-    top: 56px;
-  }
-}
 .crumb {
   display: inline-flex;
   align-items: center;
@@ -198,26 +190,28 @@
   padding: 0 8px 0 10px;
   background: var(--surface-sunken);
   border: 1px solid transparent;
-  border-radius: 8px;
-  color: var(--ink-400);
+  border-radius: var(--r-md);
+  color: var(--ink-500);
   transition:
     width var(--d-base) var(--ease),
     background-color var(--d-fast) var(--ease),
-    border-color var(--d-fast) var(--ease);
+    border-color var(--d-fast) var(--ease),
+    box-shadow var(--d-fast) var(--ease);
 }
 .searchbox:hover {
-  background: rgba(24, 24, 27, 0.065);
+  background: var(--mark-soft);
 }
 .searchbox.is-open,
 .searchbox:focus-within {
   width: 260px;
   background: var(--surface);
-  border-color: var(--line-strong);
+  border-color: var(--ink-900);
+  box-shadow: 0 0 0 3px var(--mark-soft);
   color: var(--ink-900);
 }
 .searchbox__icon {
   flex: none;
-  color: var(--ink-400);
+  color: var(--ink-500);
 }
 .searchbox input {
   flex: 1;
@@ -231,6 +225,7 @@
   font-size: var(--t-sm);
 }
 .searchbox input:focus {
+  box-shadow: none;
   outline: none;
 }
 .searchbox__clear {
@@ -249,28 +244,8 @@
   background: var(--surface-sunken);
   color: var(--ink-900);
 }
-.searchbox__kbd {
-  flex: none;
-  font-family: var(--mono);
-  font-size: 11px;
-  line-height: 1;
-  color: var(--ink-400);
-  border: 1px solid var(--line);
-  border-radius: var(--r-xs);
-  padding: 2px 5px;
-  background: var(--surface);
-}
 .menu__item.is-active {
   background: var(--surface-sunken);
-}
-kbd {
-  font-family: var(--mono);
-  font-size: var(--t-xs);
-  color: var(--ink-400);
-  border: 1px solid var(--line);
-  border-radius: var(--r-xs);
-  padding: 1px 4px;
-  background: var(--surface);
 }
 .bellbtn {
   position: relative;
@@ -290,6 +265,8 @@ kbd {
   display: none;
 }
 .canvas {
+  /* 固定到中阀：≤1100 时左右两列脱离文档流，自动布局会把画布塞进第一列 auto。 */
+  grid-column: 2;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
@@ -300,10 +277,6 @@ kbd {
   max-width: 1160px;
   margin-inline: auto;
   animation: qg-page-in var(--d-base) var(--ease);
-}
-.view--chat {
-  padding: 0;
-  max-width: none;
 }
 
 /* ---------- 公告条 ---------- */
@@ -351,10 +324,6 @@ kbd {
   justify-content: space-between;
   padding: var(--s-4) var(--s-4) var(--s-2);
 }
-.context__title {
-  font-size: var(--t-ui);
-  font-weight: 600;
-}
 .context__search {
   padding: 0 var(--s-4) var(--s-3);
 }
@@ -362,78 +331,6 @@ kbd {
   height: 32px;
   min-height: 32px;
   background: var(--surface);
-}
-.grouplist {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 0 var(--s-2);
-  overflow-y: auto;
-  flex: 1;
-}
-.grouprow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-  width: 100%;
-  text-align: left;
-  padding: 9px 10px;
-  background: none;
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
-  cursor: pointer;
-  color: var(--ink-900);
-  transition:
-    background-color var(--d-fast) var(--ease),
-    border-color var(--d-fast) var(--ease);
-}
-.grouprow:hover {
-  background: rgba(24, 24, 27, 0.04);
-}
-.grouprow[aria-current='true'] {
-  background: var(--surface);
-  border-color: transparent;
-  box-shadow: var(--shadow-sm);
-}
-.grouprow__name {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-  font-size: var(--t-ui);
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.grouprow__meta {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-width: 0;
-  font-size: var(--t-xs);
-  color: var(--ink-400);
-}
-.grouprow__preview {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.grouprow time {
-  flex: none;
-  font-family: var(--mono);
-  font-size: var(--t-xs);
-  white-space: nowrap;
-}
-.grouprow time[data-fresh] {
-  color: var(--ink-700);
-}
-.context__empty {
-  padding: var(--s-4);
-  font-size: var(--t-sm);
-  color: var(--ink-400);
 }
 /* 群聊 / 私聊切换放在列头，标题位置让给页签。 */
 .context__tabs {
@@ -472,7 +369,7 @@ kbd {
     border-color var(--d-fast) var(--ease);
 }
 .dmrow:hover {
-  background: rgba(24, 24, 27, 0.04);
+  background: var(--mark-soft);
 }
 .dmrow[aria-current='true'] {
   border-color: transparent;
@@ -554,10 +451,6 @@ kbd {
   gap: var(--s-2);
   padding: var(--s-4) var(--s-4) var(--s-2);
 }
-.sidepanel__kicker {
-  font-size: var(--t-xs);
-  color: var(--ink-400);
-}
 .sidepanel__title {
   font-size: var(--t-ui);
   font-weight: 600;
@@ -612,12 +505,6 @@ kbd {
       qg-slide-in var(--d-base) var(--ease),
       qg-fade-in var(--d-base) var(--ease);
   }
-  .searchbtn {
-    min-width: 0;
-  }
-  .searchbtn span {
-    display: none;
-  }
   .ctx-toggle {
     display: inline-flex;
   }
@@ -665,15 +552,6 @@ kbd {
     font-size: var(--t-xs);
     white-space: nowrap;
   }
-  .rail__btn[aria-current='page']::before {
-    left: 2px;
-    right: 2px;
-    top: auto;
-    bottom: -1px;
-    width: auto;
-    height: 2px;
-    border-radius: 2px 2px 0 0;
-  }
   .rail__me {
     margin: 0 auto;
   }
@@ -684,19 +562,35 @@ kbd {
   .appbar {
     padding: 0 var(--s-3);
   }
+  /* 窄屏搜索框让出宽度：不再固定 220px，随可用空间收缩，右侧按钮不换行。 */
+  .appbar__right {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .searchbox,
+  .searchbox.is-open,
+  .searchbox:focus-within {
+    flex: 1 1 120px;
+    width: auto;
+    max-width: 220px;
+    min-width: 0;
+  }
+  .ctx-toggle {
+    flex: none;
+    white-space: nowrap;
+  }
   .banner-bar {
     padding: 8px var(--s-4);
     flex-wrap: wrap;
   }
-  .view {
+  .view:not(.view--chat) {
     padding: var(--s-5) var(--s-4) var(--s-8);
   }
 }
 @media (max-width: 760px) {
-  .searchbtn {
-    display: none;
-  }
   .crumb__label {
     display: none;
   }
+}
+
 }

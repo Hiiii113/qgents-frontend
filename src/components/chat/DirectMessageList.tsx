@@ -41,7 +41,7 @@ export function DirectMessageList({
       {visible.map((item) => {
         const unread = item.unreadCount ?? 0
         const preview = chatPreview(item.lastMessage?.text ?? '')
-        const at = item.latestActivityAt ?? item.lastMessageAt
+        const at = item.latestActivityAt
         return (
           <li key={item.id}>
             <button

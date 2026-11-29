@@ -71,7 +71,6 @@ function append(
     text: chatMessageText(item),
     senderName: item.senderName ?? '',
   }
-  conversation.lastMessageAt = item.createdAt
   conversation.latestActivityAt = item.createdAt
   return item
 }
@@ -83,7 +82,6 @@ function create(projectId: string, peer: DirectPeer): DirectConversation {
     projectId,
     peer,
     lastMessage: null,
-    lastMessageAt: null,
     latestActivityAt: createdAt,
     createdAt,
     unreadCount: 0,

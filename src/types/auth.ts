@@ -48,14 +48,6 @@ export interface AuthResponse {
   user: User
 }
 
-// POST /auth/refresh 响应
-export interface RefreshResponse {
-  accessToken: string
-  accessTokenExpiresIn: number
-  refreshToken: string
-  refreshTokenExpiresIn: number
-}
-
 // POST /me/avatar/credential 响应（ 头像直传凭证，流程镜像  附件凭证）
 export interface AvatarCredential {
   // 对象键 avatars/{userId}/{uuid}.{ext}，confirm 时原样回传，客户端不得自造

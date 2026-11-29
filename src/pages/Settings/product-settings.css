@@ -1,4 +1,11 @@
-/* 产品设置：账户资料卡、团队切换行与安全键值行。 */
+/* 产品设置：账户资料卡、团队切换行与安全键值行。
+ * 页面容器在这里定义整页宽度，分组与卡片不再各自限宽。
+ * 层级见 styles/layers.css 的层顺序声明。 */
+
+/* 层顺序的权威声明在 styles/layers.css；这里同序重复，保证单文件自身不会排出错误的层。 */
+@layer tokens, base, ui, pages;
+
+@layer pages {
 
 /* 头像行：圆形头像与更换按钮并排，不重复名字与邮箱。 */
 .account-avatar {
@@ -12,13 +19,9 @@
 .product-settings {
   max-width: 780px;
 }
-.product-settings .setting-group {
-  max-width: none;
-}
 
 /* 团队列表：首字母字牌 + 名称，与项目卡保持同一套视觉语言。 */
 .product-settings .teamlist {
-  max-width: none;
   gap: var(--s-2);
 }
 .teamrow__id {
@@ -58,4 +61,6 @@
   .product-settings .kv__v {
     justify-content: flex-start;
   }
+}
+
 }

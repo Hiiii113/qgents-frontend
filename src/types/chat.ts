@@ -5,7 +5,6 @@ export interface ChatGroup {
   title: string
   createdAt?: string
   createdBy?: string
-  lastMessageAt?: string | null
   memberCount?: number
   unreadCount?: number
   mentionedUnread?: number

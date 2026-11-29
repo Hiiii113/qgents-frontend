@@ -25,10 +25,7 @@ export const skillApi = {
       body,
     })
   },
-  /** 获取 / 编辑草稿或审核中内容 */
-  getById(projectId: string, skillId: string) {
-    return request<Skill>(`/projects/${projectId}/skills/${skillId}`)
-  },
+  /** 编辑草稿或审核中内容 */
   patch(projectId: string, skillId: string, payload: UpdateSkillPayload) {
     return request<Skill>(`/projects/${projectId}/skills/${skillId}`, {
       method: 'PATCH',
