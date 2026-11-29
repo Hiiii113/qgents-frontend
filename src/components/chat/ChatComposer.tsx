@@ -24,12 +24,10 @@ type Attachment = { id: string; file: File }
 
 const memberKey = (member: ChatMember) => `${member.memberType}:${member.id}`
 
-/** 昵称可重复：只有草稿里仍按独立词出现 @昵称，才把它算作这次提及。 */
+/** 昵称可重复：已从列表选中的成员，只要草稿里仍保留独立的 @昵称（允许紧跟在中文或英文后），就算作这次提及。 */
 function containsMention(text: string, name: string) {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(`(?:^|[\\s，。！？、,!?;；:：])@${escaped}(?=$|[\\s，。！？、,!?;；:：])`).test(
-    text,
-  )
+  return new RegExp(`@${escaped}(?=$|[\\s，。！？、,!?;；:：])`).test(text)
 }
 
 function readDraft(key?: string): { text: string; selected: string[] } {
