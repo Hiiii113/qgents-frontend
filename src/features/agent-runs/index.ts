@@ -7,6 +7,4 @@ export {
   type AgentRunConnectionStatus,
   type AgentRunSegment,
   type AgentRunStatus,
-  type AgentRunTool,
-  type AgentRunToolState,
 } from './types'

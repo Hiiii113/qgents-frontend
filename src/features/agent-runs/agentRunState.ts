@@ -3,8 +3,6 @@ import {
   type AgentRun,
   type AgentRunSegment,
   type AgentRunStatus,
-  type AgentRunTool,
-  type AgentRunToolState,
 } from './types'
 
 /** REST 快照 / agent-run.snapshot 帧里 run 的原样字段。 */
@@ -21,7 +19,8 @@ export interface AgentRunSnapshot {
   seq: number
   revision: number
   segments: AgentRunSegment[]
-  tools: AgentRunTool[]
+  /** 后端映射的动态状态文案；终态为 null。 */
+  activity: string | null
   result: string | null
   createdAt: string | null
 }
@@ -40,18 +39,14 @@ interface AgentRunEventBase {
 
 export type AgentRunStreamEvent =
   | { kind: 'snapshot'; run: AgentRunSnapshot }
-  | { kind: 'updated'; run: AgentRunEventBase; revision: number }
   | {
-      kind: 'tool'
+      kind: 'updated'
       run: AgentRunEventBase
       revision: number
-      phase: 'started' | 'finished'
-      toolCallId: string
-      tool: string
-      ok: boolean | null
-      /** started 时带工具入参；finished 时带工具结果。 */
-      input: string | null
-      output: string | null
+      /** 最新动态状态文案；终态为 null。 */
+      activity: string | null
+      /** 工具开始等场景：当前轮已流出的过渡文字作废，前端同步清掉。 */
+      clearText: boolean
     }
   | {
       kind: 'delta'
@@ -97,8 +92,6 @@ const STATUSES: readonly AgentRunStatus[] = [
   'SUCCEEDED',
   'FAILED',
 ]
-
-const TOOL_STATES: readonly AgentRunToolState[] = ['running', 'ok', 'failed', 'done']
 
 type Json = Record<string, unknown>
 
@@ -179,30 +172,6 @@ function readSegments(value: unknown): AgentRunSegment[] {
   return segments
 }
 
-function readTool(value: unknown): AgentRunTool | null {
-  const record = asRecord(value)
-  if (!record) return null
-  const toolCallId = text(record, 'toolCallId')
-  const tool = text(record, 'tool')
-  const round = readInteger(record, 'round')
-  if (!toolCallId || !tool || round === null) return null
-  // 快照带完整历史：state 缺省按执行中处理，避免旧服务端把已结束的工具当成新步骤。
-  const state = TOOL_STATES.find((item) => item === record.state) ?? 'running'
-  return {
-    toolCallId,
-    tool,
-    round,
-    state,
-    input: optionalText(record, 'input'),
-    output: optionalText(record, 'output'),
-  }
-}
-
-function readTools(value: unknown): AgentRunTool[] {
-  if (!Array.isArray(value)) return []
-  return value.map(readTool).filter((item): item is AgentRunTool => item !== null)
-}
-
 function readSnapshot(value: unknown): AgentRunSnapshot | null {
   const base = readEventBase(value)
   const record = asRecord(value)
@@ -215,7 +184,7 @@ function readSnapshot(value: unknown): AgentRunSnapshot | null {
     seq,
     revision,
     segments: readSegments(record.segments),
-    tools: readTools(record.tools),
+    activity: optionalText(record, 'activity'),
     result: optionalText(record, 'result'),
     createdAt: optionalText(record, 'createdAt'),
   }
@@ -243,7 +212,14 @@ export function parseAgentRunFrame(type: string, payload: unknown): AgentRunStre
   if (!run) return null
   if (type === 'agent-run.updated') {
     const revision = readInteger(record, 'revision')
-    return revision === null ? null : { kind: 'updated', run, revision }
+    if (revision === null) return null
+    return {
+      kind: 'updated',
+      run,
+      revision,
+      activity: optionalText(record, 'activity'),
+      clearText: record.clearText === true,
+    }
   }
   if (type === 'agent-run.delta') {
     const deltaText = optionalText(record, 'text')
@@ -252,30 +228,8 @@ export function parseAgentRunFrame(type: string, payload: unknown): AgentRunStre
     if (deltaText === null || seq === null || revision === null) return null
     return { kind: 'delta', run, revision, seq, text: deltaText }
   }
-  // 工具阶段由帧类型区分，payload 里不再需要 phase。
-  const phase =
-    type === 'agent-run.tool-started'
-      ? 'started'
-      : type === 'agent-run.tool-finished'
-        ? 'finished'
-        : null
-  if (!phase) return null
-  const toolCallId = text(record, 'toolCallId')
-  const tool = text(record, 'tool')
-  const revision = readInteger(record, 'revision')
-  const ok = typeof record.ok === 'boolean' ? record.ok : null
-  if (!toolCallId || !tool || revision === null) return null
-  return {
-    kind: 'tool',
-    run,
-    phase,
-    toolCallId,
-    tool,
-    ok,
-    input: optionalText(record, 'input'),
-    output: optionalText(record, 'output'),
-    revision,
-  }
+  // 工具明细不再下发：tool-* 等未知帧一律忽略。
+  return null
 }
 
 function fromSnapshot(snapshot: AgentRunSnapshot, overrides: Partial<AgentRun> = {}): AgentRun {
@@ -290,7 +244,7 @@ function fromSnapshot(snapshot: AgentRunSnapshot, overrides: Partial<AgentRun> =
     status: snapshot.status,
     round: snapshot.round,
     segments: snapshot.segments,
-    tools: snapshot.tools,
+    activity: snapshot.activity,
     result: snapshot.result,
     lastSeq: snapshot.seq,
     revision: snapshot.revision,
@@ -299,7 +253,11 @@ function fromSnapshot(snapshot: AgentRunSnapshot, overrides: Partial<AgentRun> =
   }
 }
 
-function fromEvent(run: AgentRunEventBase, revision: number): AgentRun {
+function fromEvent(
+  run: AgentRunEventBase,
+  revision: number,
+  activity: string | null = null,
+): AgentRun {
   return {
     runId: run.runId,
     parentRunId: run.parentRunId,
@@ -311,7 +269,7 @@ function fromEvent(run: AgentRunEventBase, revision: number): AgentRun {
     status: run.status,
     round: run.round,
     segments: [],
-    tools: [],
+    activity,
     result: null,
     lastSeq: 0,
     revision,
@@ -323,12 +281,7 @@ function withRun(state: AgentRunsState, run: AgentRun): AgentRunsState {
   return { ...state, runs: { ...state.runs, [run.runId]: run } }
 }
 
-/** 运行结束时还没等到 finished 的工具按中性“结束”收尾，保留这条记录。 */
-function settleTools(tools: AgentRunTool[]): AgentRunTool[] {
-  return tools.map((tool) => (tool.state === 'running' ? { ...tool, state: 'done' } : tool))
-}
-
-/** 只有服务端新版本才能改状态/工具；正文由 delta.seq 单独排序。 */
+/** 只有服务端新版本才能改状态/动态文案；正文由 delta.seq 单独排序。 */
 function isStale(existing: AgentRun, revision: number | null): boolean {
   return revision !== null && revision < existing.revision
 }
@@ -338,46 +291,68 @@ function resumes(existing: AgentRun, status: AgentRunStatus, round: number): boo
   return status === 'RUNNING' && existing.parentRunId !== null && round > existing.round
 }
 
+/** clearText：服务端在工具开始前作废当轮过渡文字，前端同步丢弃该轮分段。 */
+function clearRound(segments: AgentRunSegment[], round: number): AgentRunSegment[] {
+  return segments.filter((segment) => segment.round !== round)
+}
+
 function applyUpdated(
   state: AgentRunsState,
-  event: AgentRunEventBase,
-  revision: number,
+  event: AgentRunStreamEvent & { kind: 'updated' },
 ): AgentRunsState {
-  if (state.finalizedRoots[event.rootRunId]) return state
-  const existing = state.runs[event.runId]
+  const { run: source, revision, activity, clearText } = event
+  if (state.finalizedRoots[source.rootRunId]) return state
+  const existing = state.runs[source.runId]
   if (!existing) {
     // 未知的终态运行不建气泡：刷新后由数据库里的最终消息 / 快照结果呈现。
-    if (isTerminalStatus(event.status)) return state
-    return withRun(state, fromEvent(event, revision))
+    if (isTerminalStatus(source.status)) return state
+    return withRun(state, fromEvent(source, revision, activity))
   }
   // root 结束后服务端清空进程内计数器，DB 终态的 revision 可能比本地更小；
   // root 终态是最终状态，必须接受（child 仍按 revision 防旧终态盖续接）。
-  const acceptingTerminalRoot = existing.parentRunId === null && isTerminalStatus(event.status)
+  const acceptingTerminalRoot = existing.parentRunId === null && isTerminalStatus(source.status)
   if (!acceptingTerminalRoot && isStale(existing, revision)) return state
   const nextRevision = Math.max(existing.revision, revision)
   if (isTerminalStatus(existing.status)) {
     // 终态粘滞：迟到的 RUNNING 不能复活（包括 round=0 的旧快照/事件）。
-    if (!resumes(existing, event.status, event.round)) return state
+    if (!resumes(existing, source.status, source.round)) return state
     return withRun(state, {
       ...existing,
       status: 'RUNNING',
-      round: event.round,
+      round: source.round,
       segments: [],
-      tools: [],
+      activity,
       result: null,
       revision: nextRevision,
     })
   }
-  const round = Math.max(existing.round, event.round)
-  if (event.status === 'CANCELLING')
-    return withRun(state, { ...existing, status: 'CANCELLING', round, revision: nextRevision })
-  if (!isTerminalStatus(event.status))
-    return withRun(state, { ...existing, status: 'RUNNING', round, revision: nextRevision })
+  const round = Math.max(existing.round, source.round)
+  const segments = clearText ? clearRound(existing.segments, source.round) : existing.segments
+  if (source.status === 'CANCELLING')
+    return withRun(state, {
+      ...existing,
+      status: 'CANCELLING',
+      round,
+      segments,
+      activity,
+      revision: nextRevision,
+    })
+  if (!isTerminalStatus(source.status))
+    return withRun(state, {
+      ...existing,
+      status: 'RUNNING',
+      round,
+      segments,
+      activity,
+      revision: nextRevision,
+    })
   return withRun(state, {
     ...existing,
-    status: event.status,
+    status: source.status,
     round,
-    tools: settleTools(existing.tools),
+    segments,
+    // 终态不再有动态状态文案。
+    activity: null,
     revision: nextRevision,
   })
 }
@@ -389,14 +364,13 @@ function applySnapshot(state: AgentRunsState, snapshot: AgentRunSnapshot): Agent
       // 刷新/服务重启：后端只把残留运行标 FAILED，不一定补最终消息。
       // 只给触发消息在当前消息列表里、又没有最终消息的终态运行建气泡。
       if (!state.visibleTriggers[snapshot.triggerMessageId]) return state
-      if (!snapshot.result && !snapshot.segments.length && !snapshot.tools.length) return state
+      if (!snapshot.result && !snapshot.segments.length) return state
       if (snapshot.parentRunId && !state.runs[snapshot.parentRunId]) return state
     }
     return withRun(state, fromSnapshot(snapshot))
   }
-  // 已封存的运行不再接受事件，但快照仍是工具历史的唯一来源：重新进群后靠它把工具列表补齐。
   // root 的 DB 终态不受本地 revision 限制（结束后进程内 revision 归 0），只用来收尾：
-  // 保留已流式收到的正文，没等到 finished 的工具按中性结束保留。
+  // 保留已流式收到的正文，动态状态文案随终态清空。
   const acceptingTerminalRoot = existing.parentRunId === null && isTerminalStatus(snapshot.status)
   if (!acceptingTerminalRoot && isStale(existing, snapshot.revision)) return state
   const revision = Math.max(existing.revision, snapshot.revision)
@@ -407,18 +381,17 @@ function applySnapshot(state: AgentRunsState, snapshot: AgentRunSnapshot): Agent
         fromSnapshot(snapshot, {
           status: 'RUNNING',
           segments: [],
-          tools: [],
           result: null,
           lastSeq: Math.max(existing.lastSeq, snapshot.seq),
           revision,
         }),
       )
-    // 终态快照的 segments 通常已被服务端清理；保留已流式收到的正文，补结果与工具历史。
+    // 终态快照的 segments 通常已被服务端清理；保留已流式收到的正文并补结果。
     return withRun(state, {
       ...existing,
       result: snapshot.result ?? existing.result,
       segments: existing.segments.length ? existing.segments : snapshot.segments,
-      tools: snapshot.tools.length ? snapshot.tools : existing.tools,
+      activity: null,
       lastSeq: Math.max(existing.lastSeq, snapshot.seq),
       revision,
     })
@@ -429,7 +402,7 @@ function applySnapshot(state: AgentRunsState, snapshot: AgentRunSnapshot): Agent
       fromSnapshot(snapshot, {
         round: Math.max(existing.round, snapshot.round),
         segments: snapshot.segments.length ? snapshot.segments : existing.segments,
-        tools: snapshot.tools.length ? snapshot.tools : settleTools(existing.tools),
+        activity: null,
         lastSeq: Math.max(existing.lastSeq, snapshot.seq),
         result: snapshot.result ?? existing.result,
         revision,
@@ -442,9 +415,9 @@ function applySnapshot(state: AgentRunsState, snapshot: AgentRunSnapshot): Agent
     fromSnapshot(snapshot, {
       round: Math.max(existing.round, snapshot.round),
       segments: fresher ? snapshot.segments : existing.segments,
+      // 旧 seq 只限制正文覆盖；动态文案随 revision 合并，和旧实现的工具历史一致。
+      activity: snapshot.activity,
       lastSeq: fresher ? snapshot.seq : existing.lastSeq,
-      // 同一 revision 的旧快照已在上面的 isStale 拦下，这里 tools 就是当前执行中的工具。
-      tools: snapshot.tools,
       revision,
     }),
   )
@@ -471,9 +444,15 @@ function applyDelta(state: AgentRunsState, event: AgentRunStreamEvent & { kind: 
   if (event.seq > run.lastSeq + 1)
     // 跳号：不拼接，等快照整体替换；lastSeq 保持不动。
     return { ...state, resyncToken: state.resyncToken + 1 }
+  // delta 里的 RUNNING 不能把已经开始的停止覆盖回去；CANCELLING 要保留到终态。
+  const nextStatus: AgentRunStatus = isTerminalStatus(event.run.status)
+    ? event.run.status
+    : event.run.status === 'CANCELLING' || run.status === 'CANCELLING'
+      ? 'CANCELLING'
+      : 'RUNNING'
   return withRun(state, {
     ...run,
-    status: isTerminalStatus(event.run.status) ? event.run.status : 'RUNNING',
+    status: nextStatus,
     round: Math.max(run.round, event.run.round),
     segments: event.text ? appendText(run, event.run.round, event.text) : run.segments,
     lastSeq: event.seq,
@@ -481,52 +460,9 @@ function applyDelta(state: AgentRunsState, event: AgentRunStreamEvent & { kind: 
   })
 }
 
-function applyTool(state: AgentRunsState, event: AgentRunStreamEvent & { kind: 'tool' }) {
-  if (state.finalizedRoots[event.run.rootRunId]) return state
-  const existing = state.runs[event.run.runId]
-  // 没有 snapshot/updated 建起的运行上下文时不铺工具行，避免孤立气泡。
-  if (!existing || isTerminalStatus(existing.status)) return state
-  if (isStale(existing, event.revision)) return state
-  // ok=true 才是成功；抛错/未知工具为 false；其它返回为 null（中性“结束”）。
-  const outcome: AgentRunToolState =
-    event.ok === true ? 'ok' : event.ok === false ? 'failed' : 'done'
-  const toolState: AgentRunToolState = event.phase === 'started' ? 'running' : outcome
-  const known = existing.tools.some((tool) => tool.toolCallId === event.toolCallId)
-  const tools = known
-    ? existing.tools.map((tool) =>
-        tool.toolCallId === event.toolCallId
-          ? {
-              ...tool,
-              state: toolState,
-              input: event.input ?? tool.input,
-              output: event.output ?? tool.output,
-            }
-          : tool,
-      )
-    : [
-        ...existing.tools,
-        {
-          toolCallId: event.toolCallId,
-          tool: event.tool,
-          round: event.run.round,
-          state: toolState,
-          input: event.input,
-          output: event.output,
-        },
-      ]
-  const nextStatus = isTerminalStatus(event.run.status) ? event.run.status : existing.status
-  return withRun(state, {
-    ...existing,
-    status: nextStatus,
-    round: Math.max(existing.round, event.run.round),
-    tools: isTerminalStatus(nextStatus) ? settleTools(tools) : tools,
-    revision: Math.max(existing.revision, event.revision),
-  })
-}
-
 /**
  * 最终消息到达：只封存根运行，丢弃后续迟到事件。
- * 运行记录本身保留——聊天侧靠它渲染触发消息下方的运行卡与工具历史。
+ * 运行记录本身保留到列表刷新，避免同一根运行在交接瞬间重复出现。
  */
 function finalize(state: AgentRunsState, rootIds: string[]): AgentRunsState {
   const pending = rootIds.filter((rootId) => !state.finalizedRoots[rootId])
@@ -549,9 +485,8 @@ export function agentRunsReducer(state: AgentRunsState, action: AgentRunsAction)
     case 'stream': {
       const { event } = action
       if (event.kind === 'snapshot') return applySnapshot(state, event.run)
-      if (event.kind === 'updated') return applyUpdated(state, event.run, event.revision)
-      if (event.kind === 'delta') return applyDelta(state, event)
-      return applyTool(state, event)
+      if (event.kind === 'updated') return applyUpdated(state, event)
+      return applyDelta(state, event)
     }
     case 'snapshots':
       // 先处理根运行，子运行才可能挂到刚恢复的父运行下。

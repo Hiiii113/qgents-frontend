@@ -24,7 +24,7 @@ const AttachmentPreviewLazy = lazy(async () => ({
 
 /**
  * 聊天工作区：群聊列（由页面传入）+ 消息画布 + 群成员侧栏。
- * Agent 的工具调用与流式回复都落在 Agent 消息行里，不再挂在触发消息下方。
+ * Agent 的动态状态与流式回复都落在 Agent 消息行里，不再挂在触发消息下方。
  * 输入、历史消息、运行状态各自独立，打字不会重渲染消息列表。
  */
 export function ChatPanel({
@@ -156,7 +156,7 @@ export function ChatPanel({
               <p className="h3">聊天加载失败</p>
               <p className="sub">{formatApiError(chat.query.error)}</p>
               <Button
-                variant="quiet"
+                variant="link"
                 onClick={() => void chat.query.refetch()}
                 icon={<Icon name="refresh" size={15} />}
               >

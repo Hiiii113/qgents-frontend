@@ -106,14 +106,14 @@ describe('dispatchRealtimeFrame', () => {
     const unsubscribe = subscribeAgentRunFrames(listener)
 
     dispatchRealtimeFrame({
-      type: 'agent-run.tool-started',
+      type: 'agent-run.updated',
       scope: 'project',
       projectId: '1',
       groupId: null,
       payload: { groupId: '2' },
     })
     dispatchRealtimeFrame({
-      type: 'agent-run.tool-finished',
+      type: 'agent-run.delta',
       scope: 'project',
       projectId: '1',
       groupId: null,
@@ -123,7 +123,7 @@ describe('dispatchRealtimeFrame', () => {
 
     expect(listener).toHaveBeenCalledTimes(1)
     expect(listener).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'agent-run.tool-started' }),
+      expect.objectContaining({ type: 'agent-run.updated' }),
       { projectId: '1', groupId: '2' },
     )
   })

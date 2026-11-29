@@ -22,7 +22,7 @@ import '@/components/chat/chat.css'
 type ChatTab = 'groups' | 'direct'
 
 /**
- * 项目聊天路由：左侧列在群聊与私聊之间切换，主列是聊天与工具调用。
+ * 项目聊天路由：左侧列在群聊与私聊之间切换，主列是聊天与 Agent 动态状态。
  * 会话选择放在 URL（groupId / dm），刷新和分享都能回到同一条会话；
  * 切换会话时按会话 id 重新挂载，上一个会话的消息不会留在界面上。
  */
@@ -60,7 +60,7 @@ export default function ChatWorkspace() {
   })
 
   const activityAt = (group: ChatGroup) =>
-    new Date(group.latestActivityAt ?? group.lastMessageAt ?? 0).getTime() || 0
+    new Date(group.latestActivityAt ?? 0).getTime() || 0
   const sorted = useMemo(
     () =>
       [...(groups.data ?? [])].sort(
@@ -195,8 +195,8 @@ export default function ChatWorkspace() {
                           : '开始新的讨论'}
                       </span>
                       <time data-fresh={changed || Boolean(group.unreadCount) || undefined}>
-                        {group.latestActivityAt || group.lastMessageAt
-                          ? formatRelativeTime(group.latestActivityAt ?? group.lastMessageAt ?? '')
+                        {group.latestActivityAt
+                          ? formatRelativeTime(group.latestActivityAt)
                           : ''}
                       </time>
                     </span>
@@ -297,7 +297,7 @@ export default function ChatWorkspace() {
           <p className="h3">{tab === 'groups' ? '群聊加载失败' : '私聊加载失败'}</p>
           <p className="sub">{formatApiError(failure)}</p>
           <Button
-            variant="quiet"
+            variant="link"
             onClick={() => void (tab === 'groups' ? groups.refetch() : conversations.refetch())}
             icon={<Icon name="refresh" size={15} />}
           >

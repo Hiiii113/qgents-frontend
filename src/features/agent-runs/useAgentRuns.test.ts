@@ -45,7 +45,7 @@ function snapshot(runId: string, extra: Record<string, unknown> = {}): AgentRunS
     seq: 0,
     revision: 1,
     segments: [],
-    tools: [],
+    activity: null,
     result: null,
     createdAt: '2026-06-20T03:01:02.123Z',
     ...extra,
@@ -159,41 +159,48 @@ describe('useAgentRuns 快照与 WS 帧', () => {
     expect(result.current.runs[0]?.status).toBe('RUNNING')
   })
 
-  it('工具阶段按帧类型推进（tool-started / tool-finished）', async () => {
+  it('updated 推进 activity，clearText 清空当前轮过渡正文', async () => {
     const { result } = renderAgentRuns()
     await waitFor(() => expect(fetchAgentRunSnapshots).toHaveBeenCalled())
-    act(() => pushFrame('agent-run.updated', event('123', { revision: 2 })))
+    act(() => pushFrame('agent-run.updated', event('123', { revision: 2, activity: '正在思考…' })))
 
     act(() =>
-      pushFrame('agent-run.tool-started', {
+      pushFrame('agent-run.delta', {
         ...event('123', { revision: 3 }),
-        toolCallId: 'call_a',
-        tool: 'run_command',
-        input: '{"command":"ls"}',
+        seq: 1,
+        text: '先看一下代码，然后我会调用命令',
       }),
     )
-    expect(result.current.runs[0]?.tools[0]).toMatchObject({
-      toolCallId: 'call_a',
-      state: 'running',
-    })
+    expect(result.current.runs[0]?.segments).toEqual([
+      { round: 1, text: '先看一下代码，然后我会调用命令' },
+    ])
 
     act(() =>
-      pushFrame('agent-run.tool-finished', {
-        ...event('123', { revision: 4 }),
-        toolCallId: 'call_a',
-        tool: 'run_command',
-        ok: true,
-        output: 'src',
+      pushFrame(
+        'agent-run.updated',
+        event('123', {
+          revision: 4,
+          activity: 'running command…',
+          clearText: true,
+        }),
+      ),
+    )
+    expect(result.current.runs[0]?.activity).toBe('running command…')
+    expect(result.current.runs[0]?.segments).toEqual([])
+
+    act(() =>
+      pushFrame('agent-run.delta', {
+        ...event('123', { revision: 5 }),
+        seq: 2,
+        text: '命令输出已经拿到，下面是结论',
       }),
     )
-    expect(result.current.runs[0]?.tools[0]).toMatchObject({
-      toolCallId: 'call_a',
-      state: 'ok',
-      output: 'src',
-    })
+    expect(result.current.runs[0]?.segments).toEqual([
+      { round: 1, text: '命令输出已经拿到，下面是结论' },
+    ])
   })
 
-  it('最终消息封存根/子运行：保留运行卡数据，迟到帧不再改写', async () => {
+  it('最终消息封存根/子运行：保留运行数据，迟到帧不再改写', async () => {
     vi.mocked(fetchAgentRunSnapshots).mockResolvedValue([
       snapshot('123'),
       snapshot('124', { parentRunId: '123', rootRunId: '123' }),
