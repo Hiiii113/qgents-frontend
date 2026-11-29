@@ -13,6 +13,8 @@ import type { InfiniteData } from '@tanstack/react-query'
 import { chatKeys, mergeChatMessages, useChatMessages } from './useChatMessages'
 import { ChatComposer, type ChatComposerHandle } from './ChatComposer'
 import { ChatMessageList } from './ChatMessageList'
+import { groupRunsByRoot, stoppableRuns } from './agentRunRows'
+import { RunStopBar } from './RunStopBar'
 import { GroupMembersDialog } from './GroupMembersDialog'
 import { MembersPanel } from './MembersPanel'
 import { Button, Icon } from '@/components/ui'
@@ -25,6 +27,7 @@ const AttachmentPreviewLazy = lazy(async () => ({
 /**
  * 聊天工作区：群聊列（由页面传入）+ 消息画布 + 群成员侧栏。
  * Agent 的动态状态与流式回复都落在 Agent 消息行里，不再挂在触发消息下方。
+ * 停止按钮钉在输入坞上方（RunStopBar），不跟着对话流滚动。
  * 输入、历史消息、运行状态各自独立，打字不会重渲染消息列表。
  */
 export function ChatPanel({
@@ -135,6 +138,12 @@ export function ChatPanel({
     },
     [canStop, stop],
   )
+  // 停止条只列还在跑、且自己有权停止的根运行；按钮钉在输入坞，不跟对话流走。
+  const runGroups = useMemo(() => groupRunsByRoot(agentRuns.runs), [agentRuns.runs])
+  const stoppable = useMemo(
+    () => stoppableRuns(chat.messages, runGroups, canStop, agentNames),
+    [chat.messages, runGroups, canStop, agentNames],
+  )
 
   if (chat.query.isPending) {
     return (
@@ -229,14 +238,11 @@ export function ChatPanel({
             hasMore={Boolean(chat.query.hasNextPage)}
             loadingOlder={chat.query.isFetchingNextPage}
             targetId={targetId}
-            stoppingMessageId={stop.isPending ? stop.variables?.id : undefined}
-            canStop={canStop}
             onLoadOlder={chat.query.fetchNextPage}
             onReadingLatestChange={setReadingLatest}
             onReply={setReply}
             onPreview={setPreview}
             onLocate={(id) => void locate(id)}
-            onStop={handleStop}
             onMention={(member) => composerRef.current?.mention(member)}
           />
 
@@ -251,6 +257,13 @@ export function ChatPanel({
             onClearReply={() => setReply(null)}
             disabled={archived}
             disabledHint={archived ? '项目已归档，恢复后可继续发送消息。' : undefined}
+            dock={
+              <RunStopBar
+                runs={stoppable}
+                stoppingTriggerId={stop.isPending ? stop.variables?.id : undefined}
+                onStop={handleStop}
+              />
+            }
           />
         </section>
       </main>

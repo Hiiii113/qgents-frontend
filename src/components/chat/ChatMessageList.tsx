@@ -18,14 +18,10 @@ interface Props {
   hasMore: boolean
   loadingOlder: boolean
   targetId: string | null
-  /** 正在停止的触发消息 ID：进行中行按触发消息判定。 */
-  stoppingMessageId?: string
-  canStop?: (item: ChatMessage) => boolean
   onLoadOlder: () => Promise<unknown>
   onReply: (item: ChatMessage) => void
   onPreview: (item: ChatMessage) => void
   onLocate: (id: string) => void
-  onStop: (item: ChatMessage) => void
   onMention?: (member: ChatMember) => void
   onReadingLatestChange?: (reading: boolean) => void
   /** 私聊与群聊的空态说明不同，默认按群聊写。 */
@@ -83,11 +79,6 @@ export const ChatMessageList = memo(function ChatMessageList(props: Props) {
   const newMessages = awayFromBottom
     ? messages.filter((item) => (item.sequence ?? 0) > seenSequence).length
     : 0
-
-  const stopOf = (trigger: ChatMessage | undefined) =>
-    trigger ? (props.canStop?.(trigger) ?? false) : false
-  const stoppingOf = (triggerId: string | undefined) =>
-    Boolean(triggerId) && props.stoppingMessageId === triggerId
 
   useLayoutEffect(() => {
     if (anchor.current) {
@@ -241,10 +232,6 @@ export const ChatMessageList = memo(function ChatMessageList(props: Props) {
                     <AgentRunRow
                       group={entry.group}
                       agentName={agentNames.get(entry.group.runs[0]?.agentId ?? '')}
-                      trigger={byId.get(entry.group.triggerMessageId)}
-                      canStop={stopOf(byId.get(entry.group.triggerMessageId))}
-                      stopping={stoppingOf(entry.group.triggerMessageId)}
-                      onStop={props.onStop}
                     />
                   ) : (
                     <ChatMessageRow

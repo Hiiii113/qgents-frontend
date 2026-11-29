@@ -485,9 +485,15 @@
     transform: scale(1);
   }
 }
-/* 停止按钮挂在消息头右侧：流式正文出现后状态行隐去，按钮仍然可达。 */
-.msg__stop {
-  margin-left: auto;
+/* 停止条：钉在输入坞上方，运行中始终可见，不跟着对话流上下滚动。 */
+.runstop {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  padding-bottom: var(--s-2);
+}
+.runstop__button {
   height: 24px;
   padding: 0 9px;
   border: 1px solid var(--line-strong);
@@ -497,7 +503,7 @@
   font-size: var(--t-xs);
   box-shadow: none;
 }
-.msg__stop:hover:not([disabled]) {
+.runstop__button:hover:not([disabled]) {
   border-color: var(--danger);
   background: var(--danger-soft);
   color: var(--danger);

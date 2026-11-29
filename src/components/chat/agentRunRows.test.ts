@@ -6,6 +6,7 @@ import {
   buildChatEntries,
   groupActivity,
   groupRunsByRoot,
+  stoppableRuns,
   streamingText,
 } from './agentRunRows'
 
@@ -314,5 +315,39 @@ describe('整组动态状态', () => {
       }),
     ]).get('9001')!
     expect(groupActivity(group)).toBeNull()
+  })
+})
+
+describe('stoppableRuns 停止条要列出的运行', () => {
+  const names = new Map([['7', '小助手']])
+
+  it('只列出还在跑、触发消息在场的根运行', () => {
+    const messages = [message('m1'), message('m2')]
+    const groups = groupRunsByRoot([
+      run({ runId: '9001', rootRunId: '9001', triggerMessageId: 'm1' }),
+      run({
+        runId: '9010',
+        rootRunId: '9010',
+        triggerMessageId: 'm2',
+        status: 'SUCCEEDED',
+        activity: null,
+      }),
+    ])
+    const result = stoppableRuns(messages, groups, () => true, names)
+    expect(result).toHaveLength(1)
+    expect(result[0].trigger.id).toBe('m1')
+    expect(result[0].agentName).toBe('小助手')
+  })
+
+  it('最终消息已落库的根运行不再列出', () => {
+    const messages = [message('m1'), reply('r1', '9001')]
+    const groups = groupRunsByRoot([run({ runId: '9001', rootRunId: '9001' })])
+    expect(stoppableRuns(messages, groups, () => true, names)).toHaveLength(0)
+  })
+
+  it('没有停止权限时不列出', () => {
+    const messages = [message('m1')]
+    const groups = groupRunsByRoot([run({ runId: '9001', rootRunId: '9001' })])
+    expect(stoppableRuns(messages, groups, () => false, names)).toHaveLength(0)
   })
 })
