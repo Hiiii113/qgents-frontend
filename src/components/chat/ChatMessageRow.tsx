@@ -3,7 +3,7 @@ import { attachmentApi } from '@/api/attachment'
 import { AuthedImage } from '@/components/AuthedImage'
 import { chatMessageText, messageField, type ChatMember, type ChatMessage } from '@/types/chat'
 import { isTerminalStatus } from '@/features/agent-runs'
-import { Avatar, Button, Icon, Tag } from '@/components/ui'
+import { Avatar, Icon, Tag } from '@/components/ui'
 import { formatSize } from '@/utils/formatSize'
 import { ChatCodeBlock } from './ChatMarkdown'
 import { LazyChatMarkdown } from './LazyChatMarkdown'
@@ -198,21 +198,14 @@ export const ChatMessageRow = memo(function ChatMessageRow({
 /**
  * 进行中的 Agent 行：最终消息还没入库时，动态状态或流式正文落在这里。
  * 整组根/子运行只共用一行状态；一旦有正文，状态占位藏起来，只留正文。
+ * 停止放在输入坞的停止条里（RunStopBar），不占消息行。
  */
 export function AgentRunRow({
   group,
   agentName,
-  trigger,
-  canStop,
-  stopping,
-  onStop,
 }: {
   group: RunGroup
   agentName?: string
-  trigger?: ChatMessage
-  canStop?: boolean
-  stopping?: boolean
-  onStop?: (item: ChatMessage) => void
 }) {
   const root = group.runs[0]
   const name = agentName || 'Agent'
@@ -235,19 +228,6 @@ export function AgentRunRow({
             <time className="msg__time" dateTime={root.createdAt ?? undefined}>
               {timestamp.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
             </time>
-          ) : null}
-          {/* 流式正文出现后状态行隐去，但停止按钮始终在消息头里，随时可以叫停。 */}
-          {active && canStop && trigger && onStop ? (
-            <Button
-              variant="quiet"
-              size="sm"
-              className="msg__stop"
-              icon={<Icon name="stop" size={11} />}
-              onClick={() => onStop(trigger)}
-              disabled={stopping}
-            >
-              {stopping ? '停止中' : '停止'}
-            </Button>
           ) : null}
         </div>
         {!text ? <RunStatusLine group={group} /> : null}

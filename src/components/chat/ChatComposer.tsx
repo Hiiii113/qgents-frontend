@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from 'react'
 import { App } from 'antd'
 import { attachmentApi, uploadAttachment } from '@/api/attachment'
@@ -73,6 +74,8 @@ interface Props {
   /** 私聊里没有可 @ 的对象，关掉提及浮层。 */
   allowMentions?: boolean
   placeholder?: string
+  /** 输入框上方的附加内容，例如运行中的停止条。 */
+  dock?: ReactNode
 }
 
 /** 输入器：草稿、提及、附件都在这里自持，打字不重渲染历史消息。 */
@@ -88,6 +91,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, Props>(function ChatC
     draftKey,
     allowMentions = true,
     placeholder,
+    dock,
   }: Props,
   ref,
 ) {
@@ -320,6 +324,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, Props>(function ChatC
 
   return (
     <div className="composer" aria-busy={busy || undefined}>
+      {dock}
       {reply ? (
         <div className="composer__reply">
           <div>

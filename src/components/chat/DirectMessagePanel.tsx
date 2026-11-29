@@ -12,6 +12,8 @@ import { formatApiError } from '@/utils/formatApiError'
 import { Button, Icon, Tag } from '@/components/ui'
 import { ChatComposer } from './ChatComposer'
 import { ChatMessageList } from './ChatMessageList'
+import { groupRunsByRoot, stoppableRuns } from './agentRunRows'
+import { RunStopBar } from './RunStopBar'
 import { chatKeys, mergeChatMessages, useDirectMessages } from './useChatMessages'
 import './chat.css'
 
@@ -86,6 +88,16 @@ export function DirectMessagePanel({
   })
   const canStop = useCallback((item: ChatMessage) => item.senderId === user?.id, [user?.id])
   const send = useCallback((body: SendChatMessage) => chat.send.mutateAsync(body), [chat.send])
+  // 私聊只有对端一个 Agent，停止条同样钉在输入坞，不跟对话流走。
+  const agentNames = useMemo(
+    () => new Map<string, string>(peer.type === 'AGENT' ? [[peer.id, peer.displayName]] : []),
+    [peer],
+  )
+  const runGroups = useMemo(() => groupRunsByRoot(agentRuns.runs), [agentRuns.runs])
+  const stoppable = useMemo(
+    () => stoppableRuns(chat.messages, runGroups, canStop, agentNames),
+    [chat.messages, runGroups, canStop, agentNames],
+  )
 
   if (chat.query.isPending) {
     return (
@@ -166,16 +178,11 @@ export function DirectMessagePanel({
             hasMore={Boolean(chat.query.hasNextPage)}
             loadingOlder={chat.query.isFetchingNextPage}
             targetId={targetId}
-            stoppingMessageId={stop.isPending ? stop.variables?.id : undefined}
-            canStop={canStop}
             onLoadOlder={chat.query.fetchNextPage}
             onReadingLatestChange={setReadingLatest}
             onReply={setReply}
             onPreview={setPreview}
             onLocate={(id) => void locate(id)}
-            onStop={(item) => {
-              if (canStop(item)) stop.mutate(item)
-            }}
             emptyTitle="还没有消息"
             emptyDescription={
               peer.type === 'AGENT'
@@ -200,6 +207,15 @@ export function DirectMessagePanel({
             onClearReply={() => setReply(null)}
             disabled={archived}
             disabledHint={archived ? '项目已归档，恢复后可继续发送消息。' : undefined}
+            dock={
+              <RunStopBar
+                runs={stoppable}
+                stoppingTriggerId={stop.isPending ? stop.variables?.id : undefined}
+                onStop={(item) => {
+                  if (canStop(item)) stop.mutate(item)
+                }}
+              />
+            }
           />
         </section>
       </main>

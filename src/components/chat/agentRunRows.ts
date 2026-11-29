@@ -119,6 +119,37 @@ export function groupActivity(group: RunGroup): string | null {
   return active.at(-1)?.activity || DEFAULT_ACTIVITY
 }
 
+/** 输入坞停止条的一行：还在跑的根运行、它的触发消息和托管它的 Agent 名字。 */
+export interface StoppableRun {
+  group: RunGroup
+  trigger: ChatMessage
+  agentName: string
+}
+
+/**
+ * 停止条要列出的运行：还在跑、最终消息还没落库、且当前用户有权停止。
+ * 与「进行中行」用的是同一套判定，保证按钮出现时对话里确实有一轮在跑。
+ */
+export function stoppableRuns(
+  messages: ChatMessage[],
+  groups: Map<string, RunGroup>,
+  canStop?: (item: ChatMessage) => boolean,
+  agentNames?: Map<string, string>,
+): StoppableRun[] {
+  const byId = new Map(messages.map((message) => [message.id, message]))
+  const replied = repliedRootRunIds(messages)
+  const result: StoppableRun[] = []
+  for (const group of groups.values()) {
+    if (replied.has(group.rootRunId)) continue
+    if (!group.runs.some((run) => !isTerminalStatus(run.status))) continue
+    const trigger = byId.get(group.triggerMessageId)
+    if (!trigger) continue
+    if (canStop && !canStop(trigger)) continue
+    result.push({ group, trigger, agentName: agentNames?.get(group.runs[0].agentId) ?? 'Agent' })
+  }
+  return result
+}
+
 /**
  * 渲染条目：普通消息按顺序排；没有最终消息、且触发消息在场的根运行
  * 以 `run:<rootRunId>` 紧跟触发消息插入，所以多个 Agent 各自待在自己的触发消息下方，

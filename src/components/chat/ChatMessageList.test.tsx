@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentRun } from '@/features/agent-runs'
 import type { ChatMember, ChatMessage } from '@/types/chat'
@@ -98,7 +98,6 @@ const baseProps: ListProps = {
   onReply: noop,
   onPreview: noop,
   onLocate: noop,
-  onStop: noop,
 }
 
 function renderList(initial: Partial<ListProps> = {}) {
@@ -223,57 +222,5 @@ describe('最终消息到达后的交接', () => {
       '数据助手正在回复',
     )
     expect(rows[3].querySelector('.run-status')).not.toBeNull()
-  })
-})
-
-describe('停止执行', () => {
-  it('进行中行的停止按钮回传触发消息', () => {
-    const onStop = vi.fn()
-    renderList({
-      messages: [trigger],
-      runs: [run({ runId: '9001' })],
-      canStop: () => true,
-      onStop,
-    })
-    fireEvent.click(screen.getByRole('button', { name: '停止' }))
-    expect(onStop).toHaveBeenCalledTimes(1)
-    expect(onStop.mock.calls[0][0].id).toBe('m1')
-  })
-
-  it('已落库的最终消息行不再提供停止按钮', () => {
-    renderList({
-      messages: [trigger, reply('r1', '9001')],
-      runs: [run({ runId: '9001', status: 'SUCCEEDED', activity: null })],
-      canStop: () => true,
-    })
-    expect(screen.queryByRole('button', { name: '停止' })).toBeNull()
-  })
-
-  it('canStop(触发消息) 为假时不显示停止按钮', () => {
-    renderList({
-      messages: [message('m1')],
-      runs: [run({ runId: '9001' })],
-      canStop: () => false,
-    })
-    expect(screen.queryByRole('button', { name: '停止' })).toBeNull()
-  })
-
-  it('正在停止时按钮显示停止中', () => {
-    renderList({
-      messages: [message('m1')],
-      runs: [run({ runId: '9001', status: 'CANCELLING', activity: '正在停止…' })],
-      canStop: () => true,
-      stoppingMessageId: 'm1',
-    })
-    expect(screen.getByRole('button', { name: '停止中' })).toBeDisabled()
-  })
-
-  it('流式正文显示期间停止按钮依然可达', () => {
-    renderList({
-      messages: [message('m1')],
-      runs: [run({ runId: '9001', segments: [{ round: 1, text: '流式正文' }] })],
-      canStop: () => true,
-    })
-    expect(screen.getByRole('button', { name: '停止' })).toBeInTheDocument()
   })
 })
