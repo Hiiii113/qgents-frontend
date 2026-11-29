@@ -73,10 +73,10 @@ export function LoginPage() {
             label="密码"
             rules={[
               { required: true, message: '请输入密码' },
-              { min: 6, message: '至少 6 位' },
+              { min: 8, message: '至少 8 位' },
             ]}
           >
-            <PasswordField autoComplete="current-password" placeholder="至少 6 位" />
+            <PasswordField autoComplete="current-password" placeholder="至少 8 位" />
           </Form.Item>
           <div className="form__foot">
             <Link to={PATHS.FORGOT_PASSWORD}>忘记密码</Link>
