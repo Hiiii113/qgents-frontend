@@ -13,10 +13,11 @@ import {
   Dialog,
   EmptyState,
   Icon,
+  MenuSelect,
   Page,
   PageHead,
-  SelectField,
   Skeleton,
+  Tabs,
   Tag,
   TextAreaField,
   TextField,
@@ -51,6 +52,30 @@ const STATUS: Record<
 const VISIBILITY: Record<SkillVisibility, string> = {
   PRIVATE: '私有',
   PROJECT_SHARED: '项目共享',
+}
+
+const VISIBILITY_OPTIONS = [
+  { value: 'PRIVATE', label: '私有', description: '仅自己可用' },
+  { value: 'PROJECT_SHARED', label: '项目共享', description: '项目内所有成员可用' },
+] as const
+
+/** MenuSelect 承接 Form.Item 注入的 value/onChange。 */
+function VisibilityField({
+  value,
+  onChange,
+}: {
+  value?: SkillVisibility
+  onChange?: (value: SkillVisibility) => void
+}) {
+  return (
+    <MenuSelect
+      variant="field"
+      aria-label="可见性"
+      value={value ?? 'PRIVATE'}
+      options={VISIBILITY_OPTIONS}
+      onChange={(next) => onChange?.(next)}
+    />
+  )
 }
 
 /** 详情只展示正文，frontmatter 由上传时的完整文件保留。 */
@@ -197,21 +222,16 @@ export default function SkillsPage() {
           />
         ) : (
           <>
-            <div className="tabs skill-tabs" role="tablist" aria-label="按状态筛选 Skill">
-              {FILTERS.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  role="tab"
-                  className="tab skill-tab"
-                  aria-selected={filter === item.key}
-                  onClick={() => setFilter(item.key)}
-                >
-                  {item.label}
-                  <span className="skill-tab__count">{counts[item.key]}</span>
-                </button>
-              ))}
-            </div>
+            <Tabs
+              label="按状态筛选 Skill"
+              items={FILTERS.map((item) => ({
+                key: item.key,
+                label: item.label,
+                count: counts[item.key],
+              }))}
+              value={filter}
+              onChange={(key) => setFilter(key as FilterKey)}
+            />
 
             {filtered.length === 0 ? (
               <EmptyState
@@ -292,7 +312,7 @@ export default function SkillsPage() {
 
                     <div className="panel__block skill-body">
                       <h3 className="h3">内容</h3>
-                      <div className="skill-content">
+                      <div className="skill-content md">
                         <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
                           {stripFrontmatter(selected.content)}
                         </Markdown>
@@ -385,7 +405,6 @@ export default function SkillsPage() {
         open={Boolean(confirm)}
         onClose={closeConfirm}
         title={confirm?.action === 'archive' ? '归档 Skill' : '退回 Skill'}
-        danger={confirm?.action === 'archive'}
       >
         {confirm ? (
           <div className="skill-subject">
@@ -574,10 +593,7 @@ function SkillEditorDialog({
               </div>
             ) : null}
             <Form.Item name="visibility" label="可见性" rules={[{ required: true }]}>
-              <SelectField aria-label="可见性">
-                <option value="PRIVATE">私有（仅自己可用）</option>
-                <option value="PROJECT_SHARED">项目共享</option>
-              </SelectField>
+              <VisibilityField />
             </Form.Item>
           </>
         )}

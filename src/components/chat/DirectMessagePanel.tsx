@@ -20,8 +20,8 @@ const AttachmentPreviewLazy = lazy(async () => ({
 }))
 
 /**
- * 一对一私聊画布：和群聊共用消息列表、输入器、运行卡与停止执行，去掉成员、邀请与置顶。
- * 运行卡和流式回复都渲染在 Agent 消息行里，私聊没有触发消息以外的列可以挂。
+ * 一对一私聊画布：和群聊共用消息列表、输入器、动态状态与停止执行，去掉成员、邀请与置顶。
+ * 动态状态和流式回复都渲染在 Agent 消息行里，私聊没有触发消息以外的列可以挂。
  * 会话按 id 单独缓存，切换会话或切换项目时不会把上一个会话的消息带过来。
  */
 export function DirectMessagePanel({
@@ -107,7 +107,7 @@ export function DirectMessagePanel({
               <p className="h3">私聊加载失败</p>
               <p className="sub">{formatApiError(chat.query.error)}</p>
               <Button
-                variant="quiet"
+                variant="link"
                 onClick={() => void chat.query.refetch()}
                 icon={<Icon name="refresh" size={15} />}
               >

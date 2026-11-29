@@ -1,3 +1,12 @@
+/**
+ * 载入指示：三条游标，颜色只取 token。
+ * 层级见 styles/layers.css 的层顺序声明。
+ */
+
+/* 层顺序的权威声明在 styles/layers.css；这里同序重复，保证单文件自身不会排出错误的层。 */
+@layer tokens, base, ui, pages;
+
+@layer pages {
 .page-loader {
   display: grid;
   place-items: center;
@@ -30,4 +39,6 @@
   50% {
     background: var(--ink-300);
   }
+}
+
 }

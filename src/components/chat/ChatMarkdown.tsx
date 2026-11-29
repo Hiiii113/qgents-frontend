@@ -31,8 +31,8 @@ export function ChatCodeBlock({ language, code }: { language?: string; code: str
   }
 
   return (
-    <div className="chat-md__code">
-      <div className="chat-md__code-head">
+    <div className="md__code">
+      <div className="md__code-head">
         <span>{language || '代码'}</span>
         <Button
           variant="link"
@@ -67,7 +67,7 @@ const components: Components = {
   },
   // GFM 表格在窄屏局部横向滚动，不压缩字号也不撑破消息列。
   table: ({ children }) => (
-    <div className="chat-md__table">
+    <div className="md__table">
       <table>{children}</table>
     </div>
   ),
@@ -79,7 +79,7 @@ const components: Components = {
  */
 export function ChatMarkdown({ text }: { text: string }) {
   return (
-    <div className="chat-md">
+    <div className="chat-md md">
       <Markdown remarkPlugins={[remarkGfm]} components={components}>
         {text}
       </Markdown>
@@ -89,8 +89,8 @@ export function ChatMarkdown({ text }: { text: string }) {
 
 export function MarkdownPending({ text }: { text: string }) {
   return (
-    <div className="chat-md">
-      <p className="chat-md__pending">{text}</p>
+    <div className="chat-md md">
+      <p className="md__pending">{text}</p>
     </div>
   )
 }

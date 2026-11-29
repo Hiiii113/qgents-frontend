@@ -84,7 +84,6 @@ function append(
   }
   history.push(item)
   messages.set(group.id, history)
-  group.lastMessageAt = item.createdAt
   group.latestActivityAt = item.createdAt
   group.latestMessage = {
     type: item.type,
@@ -346,7 +345,6 @@ function seedChatShowcase() {
 
   messages.set(group.id, history)
   const last = history.at(-1)
-  group.lastMessageAt = last?.createdAt
   group.latestActivityAt = last?.createdAt
   group.latestMessage = last
     ? { type: last.type, text: chatMessageText(last), senderName: last.senderName }
@@ -391,7 +389,6 @@ function seedAgentRunDemo() {
     createdAt,
   }
   messages.set(group.id, [message])
-  group.lastMessageAt = createdAt
   group.latestActivityAt = createdAt
   group.latestMessage = {
     type: message.type,
@@ -433,7 +430,6 @@ export function appendDemoReply(input: {
     createdAt: new Date().toISOString(),
   }
   history.push(reply)
-  group.lastMessageAt = reply.createdAt
   group.latestActivityAt = reply.createdAt
   group.latestMessage = {
     type: reply.type,

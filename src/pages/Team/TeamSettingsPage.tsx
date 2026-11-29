@@ -18,11 +18,9 @@ import {
   Page,
   PageHead,
   Section,
-  SelectField,
   Skeleton,
   TableCell,
   TableRow,
-  Tag,
   TextField,
 } from '@/components/ui'
 import './team-settings.css'
@@ -33,14 +31,11 @@ const ROLE_LABEL: Record<TeamRole, string> = {
   TEAM_MEMBER: '成员',
 }
 
-const INVITATION_STATUS: Record<
-  TeamInvitation['status'],
-  { label: string; tone: 'wait' | 'ok' | 'readonly' }
-> = {
-  PENDING: { label: '待接受', tone: 'wait' },
-  ACCEPTED: { label: '已接受', tone: 'ok' },
-  REVOKED: { label: '已撤销', tone: 'readonly' },
-  EXPIRED: { label: '已过期', tone: 'readonly' },
+const INVITATION_STATUS: Record<TeamInvitation['status'], string> = {
+  PENDING: '待接受',
+  ACCEPTED: '已接受',
+  REVOKED: '已撤销',
+  EXPIRED: '已过期',
 }
 
 const TEAM_ROLE_OPTIONS = [
@@ -48,8 +43,34 @@ const TEAM_ROLE_OPTIONS = [
   { value: 'TEAM_MEMBER', label: '成员', description: '参与已加入项目的日常协作' },
 ] as const
 
-function formatDate(iso?: string): string {
-  if (!iso) return '—'
+const INVITE_ROLE_OPTIONS = [
+  { value: 'TEAM_MEMBER', label: '成员', description: '参与已加入项目的日常协作' },
+  { value: 'TEAM_ADMIN', label: '管理员', description: '可管理成员、邀请和项目设置' },
+] as const
+
+type InviteRole = (typeof INVITE_ROLE_OPTIONS)[number]['value']
+
+/** MenuSelect 承接 Form.Item 注入的 value/onChange。 */
+function InviteRoleField({
+  value,
+  onChange,
+}: {
+  value?: InviteRole
+  onChange?: (value: InviteRole) => void
+}) {
+  return (
+    <MenuSelect
+      variant="field"
+      aria-label="角色"
+      value={value ?? 'TEAM_MEMBER'}
+      options={INVITE_ROLE_OPTIONS}
+      onChange={(next) => onChange?.(next)}
+    />
+  )
+}
+
+function formatDate(iso?: string): string | null {
+  if (!iso) return null
   const date = new Date(iso)
   return Number.isNaN(date.getTime())
     ? iso
@@ -93,7 +114,7 @@ export default function TeamSettingsPage() {
             <p className="h3">团队加载失败</p>
             <p className="sub">{formatApiError(team.error)}</p>
             <Button
-              variant="quiet"
+              variant="link"
               onClick={() => void team.refetch()}
               icon={<Icon name="refresh" size={15} />}
             >
@@ -119,7 +140,7 @@ function Forbidden() {
   const navigate = useNavigate()
   return (
     <div className="block">
-      <span className="settings-lock" aria-hidden>
+      <span className="team-settings__lock" aria-hidden>
         <Icon name="lock" size={18} />
       </span>
       <p className="h3">需要团队管理员权限</p>
@@ -211,7 +232,9 @@ function Members({ teamId, isOwner }: { teamId: string; isOwner: boolean }) {
                   </span>
                 </span>
               </TableCell>
-              <TableCell className="mono">{member.email || '—'}</TableCell>
+              <TableCell className="mono">
+                {member.email ? <span>{member.email}</span> : <span className="meta">未填写</span>}
+              </TableCell>
               <TableCell>
                 {canChangeRole(member) ? (
                   <MenuSelect
@@ -246,7 +269,6 @@ function Members({ teamId, isOwner }: { teamId: string; isOwner: boolean }) {
         open={Boolean(removing)}
         onClose={() => setRemoving(null)}
         title="移除成员"
-        danger
         description={
           removing
             ? `确定要把「${nameOf(removing)}」移出团队吗？该成员将失去团队与项目访问权限。`
@@ -314,34 +336,35 @@ function Invitations({ teamId }: { teamId: string }) {
         <EmptyState icon="inbox" title="还没有发出邀请" description="邀请 7 天内有效" stacked />
       ) : (
         <DataTable layout="team" columns={['邮箱', '角色', '状态', '']}>
-          {invitations.data.map((invitation) => (
-            <TableRow key={invitation.id}>
-              <TableCell>
-                <span className="mono">{invitation.email}</span>
-                <span className="meta">邀请于 {formatDate(invitation.createdAt)}</span>
-              </TableCell>
-              <TableCell>
-                <span className="name">{ROLE_LABEL[invitation.role]}</span>
-              </TableCell>
-              <TableCell>
-                <Tag tone={INVITATION_STATUS[invitation.status].tone}>
-                  {INVITATION_STATUS[invitation.status].label}
-                </Tag>
-              </TableCell>
-              <TableCell end>
-                {invitation.status === 'PENDING' ? (
-                  <Button
-                    variant="ghost-danger"
-                    size="sm"
-                    disabled={revoke.isPending}
-                    onClick={() => revoke.mutate(invitation.id)}
-                  >
-                    撤销
-                  </Button>
-                ) : null}
-              </TableCell>
-            </TableRow>
-          ))}
+          {invitations.data.map((invitation) => {
+            const invitedAt = formatDate(invitation.createdAt)
+            return (
+              <TableRow key={invitation.id}>
+                <TableCell>
+                  <span className="mono">{invitation.email}</span>
+                  {invitedAt ? <span className="meta">邀请于 {invitedAt}</span> : null}
+                </TableCell>
+                <TableCell>
+                  <span className="name">{ROLE_LABEL[invitation.role]}</span>
+                </TableCell>
+                <TableCell>
+                  <span className="name">{INVITATION_STATUS[invitation.status]}</span>
+                </TableCell>
+                <TableCell end>
+                  {invitation.status === 'PENDING' ? (
+                    <Button
+                      variant="ghost-danger"
+                      size="sm"
+                      disabled={revoke.isPending}
+                      onClick={() => revoke.mutate(invitation.id)}
+                    >
+                      撤销
+                    </Button>
+                  ) : null}
+                </TableCell>
+              </TableRow>
+            )
+          })}
         </DataTable>
       )}
     </Section>
@@ -359,10 +382,10 @@ function InviteDialog({
 }) {
   const { message } = App.useApp()
   const client = useQueryClient()
-  const [form] = Form.useForm<{ email: string; role: 'TEAM_ADMIN' | 'TEAM_MEMBER' }>()
+  const [form] = Form.useForm<{ email: string; role: InviteRole }>()
   const invite = useMutation({
     // 后端要求 expiresInDays：默认 7 天。
-    mutationFn: (values: { email: string; role: 'TEAM_ADMIN' | 'TEAM_MEMBER' }) =>
+    mutationFn: (values: { email: string; role: InviteRole }) =>
       teamApi.invite(teamId, {
         email: values.email.trim(),
         role: values.role,
@@ -390,7 +413,7 @@ function InviteDialog({
         form={form}
         layout="vertical"
         className="form"
-        initialValues={{ role: 'TEAM_MEMBER' }}
+        initialValues={{ email: '', role: 'TEAM_MEMBER' }}
         onFinish={(values) => invite.mutate(values)}
         disabled={invite.isPending}
         requiredMark={false}
@@ -407,10 +430,7 @@ function InviteDialog({
           <TextField type="email" autoComplete="email" autoFocus />
         </Form.Item>
         <Form.Item name="role" label="角色">
-          <SelectField>
-            <option value="TEAM_MEMBER">成员</option>
-            <option value="TEAM_ADMIN">管理员</option>
-          </SelectField>
+          <InviteRoleField />
         </Form.Item>
         <div className="dlg__foot">
           <Button variant="quiet" onClick={onClose} icon={<Icon name="close" size={15} />}>

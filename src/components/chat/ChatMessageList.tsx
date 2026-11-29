@@ -1,7 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { ChatMember, ChatMessage } from '@/types/chat'
-import { rootRunIdFromReply, type AgentRun } from '@/features/agent-runs'
+import { type AgentRun } from '@/features/agent-runs'
 import { Button, Icon } from '@/components/ui'
 import { AgentRunRow, ChatMessageRow } from './ChatMessageRow'
 import { buildChatEntries, groupRunsByRoot } from './agentRunRows'
@@ -18,7 +18,7 @@ interface Props {
   hasMore: boolean
   loadingOlder: boolean
   targetId: string | null
-  /** 正在停止的触发消息 ID：运行卡与进行中行都按触发消息判定。 */
+  /** 正在停止的触发消息 ID：进行中行按触发消息判定。 */
   stoppingMessageId?: string
   canStop?: (item: ChatMessage) => boolean
   onLoadOlder: () => Promise<unknown>
@@ -34,8 +34,8 @@ interface Props {
 }
 
 /**
- * 虚拟列表：消息、进行中的 Agent 行与运行卡一起参与动态高度。
- * 运行卡属于 Agent 消息行；没有最终消息的根运行紧跟在自己的触发消息后面。
+ * 虚拟列表：消息与进行中的 Agent 行一起参与动态高度。
+ * 没有最终消息的根运行紧跟在自己的触发消息后面；最终消息只渲染正文。
  */
 export const ChatMessageList = memo(function ChatMessageList(props: Props) {
   const { messages, targetId, onReadingLatestChange } = props
@@ -211,12 +211,6 @@ export const ChatMessageList = memo(function ChatMessageList(props: Props) {
             {virtualizer.getVirtualItems().map((row) => {
               const entry = entries[row.index]
               const date = entry.kind === 'message' ? new Date(entry.message.createdAt) : null
-              // 最终消息只认自己的根运行：运行卡挂在它上方，停止按钮仍指向触发消息。
-              const group =
-                entry.kind === 'message'
-                  ? groups.get(rootRunIdFromReply(entry.message.clientMessageId) ?? '')
-                  : undefined
-              const trigger = group ? byId.get(group.triggerMessageId) : undefined
               return (
                 <div
                   key={row.key}
@@ -247,7 +241,6 @@ export const ChatMessageList = memo(function ChatMessageList(props: Props) {
                     <AgentRunRow
                       group={entry.group}
                       agentName={agentNames.get(entry.group.runs[0]?.agentId ?? '')}
-                      agentNames={agentNames}
                       trigger={byId.get(entry.group.triggerMessageId)}
                       canStop={stopOf(byId.get(entry.group.triggerMessageId))}
                       stopping={stoppingOf(entry.group.triggerMessageId)}
@@ -264,15 +257,9 @@ export const ChatMessageList = memo(function ChatMessageList(props: Props) {
                       sender={senders.get(
                         `${entry.message.senderType}:${entry.message.senderId}`,
                       )}
-                      runs={group?.runs}
-                      agentNames={agentNames}
-                      trigger={trigger}
                       onReply={props.onReply}
                       onPreview={props.onPreview}
                       onLocate={props.onLocate}
-                      onStop={props.onStop}
-                      canStop={stopOf(trigger)}
-                      stopping={stoppingOf(group?.triggerMessageId)}
                       located={props.targetId === entry.message.id}
                     />
                   )}

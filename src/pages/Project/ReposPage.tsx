@@ -20,7 +20,6 @@ import {
   TableCell,
   TableRow,
   Tabs,
-  Tag,
 } from '@/components/ui'
 import { GithubItems } from './GithubItems'
 import './repos.css'
@@ -220,7 +219,7 @@ export default function ReposPage() {
                 title={
                   <span className="repo-section-title">
                     已导入仓库
-                    <span className="repo-count">{rows.length}</span>
+                    <span className="count count--lg">{rows.length}</span>
                   </span>
                 }
                 aside={
@@ -311,21 +310,14 @@ export default function ReposPage() {
                           </span>
                         </TableCell>
                         <TableCell>
-                          <span className="branch-pill">
-                            <Icon name="branch" size={13} />
-                            <span className="branch-pill__name">
-                              {repo.defaultBranch || '—'}
-                            </span>
-                          </span>
+                          {repo.defaultBranch ? (
+                            <span className="name mono">{repo.defaultBranch}</span>
+                          ) : null}
                         </TableCell>
                         <TableCell>
-                          {repo.privateRepository ? (
-                            <Tag tone="readonly" icon="lock">
-                              私有
-                            </Tag>
-                          ) : (
-                            <Tag icon="eye">公开</Tag>
-                          )}
+                          <span className="name">
+                            {repo.privateRepository ? '私有' : '公开'}
+                          </span>
                         </TableCell>
                         <TableCell end>
                           {canManage ? (
@@ -380,7 +372,7 @@ export default function ReposPage() {
             </span>
             <p className="sub">{formatApiError(available.error)}</p>
             <Button
-              variant="quiet"
+              variant="link"
               onClick={() => void available.refetch()}
               icon={<Icon name="refresh" size={15} />}
             >
@@ -470,7 +462,6 @@ export default function ReposPage() {
         open={Boolean(removal)}
         onClose={() => (remove.isPending ? undefined : setRemoval(null))}
         title="从项目移除仓库"
-        danger
       >
         {removal ? (
           <div className="repo-removal">

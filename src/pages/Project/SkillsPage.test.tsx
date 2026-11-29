@@ -1,4 +1,4 @@
-import { cleanup, screen } from '@testing-library/react'
+import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { skillApi } from '@/api/skill'
 import { renderWorkspace } from '@/test/renderWorkspace'
@@ -55,4 +55,20 @@ it('keeps review actions away from members', async () => {
   expect(await screen.findAllByText('提交信息规范')).not.toHaveLength(0)
   expect(screen.queryByRole('button', { name: '通过' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '退回' })).not.toBeInTheDocument()
+})
+
+it('shows status counts on Tabs and picks visibility with MenuSelect', async () => {
+  show('PROJECT_MEMBER')
+  const all = await screen.findByRole('tab', { name: /全部/ })
+  expect(all).toHaveTextContent('1')
+  expect(screen.getByRole('tab', { name: /草稿/ })).toHaveTextContent('0')
+  expect(screen.getByRole('tab', { name: /待审核/ })).toHaveTextContent('1')
+
+  fireEvent.click(screen.getByRole('button', { name: '提交 Skill 申请' }))
+  const visibility = await screen.findByRole('button', { name: '可见性' })
+  expect(visibility).toHaveTextContent('私有')
+
+  fireEvent.click(visibility)
+  fireEvent.click(await screen.findByRole('option', { name: /项目共享/ }))
+  expect(visibility).toHaveTextContent('项目共享')
 })

@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw'
 import { projectAgents } from './agents'
-import type { AgentRunSegment, AgentRunStatus, AgentRunTool } from '@/features/agent-runs'
+import type { AgentRunSegment, AgentRunStatus } from '@/features/agent-runs'
 
 /**
  * Mock 演示用的 Agent 运行：固定群 901（project '2'）。
@@ -16,6 +16,7 @@ export const AGENT_RUN_DEMO = {
 const ROOT_RUN_ID = '9001'
 const CHILD_RUN_ID = '9002'
 const STEP_MS = 300
+const THINKING = '正在思考…'
 
 type RunEvent = Record<string, unknown>
 
@@ -25,7 +26,7 @@ interface DemoLive {
   seq: number
   revision: number
   segments: AgentRunSegment[]
-  tools: AgentRunTool[]
+  activity: string | null
   result: string | null
   createdAt: string
 }
@@ -37,7 +38,7 @@ function createLive(): DemoLive {
     seq: 0,
     revision: 0,
     segments: [],
-    tools: [],
+    activity: THINKING,
     result: null,
     createdAt: new Date().toISOString(),
   }
@@ -50,11 +51,6 @@ const demo = {
   generation: 0,
   root: createLive(),
   child: createLive(),
-}
-
-/** 运行结束时未收到 finished 的工具按中性结束收尾，与真实后端一致。 */
-function settleTools(tools: AgentRunTool[]): AgentRunTool[] {
-  return tools.map((tool) => (tool.state === 'running' ? { ...tool, state: 'done' } : tool))
 }
 
 /** 仅 mock 测试使用：复位演示状态并让仍在跑的播放循环失效。 */
@@ -100,7 +96,7 @@ function snapshotOf(runId: string): RunEvent {
     ...liveEvent(runId),
     seq: live.seq,
     segments: live.segments,
-    tools: live.tools,
+    activity: live.activity,
     result: live.result,
     createdAt: live.createdAt,
     finishedAt: null,
@@ -117,20 +113,21 @@ function appendDelta(runId: string, text: string): RunEvent {
   return liveEvent(runId)
 }
 
-function startTool(runId: string, toolCallId: string, tool: string, input: string): void {
+/**
+ * 与后端 toolStarted 对齐：切到工具状态，并作废当轮已吐出的过渡文字。
+ * 工具明细不再下发前端，演示只保留一行动态状态。
+ */
+function startActivity(runId: string, activity: string): void {
   const live = liveOf(runId)
   live.revision += 1
-  live.tools.push({ toolCallId, tool, round: live.round, state: 'running', input, output: null })
+  live.activity = activity
+  live.segments = live.segments.filter((segment) => segment.round !== live.round)
 }
 
-function finishTool(runId: string, toolCallId: string, ok: boolean, output: string): void {
+function setActivity(runId: string, activity: string): void {
   const live = liveOf(runId)
   live.revision += 1
-  const entry = live.tools.find((item) => item.toolCallId === toolCallId)
-  if (entry) {
-    entry.state = ok ? 'ok' : 'failed'
-    entry.output = output
-  }
+  live.activity = activity
 }
 
 function startRound(runId: string, round: number): void {
@@ -143,8 +140,8 @@ function finishRun(runId: string, status: AgentRunStatus, result: string | null 
   const live = liveOf(runId)
   live.status = status
   live.revision += 1
+  live.activity = null
   if (result) live.result = result
-  live.tools = settleTools(live.tools)
 }
 
 const wait = (ms: number) =>
@@ -161,22 +158,22 @@ async function playDemo(generation: number): Promise<void> {
   await wait(STEP_MS)
   if (!alive()) return
 
-  startTool(ROOT_RUN_ID, 'call_demo_1', 'run_command', '{"command":"ls -R src"}')
+  startActivity(ROOT_RUN_ID, 'running command…')
   appendDelta(CHILD_RUN_ID, '子任务：检查虚拟列表在动态高度消息下的定位。')
   await wait(STEP_MS)
   if (!alive()) return
 
-  finishTool(ROOT_RUN_ID, 'call_demo_1', true, 'src/api\nsrc/components\nsrc/features/agent-runs')
+  setActivity(ROOT_RUN_ID, THINKING)
   startRound(ROOT_RUN_ID, 2)
   await wait(STEP_MS)
   if (!alive()) return
 
   appendDelta(ROOT_RUN_ID, '确认了：运行进度要紧跟触发消息，并复用真实的 Markdown 渲染。')
-  startTool(CHILD_RUN_ID, 'call_demo_2', 'read_attachment', '{"attachmentId":"att_9"}')
+  startActivity(CHILD_RUN_ID, '正在查看文件…')
   await wait(STEP_MS)
   if (!alive()) return
 
-  finishTool(CHILD_RUN_ID, 'call_demo_2', true, '虚拟列表按消息 ID 定位，新增长度不打断阅读位置。')
+  setActivity(CHILD_RUN_ID, THINKING)
   appendDelta(CHILD_RUN_ID, '虚拟列表已按消息 ID 定位，新增长度不会打断阅读位置。')
   finishRun(CHILD_RUN_ID, 'SUCCEEDED')
   await wait(STEP_MS)
@@ -198,7 +195,7 @@ async function playDemo(generation: number): Promise<void> {
   )
 }
 
-/** 停止演示流：root/child 置 CANCELLED 并推事件；cancelledRuns 按触发消息的根运行计。 */
+/** 停止演示流：root/child 置 CANCELLED 并清空动态状态；cancelledRuns 按触发消息的根运行计。 */
 function cancelDemo(): number {
   demo.cancelled = true
   const cancel = (runId: string): boolean => {
@@ -206,7 +203,7 @@ function cancelDemo(): number {
     if (live.status !== 'RUNNING' && live.status !== 'CANCELLING') return false
     live.status = 'CANCELLED'
     live.revision += 1
-    live.tools = settleTools(live.tools)
+    live.activity = null
     return true
   }
   const rootCancelled = cancel(ROOT_RUN_ID)

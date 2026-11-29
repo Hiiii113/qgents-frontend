@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Suspense, useState } from 'react'
+import { Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { projectApi, teamApi } from '@/api'
 import { useCurrentTeamId } from '@/store/appUiStore'
@@ -10,8 +10,6 @@ import { PageLoader } from '@/components/PageLoader'
 import { AppBar } from './AppBar'
 import { Rail } from './Rail'
 import { GithubBanner } from './GithubBanner'
-import { Outlet, useLocation } from 'react-router-dom'
-import { Suspense } from 'react'
 import './shell.css'
 
 /**

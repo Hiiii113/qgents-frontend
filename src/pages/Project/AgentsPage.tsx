@@ -197,7 +197,7 @@ export default function AgentsPage() {
             <Section
               title="自定义 Agent"
               aside={
-                <span className="agent-count" title={`${customAgents.length} 个自定义 Agent`}>
+                <span className="count count--lg" title={`${customAgents.length} 个自定义 Agent`}>
                   {customAgents.length}
                 </span>
               }
@@ -225,9 +225,9 @@ export default function AgentsPage() {
                         <span className="name">{agent.name}</span>
                         <span className="meta">自定义 Agent</span>
                       </TableCell>
-                      <TableCell className="meta">{agent.description || '—'}</TableCell>
+                      <TableCell className="meta">{agent.description || '暂无说明'}</TableCell>
                       <TableCell className="agent-cell--status">
-                        <Tag tone={STATUS[agent.status].tone}>{STATUS[agent.status].label}</Tag>
+                        <span className="name">{STATUS[agent.status].label}</span>
                         {agent.status === 'PENDING' ? (
                           <Link
                             className="btn btn--link btn--sm agent-row__approve"

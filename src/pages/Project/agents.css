@@ -1,4 +1,10 @@
-/* Agent 页：默认 Agent 的平面主卡、待审批行内入口与申请反馈条。 */
+/* Agent 页：默认 Agent 的平面主卡、待审批行内入口与申请反馈条。
+ * 层级见 styles/layers.css 的层顺序声明。 */
+
+/* 层顺序的权威声明在 styles/layers.css；这里同序重复，保证单文件自身不会排出错误的层。 */
+@layer tokens, base, ui, pages;
+
+@layer pages {
 
 .agent-hero {
   display: grid;
@@ -85,31 +91,18 @@
   gap: var(--s-2);
 }
 
-.agent-count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 26px;
-  height: 24px;
-  padding: 0 9px;
-  font-size: var(--t-xs);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-400);
-  background: var(--surface-sunken);
-  border: 1px solid var(--line);
-  border-radius: var(--r-pill);
-}
-
-/* 待审批行：状态与审批入口排成一行，点到即进默认群。 */
+/* 待审批行：状态与审批入口排成一行，窄列自动换行避免挤入 ID 列。 */
 .agent-cell--status {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-2);
+  gap: 6px var(--s-2);
 }
 
 .agent-row__approve {
   padding: 0;
   font-size: var(--t-xs);
-  color: var(--mark);
+  color: var(--ink-700);
 }
 
 .agent-row__approve .od-icon {
@@ -120,12 +113,6 @@
   color: var(--ink-400);
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-@media (min-width: 761px) {
-  .table--agents .table__row {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.55fr) 156px 128px;
-  }
 }
 
 /* 申请后的结果条：只保留名字、状态与进群动作。 */
@@ -213,4 +200,6 @@
   .agent-flash__close {
     margin-left: auto;
   }
+}
+
 }

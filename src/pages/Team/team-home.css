@@ -1,25 +1,16 @@
-/* 团队首页：项目以等宽卡片铺开，卡片只靠底色与 1px 线分层。 */
+/* 团队首页：项目以等宽卡片铺开，卡片只靠底色与 1px 线分层。
+ * 层级见 styles/layers.css 的层顺序声明。 */
+
+/* 层顺序的权威声明在 styles/layers.css；这里同序重复，保证单文件自身不会排出错误的层。 */
+@layer tokens, base, ui, pages;
+
+@layer pages {
 
 .project-grid__title {
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
 }
-.project-grid__count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 7px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-pill);
-  background: var(--surface-sunken);
-  font-family: var(--mono);
-  font-size: var(--t-xs);
-  font-weight: 500;
-  color: var(--ink-400);
-}
-
 .project-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
@@ -131,4 +122,6 @@
   .project-card__date {
     margin-left: 0;
   }
+}
+
 }

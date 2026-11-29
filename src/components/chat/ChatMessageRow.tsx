@@ -2,11 +2,12 @@ import { memo } from 'react'
 import { attachmentApi } from '@/api/attachment'
 import { AuthedImage } from '@/components/AuthedImage'
 import { chatMessageText, messageField, type ChatMember, type ChatMessage } from '@/types/chat'
-import type { AgentRun } from '@/features/agent-runs/types'
-import { Avatar, Icon, Tag } from '@/components/ui'
+import { isTerminalStatus } from '@/features/agent-runs'
+import { Avatar, Button, Icon, Tag } from '@/components/ui'
+import { formatSize } from '@/utils/formatSize'
 import { ChatCodeBlock } from './ChatMarkdown'
 import { LazyChatMarkdown } from './LazyChatMarkdown'
-import { RunCard } from './RunCard'
+import { RunStatusLine } from './RunCard'
 import { streamingText, type RunGroup } from './agentRunRows'
 
 interface Props {
@@ -15,16 +16,9 @@ interface Props {
   currentUserId?: string
   sender?: ChatMember
   reply?: ChatMessage
-  runs?: AgentRun[]
-  agentNames?: Map<string, string>
-  /** 停止按钮只作用于触发消息；最终消息行靠它找到本轮运行。 */
-  trigger?: ChatMessage
   onReply: (item: ChatMessage) => void
   onPreview: (item: ChatMessage) => void
   onLocate: (id: string) => void
-  onStop: (item: ChatMessage) => void
-  canStop?: boolean
-  stopping?: boolean
   located?: boolean
 }
 
@@ -133,67 +127,15 @@ function fileBadge(name: string, mediaType?: string): { label: string; tone: 'md
   return { label: ext ? ext.toUpperCase().slice(0, 4) : 'FILE', tone: 'doc' }
 }
 
-function formatSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
-
-/**
- * 运行卡列表：根运行带停止按钮，子运行跟着根一起被叫停。
- * 运行卡上面是状态与工具时间线，正文由调用方在卡片下方单独渲染。
- */
-function RunStack({
-  runs,
-  agentNames,
-  trigger,
-  canStop,
-  stopping,
-  replied,
-  onStop,
-}: {
-  runs: AgentRun[]
-  agentNames?: Map<string, string>
-  trigger?: ChatMessage
-  canStop?: boolean
-  stopping?: boolean
-  replied?: boolean
-  onStop: (item: ChatMessage) => void
-}) {
-  return (
-    <>
-      {runs.map((run) => (
-        <RunCard
-          key={run.runId}
-          run={run}
-          agentName={agentNames?.get(run.agentId)}
-          // 子 Agent 跟着根运行一起被叫停，不再多给一个重复的停止按钮。
-          onStop={
-            canStop && trigger && run.parentRunId === null ? () => onStop(trigger) : undefined
-          }
-          stopping={stopping}
-          replied={replied}
-        />
-      ))}
-    </>
-  )
-}
-
 export const ChatMessageRow = memo(function ChatMessageRow({
   item,
   projectId,
   currentUserId,
   sender,
   reply,
-  runs = [],
-  agentNames,
-  trigger,
   onReply,
   onPreview,
   onLocate,
-  onStop,
-  canStop,
-  stopping,
   located,
 }: Props) {
   if (item.senderType === 'SYSTEM')
@@ -228,18 +170,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
             {time}
           </time>
         </div>
-        {/* 工具调用只属于 Agent 消息行：用户触发消息那一行永远不挂运行卡。 */}
-        {agent && runs.length ? (
-          <RunStack
-            runs={runs}
-            agentNames={agentNames}
-            trigger={trigger}
-            canStop={canStop}
-            stopping={stopping}
-            replied
-            onStop={onStop}
-          />
-        ) : null}
+        {/* 已落库的消息永远只有正文：运行状态与停止按钮只出现在未交接的进行中行。 */}
         <div className="msg__content-row">
           <MessageBody item={item} projectId={projectId} agent={agent} onPreview={onPreview} />
           <div className="msg__actions">
@@ -265,13 +196,12 @@ export const ChatMessageRow = memo(function ChatMessageRow({
 })
 
 /**
- * 进行中的 Agent 行：最终消息还没入库时，工具调用与流式正文就落在这里。
- * 结构和最终 Agent 消息一致（运行卡在上、正文在下），交接时正文原地变成最终文本。
+ * 进行中的 Agent 行：最终消息还没入库时，动态状态或流式正文落在这里。
+ * 整组根/子运行只共用一行状态；一旦有正文，状态占位藏起来，只留正文。
  */
 export function AgentRunRow({
   group,
   agentName,
-  agentNames,
   trigger,
   canStop,
   stopping,
@@ -279,22 +209,21 @@ export function AgentRunRow({
 }: {
   group: RunGroup
   agentName?: string
-  agentNames?: Map<string, string>
   trigger?: ChatMessage
   canStop?: boolean
   stopping?: boolean
-  onStop: (item: ChatMessage) => void
+  onStop?: (item: ChatMessage) => void
 }) {
   const root = group.runs[0]
   const name = agentName || 'Agent'
   const text = streamingText(group)
-  // 行标题已经知道是谁：卡片上也补上，不需要每张卡都从成员表里查。
-  const names = new Map(agentNames ?? [])
-  if (root) names.set(root.agentId, names.get(root.agentId) ?? name)
+  const active = group.runs.some((run) => !isTerminalStatus(run.status))
+  const failure = group.runs.find((run) => run.status === 'FAILED')
+  const cancelled = group.runs.some((run) => run.status === 'CANCELLED')
   const timestamp = root?.createdAt ? new Date(root.createdAt) : null
   const validTime = timestamp !== null && !Number.isNaN(timestamp.getTime())
   return (
-    <article className="msg msg--agent" aria-label={`${name}正在回复`}>
+    <article className="msg msg--agent" aria-label={active ? `${name}正在回复` : `${name}的运行`}>
       <div className="msg__avatar">
         <Avatar name={name} type="agent" size="md" />
       </div>
@@ -307,19 +236,41 @@ export function AgentRunRow({
               {timestamp.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
             </time>
           ) : null}
+          {/* 流式正文出现后状态行隐去，但停止按钮始终在消息头里，随时可以叫停。 */}
+          {active && canStop && trigger && onStop ? (
+            <Button
+              variant="quiet"
+              size="sm"
+              className="msg__stop"
+              icon={<Icon name="stop" size={11} />}
+              onClick={() => onStop(trigger)}
+              disabled={stopping}
+            >
+              {stopping ? '停止中' : '停止'}
+            </Button>
+          ) : null}
         </div>
-        <RunStack
-          runs={group.runs}
-          agentNames={names}
-          trigger={trigger}
-          canStop={canStop}
-          stopping={stopping}
-          onStop={onStop}
-        />
+        {!text ? <RunStatusLine group={group} /> : null}
         {text ? (
           <div className="msg__content-row">
             <LazyChatMarkdown text={text} />
           </div>
+        ) : null}
+        {!active && failure ? (
+          <p className="run-status run-status--fail">
+            <span className="run-status__beacon" aria-hidden>
+              <span className="run-status__core" />
+            </span>
+            <span className="run-status__text">{failure.result || '运行失败'}</span>
+          </p>
+        ) : null}
+        {!active && !failure && cancelled ? (
+          <p className="run-status run-status--stopped">
+            <span className="run-status__beacon" aria-hidden>
+              <span className="run-status__core" />
+            </span>
+            <span className="run-status__text">已停止</span>
+          </p>
         ) : null}
       </div>
     </article>

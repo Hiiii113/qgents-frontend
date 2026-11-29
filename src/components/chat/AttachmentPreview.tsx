@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { attachmentApi, resolvePreviewUrl } from '@/api/attachment'
 import type { AttachmentInfo, AttachmentPreviewType } from '@/api/attachment'
 import { Button, Dialog, Icon, Skeleton } from '@/components/ui'
+import { formatSize } from '@/utils/formatSize'
 
 function typeLabel(type: AttachmentPreviewType | undefined) {
   switch (type) {
@@ -230,7 +231,7 @@ export function AttachmentPreview({
           <p className="h3">附件无法读取</p>
           <p className="sub">文件可能已被移除，或当前账号没有访问权限。</p>
           <Button
-            variant="quiet"
+            variant="link"
             onClick={() => void infoQuery.refetch()}
             icon={<Icon name="refresh" size={15} />}
           >
@@ -256,11 +257,4 @@ export function AttachmentPreview({
       {close}
     </Dialog>
   )
-}
-
-function formatSize(bytes: number | null) {
-  if (bytes === null) return ''
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }

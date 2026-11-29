@@ -1,9 +1,13 @@
-import { isTerminalStatus, rootRunIdFromReply, type AgentRun, type AgentRunTool } from '@/features/agent-runs'
+import { isTerminalStatus, rootRunIdFromReply, type AgentRun } from '@/features/agent-runs'
 import type { ChatMessage } from '@/types/chat'
+
+/** 后端未给出状态文案时的默认占位，与后端默认映射一致。 */
+export const DEFAULT_ACTIVITY = '正在思考…'
+const STOPPING_ACTIVITY = '正在停止…'
 
 /**
  * 一个根运行和它派生出的子运行。聊天里按根运行成组：
- * 工具调用挂在 Agent 消息行里，不再塞进用户触发消息那一行。
+ * 整组共用同一行动态状态，不再为每个 Agent 叠一张卡。
  */
 export interface RunGroup {
   rootRunId: string
@@ -53,7 +57,7 @@ export function groupRunsByRoot(runs: AgentRun[]): Map<string, RunGroup> {
   return groups
 }
 
-/** 已经落了最终消息的根运行：运行卡挂到那条 Agent 消息里，不再另起进行中行。 */
+/** 已经落了最终消息的根运行：不再另起进行中行。 */
 export function repliedRootRunIds(messages: ChatMessage[]): Set<string> {
   const ids = new Set<string>()
   for (const message of messages) {
@@ -63,41 +67,56 @@ export function repliedRootRunIds(messages: ChatMessage[]): Set<string> {
   return ids
 }
 
-/** 汇总文本与工具涉及的轮次，保留同轮文本片段和工具各自的接收顺序。 */
-export function runRounds(run: AgentRun) {
-  const rounds = new Map<number, { round: number; text: string; tools: AgentRunTool[] }>()
-  function getRound(round: number) {
-    let entry = rounds.get(round)
-    if (!entry) {
-      entry = { round, text: '', tools: [] }
-      rounds.set(round, entry)
-    }
-    return entry
+/**
+ * 当前轮正文：工具开始前的过渡文字已由后端 clearText 作废，剩下的就是最终正文。
+ * round=0 是数据库终态快照的占位值，此时退回最后一轮分段。
+ */
+function lastRoundText(run: AgentRun): string {
+  if (!run.segments.length) return ''
+  let round = run.round
+  if (round <= 0) {
+    round = run.segments[0].round
+    for (const segment of run.segments) if (segment.round > round) round = segment.round
   }
-  getRound(run.round)
-  for (const segment of run.segments) getRound(segment.round).text += segment.text
-  for (const tool of run.tools) getRound(tool.round).tools.push(tool)
-  return [...rounds.values()].sort((left, right) => left.round - right.round)
-}
-
-function finalRoundText(run: AgentRun): string {
-  const last = runRounds(run).at(-1)
-  return last && last.tools.length === 0 && last.text.trim() ? last.text : ''
+  const text = run.segments
+    .filter((segment) => segment.round === round)
+    .map((segment) => segment.text)
+    .join('')
+  return text.trim() ? text : ''
 }
 
 /**
- * 流式正文只取最后一轮尚无工具调用的文本，其余文本归入运行卡的进度时间线。
- * 优先还在跑的运行；全都结束时保留最后一份正文，等待最终消息交接。
+ * 流式正文：新一轮开始时当前轮还没有正文，旧轮文字不会再冒充最终正文。
+ * 优先还在跑且已有正文的运行；子 Agent 还没吐字时不盖掉根运行已经流出的正文。
  */
 export function streamingText(group: RunGroup): string {
   const reversed = [...group.runs].reverse()
-  const source = reversed.find((run) => !isTerminalStatus(run.status))
-  if (source) return finalRoundText(source)
   for (const run of reversed) {
-    const text = finalRoundText(run)
+    if (isTerminalStatus(run.status)) continue
+    const text = lastRoundText(run)
+    if (text) return text
+  }
+  for (const run of reversed) {
+    const text = lastRoundText(run)
     if (text) return text
   }
   return ''
+}
+
+/**
+ * 整组共用的动态状态：正在停止优先，其次活跃运行里最新的非默认文案，
+ * 最后回落到最新活跃运行的文案或默认“正在思考…”。全部结束时返回 null。
+ */
+export function groupActivity(group: RunGroup): string | null {
+  const active = group.runs.filter((run) => !isTerminalStatus(run.status))
+  if (!active.length) return null
+  const stopping = active.find((run) => run.status === 'CANCELLING')
+  if (stopping) return stopping.activity || STOPPING_ACTIVITY
+  const specific = [...active]
+    .reverse()
+    .find((run) => run.activity && run.activity !== DEFAULT_ACTIVITY)
+  if (specific?.activity) return specific.activity
+  return active.at(-1)?.activity || DEFAULT_ACTIVITY
 }
 
 /**

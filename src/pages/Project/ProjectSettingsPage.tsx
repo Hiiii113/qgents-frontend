@@ -70,7 +70,7 @@ export default function ProjectSettingsPage() {
             <p className="h3">项目加载失败</p>
             <p className="sub">{formatApiError(project.error)}</p>
             <Button
-              variant="quiet"
+              variant="link"
               onClick={() => void project.refetch()}
               icon={<Icon name="refresh" size={15} />}
             >
@@ -347,7 +347,7 @@ function Members({ project }: { project: Project }) {
   const nameOf = (member: ProjectMember) =>
     member.displayName || teamMemberById.get(member.userId)?.displayName || member.userId
   const emailOf = (member: ProjectMember) =>
-    member.email || teamMemberById.get(member.userId)?.email || '—'
+    member.email || teamMemberById.get(member.userId)?.email || null
   const invalidate = () => {
     void client.invalidateQueries({ queryKey: ['projects', project.id, 'members'] })
     void client.invalidateQueries({ queryKey: ['projects', project.id] })
@@ -460,7 +460,9 @@ function Members({ project }: { project: Project }) {
                     </span>
                   </span>
                 </TableCell>
-                <TableCell className="mono">{emailOf(member)}</TableCell>
+                <TableCell className="mono">
+                  {emailOf(member) ?? <span className="meta">未填写</span>}
+                </TableCell>
                 <TableCell>
                   {isAdmin && member.userId !== teamOwnerId ? (
                     <MenuSelect
@@ -549,14 +551,15 @@ function Members({ project }: { project: Project }) {
         open={Boolean(removing)}
         onClose={() => setRemoving(null)}
         title="移出成员"
-        danger
       >
         {removing ? (
           <div className="settings-subject">
             <Avatar name={nameOf(removing)} src={removing.avatarUrl} size="sm" />
             <span className="settings-subject__body">
               <span className="settings-subject__name">{nameOf(removing)}</span>
-              <span className="settings-subject__mail mono">{emailOf(removing)}</span>
+              <span className="settings-subject__mail mono">
+                {emailOf(removing) ?? '未填写'}
+              </span>
             </span>
           </div>
         ) : null}
@@ -632,7 +635,6 @@ function Archive({ project }: { project: Project }) {
           form.resetFields()
         }}
         title={archived ? '恢复项目' : '归档项目'}
-        danger={!archived}
       >
         <div className="settings-confirm">
           <span className="settings-confirm__label">项目</span>

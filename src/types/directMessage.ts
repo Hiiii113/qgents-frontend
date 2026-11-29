@@ -16,7 +16,6 @@ export interface DirectConversation {
   projectId: string
   peer: DirectPeer
   lastMessage?: { senderName?: string | null; text?: string | null; type?: string } | null
-  lastMessageAt?: string | null
   latestActivityAt?: string | null
   createdAt?: string
   unreadCount?: number
@@ -30,9 +29,7 @@ export interface StartDirectMessage {
 
 /** 会话按最近活动排序。 */
 export function directActivityAt(conversation: DirectConversation): number {
-  return (
-    new Date(conversation.latestActivityAt ?? conversation.lastMessageAt ?? 0).getTime() || 0
-  )
+  return new Date(conversation.latestActivityAt ?? 0).getTime() || 0
 }
 
 /** 会话里只有两个人：最后一条不是对端发的，就是自己发的。 */

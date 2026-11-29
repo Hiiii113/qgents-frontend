@@ -19,7 +19,6 @@ import {
   Skeleton,
   TableCell,
   TableRow,
-  Tag,
 } from '@/components/ui'
 
 type Kind = 'pulls' | 'issues'
@@ -142,11 +141,11 @@ export function GithubItems({
                     </span>
                   </a>
                 </TableCell>
-                <TableCell className="mono">{item.repository}</TableCell>
+                <TableCell className="name mono">{item.repository}</TableCell>
                 <TableCell>
-                  <Tag tone={merged ? 'agent' : item.state === 'open' ? 'ok' : 'neutral'}>
+                  <span className="name">
                     {merged ? '已合并' : item.state === 'open' ? '开放' : '已关闭'}
-                  </Tag>
+                  </span>
                 </TableCell>
                 <TableCell className="meta">{formatRelativeTime(item.updatedAt)}</TableCell>
               </TableRow>

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Icon } from './Icon'
 import { Popover } from './Popover'
 
@@ -35,12 +35,14 @@ export function MenuSelect<T extends string = string>({
   className = '',
 }: MenuSelectProps<T>) {
   const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const listId = useId()
   const current = options.find((option) => option.value === value) ?? options[0]
 
   return (
     <span className={`anchored menu-select menu-select--${variant} ${className}`.trim()}>
       <button
+        ref={triggerRef}
         type="button"
         className="menu-select__trigger"
         aria-label={ariaLabel}
@@ -58,6 +60,7 @@ export function MenuSelect<T extends string = string>({
         onClose={() => setOpen(false)}
         label={ariaLabel}
         align={align}
+        anchorRef={triggerRef}
         className="menu-select__popover"
       >
         <div id={listId} role="listbox" aria-label={ariaLabel} className="menu-select__list">

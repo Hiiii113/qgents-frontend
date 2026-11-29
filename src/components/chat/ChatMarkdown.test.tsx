@@ -43,7 +43,7 @@ it('wraps a GFM table in its own scroll container', () => {
       )}
     />,
   )
-  const wrapper = view.container.querySelector('.chat-md__table')
+  const wrapper = view.container.querySelector('.md__table')
   expect(wrapper).not.toBeNull()
   expect(wrapper?.querySelector('table')).not.toBeNull()
   expect(screen.getAllByRole('cell')).toHaveLength(4)
@@ -99,6 +99,6 @@ it('renders a half-streamed answer without breaking', () => {
   expect(screen.getByRole('heading', { name: '正在分析' })).toBeInTheDocument()
   expect(view.container.querySelectorAll('li')).toHaveLength(2)
   // 未闭合围栏按代码块渲染，而不是把后半段当正文。
-  expect(view.container.querySelector('.chat-md__code')).not.toBeNull()
+  expect(view.container.querySelector('.md__code')).not.toBeNull()
   expect(screen.getByText('const pending')).toBeInTheDocument()
 })

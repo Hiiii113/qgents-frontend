@@ -1,6 +1,8 @@
-interface TabItem {
+export interface TabItem {
   key: string
   label: string
+  /** 可选计数徽章；0 也照常显示，省略表示不显示。 */
+  count?: number
 }
 
 interface TabsProps {
@@ -12,7 +14,7 @@ interface TabsProps {
   className?: string
 }
 
-/** 页签：当前项 2px 朱砂下划线，切换状态由调用方放进 URL 或 state。 */
+/** 页签：当前项墨色下划线（设计 token 的 --ink-900，见 ui.css 的 .tab::after），切换状态由调用方放进 URL 或 state。 */
 export function Tabs({ items, value, onChange, label, className }: TabsProps) {
   return (
     <div className={`tabs${className ? ` ${className}` : ''}`} role="tablist" aria-label={label}>
@@ -26,6 +28,7 @@ export function Tabs({ items, value, onChange, label, className }: TabsProps) {
           onClick={() => onChange(item.key)}
         >
           {item.label}
+          {item.count === undefined ? null : <span className="tab__count">{item.count}</span>}
         </button>
       ))}
     </div>

@@ -89,7 +89,7 @@ export default function TeamHomePage() {
             <p className="h3">团队加载失败</p>
             <p className="sub">{formatApiError(team.error)}</p>
             <Button
-              variant="quiet"
+              variant="link"
               onClick={() => void team.refetch()}
               icon={<Icon name="refresh" size={15} />}
             >
@@ -102,7 +102,7 @@ export default function TeamHomePage() {
               <h2 className="h2 project-grid__title">
                 项目
                 {projects.isSuccess ? (
-                  <span className="project-grid__count">{visible.length}</span>
+                  <span className="count count--lg mono">{visible.length}</span>
                 ) : null}
               </h2>
             }

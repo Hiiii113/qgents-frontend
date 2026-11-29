@@ -4,7 +4,6 @@ import type {
   LoginPayload,
   RegisterPayload,
   AuthResponse,
-  RefreshResponse,
   MeResponse,
   UpdateMePayload,
   User,
@@ -44,15 +43,6 @@ export const authApi = {
     return request<{ message: string }>('/auth/register/verification-codes', {
       method: 'POST',
       body: { email },
-      skipAuth: true,
-    })
-  },
-
-  /** POST /auth/refresh — 用 refreshToken 换新的 accessToken */
-  refresh(refreshToken: string) {
-    return request<RefreshResponse>('/auth/refresh', {
-      method: 'POST',
-      body: { refreshToken },
       skipAuth: true,
     })
   },

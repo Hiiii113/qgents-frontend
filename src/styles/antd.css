@@ -1,14 +1,74 @@
-/** antd 能力（Form / message）与滚动条的统一外观修正。 */
+/**
+ * antd 能力（Form / message / checkbox）与滚动条的统一外观修正。
+ *
+ * 这个文件故意不进入 `@layer tokens, base, ui, pages`：antd 用运行时 <style>
+ * 注入未分层的 CSS，而未分层样式永远压过任何层，所以这里必须留在层外，
+ * 靠「更晚的源码顺序 + 具体选择器」赢过它。除此之外的样式都在对应的层里。
+ */
 
+@layer tokens, base, ui, pages;
+
+/* ---------- Form ---------- */
 .ant-form,
 .ant-checkbox-wrapper {
   font-family: var(--font);
 }
 
-.ant-form-item-explain-error {
-  font-size: var(--t-xs);
+/* antd 的 Form 作为栅格容器：间距与外宽跟 .form 一致。 */
+.form.ant-form {
+  display: grid;
+  gap: var(--s-4);
+  max-width: 420px;
 }
 
+.form .ant-form-item {
+  margin: 0;
+}
+
+.form .ant-form-item-label {
+  padding-bottom: var(--s-2);
+}
+
+.form .ant-form-item-label > label {
+  height: auto;
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--ink-700);
+}
+
+.form .ant-form-item-label > label.ant-form-item-required::before {
+  display: none;
+}
+
+.form .ant-form-item-explain-error {
+  padding-top: 6px;
+  font-size: var(--t-xs);
+  color: var(--danger);
+}
+
+.form .ant-form-item-extra {
+  min-height: 0;
+  padding-top: 6px;
+  font-size: var(--t-sm);
+  color: var(--ink-500);
+}
+
+.form .ant-form-item-control {
+  flex: 1;
+  min-width: 0;
+}
+
+.form .ant-form-item-control-input,
+.form .ant-form-item-control-input-content {
+  width: 100%;
+}
+
+/* 设置行里的 Form.Item 本身不再贡献外边距。 */
+.setting-row__control .ant-form-item {
+  margin: 0;
+}
+
+/* ---------- Checkbox ---------- */
 .ant-checkbox-wrapper {
   font-size: var(--t-ui);
   color: var(--ink-700);
@@ -22,6 +82,26 @@
   border-color: var(--action);
 }
 
+/* ---------- message ---------- */
+.ant-message .ant-message-notice-content {
+  padding: 9px 16px;
+  border-radius: var(--r-sm);
+  background: var(--action);
+  color: var(--on-action);
+  box-shadow: var(--shadow);
+  font-size: var(--t-sm);
+}
+.ant-message .ant-message-custom-content {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--on-action);
+}
+.ant-message .ant-message-custom-content .anticon {
+  color: inherit;
+}
+
+/* ---------- 滚动条 ---------- */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;

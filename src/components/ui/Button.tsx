@@ -37,10 +37,14 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode
 }
 
-/** 顶栏、列表行的方形小按钮；必须带可读 label。 */
-export function IconButton({ square, label, className = '', children, ...rest }: IconButtonProps) {
+/** 顶栏、列表行的方形小按钮；必须带可读 label。ref 指向原生 button，供浮层锚定。 */
+export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
+  { square, label, className = '', children, ...rest },
+  ref,
+) {
   return (
     <button
+      ref={ref}
       type="button"
       className={`iconbtn${square ? ' iconbtn--square' : ''} ${className}`.trim()}
       aria-label={label}
@@ -50,4 +54,4 @@ export function IconButton({ square, label, className = '', children, ...rest }:
       {children}
     </button>
   )
-}
+})

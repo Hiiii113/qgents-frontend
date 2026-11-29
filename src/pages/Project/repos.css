@@ -1,4 +1,10 @@
-/* 仓库页：仓库行、分支胶囊、导入候选与只读 PR / Issue 条目。 */
+/* 仓库页：仓库行、导入候选与只读 PR / Issue 条目。
+ * 层级见 styles/layers.css 的层顺序声明。 */
+
+/* 层顺序的权威声明在 styles/layers.css；这里同序重复，保证单文件自身不会排出错误的层。 */
+@layer tokens, base, ui, pages;
+
+@layer pages {
 
 /* 断开连接时替换整个列表的阻断面板。 */
 .repo-block {
@@ -32,20 +38,6 @@
   font-size: var(--t-lead);
   font-weight: 600;
   letter-spacing: -0.015em;
-}
-
-.repo-count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 24px;
-  height: 22px;
-  padding: 0 8px;
-  font-size: var(--t-xs);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-400);
-  background: var(--surface-sunken);
-  border: 1px solid var(--line);
-  border-radius: var(--r-pill);
 }
 
 .repo-name .meta {
@@ -132,33 +124,6 @@
 .repo-url:hover {
   color: var(--mark);
   text-decoration: none;
-}
-
-.branch-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 100%;
-  height: 22px;
-  padding: 0 8px;
-  font-family: var(--mono);
-  font-size: var(--t-xs);
-  color: var(--ink-700);
-  background: var(--surface-sunken);
-  border: 1px solid var(--line);
-  border-radius: var(--r-xs);
-}
-
-.branch-pill .od-icon {
-  flex: none;
-  color: var(--mark);
-}
-
-.branch-pill__name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .repo-search {
@@ -335,66 +300,6 @@
   gap: var(--s-2);
 }
 
-.item-filter {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.item-filter .select {
-  appearance: none;
-  -webkit-appearance: none;
-  width: auto;
-  min-height: 32px;
-  height: 32px;
-  padding: 0 28px 0 11px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  color: var(--ink-700);
-  font-size: var(--t-sm);
-  font-weight: 500;
-  line-height: 30px;
-  cursor: pointer;
-  transition:
-    border-color var(--d-fast) var(--ease),
-    background-color var(--d-fast) var(--ease),
-    color var(--d-fast) var(--ease),
-    box-shadow var(--d-fast) var(--ease);
-}
-
-.item-filter--repo .select {
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.item-filter .select:hover:not([disabled]) {
-  border-color: var(--line-strong);
-  background: var(--surface-soft);
-  color: var(--ink-900);
-}
-
-.item-filter .select:focus {
-  border-color: var(--mark);
-  box-shadow: 0 0 0 3px var(--mark-soft);
-  color: var(--ink-900);
-}
-
-.item-filter__chevron {
-  position: absolute;
-  right: 9px;
-  color: var(--ink-400);
-  pointer-events: none;
-  transition: color var(--d-fast) var(--ease);
-}
-
-.item-filter:hover .item-filter__chevron {
-  color: var(--ink-700);
-}
-
 .item-link {
   display: grid;
   gap: 3px;
@@ -468,4 +373,6 @@
   .repo-url {
     max-width: 100%;
   }
+}
+
 }

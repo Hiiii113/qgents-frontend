@@ -1,6 +1,12 @@
 /**
  * 通用组件样式 —— 冷静中性工作台（克制、精密 1px 线、统一状态标签尺度）。
+ * 层级见 styles/layers.css的 @layer 声明；antd 覆写统一放在 styles/antd.css。
  */
+
+/* 层顺序的权威声明在 styles/layers.css；这里同序重复，保证单文件自身不会排出错误的层。 */
+@layer tokens, base, ui, pages;
+
+@layer ui {
 
 /* ---------- 按钮 ---------- */
 .btn {
@@ -56,11 +62,11 @@
 .btn--danger-outline {
   background: var(--surface);
   color: var(--danger);
-  border-color: rgba(200, 55, 55, 0.28);
+  border-color: color-mix(in srgb, var(--danger) 28%, transparent);
 }
 .btn--danger-outline:hover:not([disabled]) {
   background: var(--danger-soft);
-  border-color: rgba(200, 55, 55, 0.42);
+  border-color: color-mix(in srgb, var(--danger) 42%, transparent);
   color: var(--danger-strong);
 }
 .btn--ghost {
@@ -194,8 +200,57 @@
   flex: none;
   width: 5px;
   height: 5px;
-  border-radius: 50%;
+  border-radius: var(--r-pill);
   background: currentColor;
+}
+
+/* ---------- 计数徽章（页签、列表、表格共用一个尺度） ---------- */
+.count,
+.tab__count,
+.dmrow__count,
+.grouprow__unread {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-sunken);
+  color: var(--ink-500);
+  font-size: var(--t-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.count--lg {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  color: var(--ink-400);
+}
+.count--sm,
+.dmrow__count,
+.grouprow__unread {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+}
+.dmrow__count,
+.grouprow__unread {
+  background: var(--action);
+  color: var(--on-action);
+  font-weight: 600;
+}
+.tab:hover .count,
+.tab:hover .tab__count {
+  color: var(--ink-700);
+}
+.tab[aria-selected='true'] .count,
+.tab[aria-selected='true'] .tab__count {
+  background: var(--mark-soft);
+  color: var(--mark-strong);
 }
 
 /* ---------- 头像 ---------- */
@@ -246,9 +301,6 @@
   gap: var(--s-4);
   max-width: 420px;
 }
-.form--narrow {
-  max-width: 520px;
-}
 .field {
   display: grid;
   gap: var(--s-2);
@@ -265,8 +317,7 @@ input[type='search'],
 input[type='email'],
 input[type='password'],
 input[type='number'],
-textarea,
-.select {
+textarea {
   width: 100%;
   min-height: 36px;
   padding: 7px 10px;
@@ -281,14 +332,13 @@ textarea {
   line-height: 1.6;
 }
 input:hover:not([disabled]),
-textarea:hover:not([disabled]),
-.select:hover:not([disabled]) {
+textarea:hover:not([disabled]) {
   border-color: var(--ink-400);
 }
 input:focus,
-textarea:focus,
-.select:focus {
+textarea:focus {
   border-color: var(--ink-900);
+  box-shadow: 0 0 0 3px var(--mark-soft);
   outline: none;
 }
 input[readonly] {
@@ -331,40 +381,6 @@ input[readonly] {
   height: 15px;
 }
 
-.form.ant-form {
-  display: grid;
-  gap: var(--s-4);
-  max-width: 420px;
-}
-.form--narrow.ant-form {
-  max-width: 520px;
-}
-.form .ant-form-item {
-  margin: 0;
-}
-.form .ant-form-item-label {
-  padding-bottom: var(--s-2);
-}
-.form .ant-form-item-label > label {
-  font-size: var(--t-sm);
-  font-weight: 500;
-  color: var(--ink-700);
-  height: auto;
-}
-.form .ant-form-item-label > label.ant-form-item-required::before {
-  display: none;
-}
-.form .ant-form-item-explain-error {
-  font-size: var(--t-xs);
-  color: var(--danger);
-  padding-top: 6px;
-}
-.form .ant-form-item-extra {
-  font-size: var(--t-sm);
-  color: var(--ink-500);
-  padding-top: 6px;
-  min-height: 0;
-}
 
 /* ---------- 页面头与区块 ---------- */
 .pagehead {
@@ -394,16 +410,22 @@ input[readonly] {
   padding-bottom: var(--s-3);
 }
 
-/* ---------- 表格 ---------- */
+/* ---------- 表格（统一圆角卡片容器，与设置分组保持同一套桌面工作台语言） ---------- */
+/* 列宽只有一个来源：DataTable 根据 column.width 写入 --table-cols，
+ * CSS 只负责“有值就用、没值就单列”的回退，不再用 .table--* 和行内样式对打。 */
 .table {
   display: flex;
   flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
 }
 .table__row {
   display: grid;
+  grid-template-columns: var(--table-cols, minmax(0, 1fr));
   gap: var(--s-4);
   align-items: center;
-  padding: 12px 8px;
+  padding: 13px 18px;
   border-top: 1px solid var(--line);
   transition: background-color var(--d-fast) var(--ease);
 }
@@ -413,11 +435,20 @@ input[readonly] {
 .table__row:first-child {
   border-top: 0;
 }
+.table__row:last-child {
+  border-radius: 0 0 calc(var(--r-lg) - 1px) calc(var(--r-lg) - 1px);
+}
 .table__row--head {
-  padding: 0 8px var(--s-2);
+  padding: 10px 18px;
   font-size: var(--t-xs);
+  font-weight: 500;
   color: var(--ink-400);
+  background: var(--surface-soft);
   border-top: 0;
+  border-radius: calc(var(--r-lg) - 1px) calc(var(--r-lg) - 1px) 0 0;
+}
+.table__row--head:last-child {
+  border-radius: calc(var(--r-lg) - 1px);
 }
 .table__cell {
   display: grid;
@@ -428,36 +459,6 @@ input[readonly] {
 }
 .table__cell--end {
   justify-items: end;
-}
-.table__name {
-  text-align: left;
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  color: var(--ink-900);
-}
-.table__name:hover .name {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.table--projects .table__row {
-  grid-template-columns: minmax(0, 1fr) 100px 80px 100px;
-}
-.table--agents .table__row {
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.7fr) 168px 110px;
-}
-.table--repos .table__row {
-  grid-template-columns: minmax(0, 2.4fr) 120px 80px 68px;
-}
-.table--items .table__row {
-  grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.2fr) 88px 92px;
-}
-.table--members .table__row {
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.8fr) minmax(0, 1fr) 90px;
-}
-.table--team .table__row {
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.8fr) 160px 110px;
 }
 .member-cell {
   display: flex;
@@ -545,7 +546,7 @@ input[readonly] {
   height: 30px;
   max-width: 240px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--surface-sunken);
   color: var(--ink-700);
   font-size: var(--t-sm);
@@ -556,7 +557,7 @@ input[readonly] {
 }
 .menu-select--pill .menu-select__trigger:hover:not(:disabled),
 .menu-select--pill .menu-select__trigger[aria-expanded='true'] {
-  background: rgba(24, 24, 27, 0.08);
+  background: var(--mark-soft);
   color: var(--ink-900);
 }
 /* 设置行内控件 */
@@ -621,14 +622,14 @@ input[readonly] {
 }
 
 /* ---------- 桌面风格分组设置行（Proma / Linear 风格） ---------- */
+/* 宽度由页面容器（.view / 页面类）统一决定，分组不再自带 max-width，
+ * 也不用 overflow: hidden 裁切行内浮层；首尾圆角交给首行与页脚。 */
 .setting-group {
   display: flex;
   flex-direction: column;
-  max-width: 720px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-lg);
   background: var(--surface);
-  overflow: hidden;
 }
 .setting-row {
   display: grid;
@@ -638,8 +639,11 @@ input[readonly] {
   padding: 16px 20px;
   border-top: 1px solid var(--line);
 }
-.setting-row:first-child {
+.setting-group > .setting-row:first-of-type {
   border-top: 0;
+  /* 逻辑角分开写：单行分组会同时命中 :first-child 与 :last-child，简写会互相覆盖。 */
+  border-start-start-radius: calc(var(--r-lg) - 1px);
+  border-start-end-radius: calc(var(--r-lg) - 1px);
 }
 .setting-row--top {
   align-items: start;
@@ -661,9 +665,6 @@ input[readonly] {
 .setting-row__control {
   min-width: 0;
 }
-.setting-row__control .ant-form-item {
-  margin: 0;
-}
 .setting-row__value {
   font-size: var(--t-ui);
   color: var(--ink-700);
@@ -675,7 +676,15 @@ input[readonly] {
   gap: var(--s-2);
   padding: 10px 20px;
   border-top: 1px solid var(--line);
+  border-end-start-radius: calc(var(--r-lg) - 1px);
+  border-end-end-radius: calc(var(--r-lg) - 1px);
   background: var(--surface-soft);
+}
+/* 用 of-type 而不是 last-child：分组里除了行还有确认弹窗的 <dialog>，
+ * 它占着最后一个子节点，:last-child 会永远不命中末行。 */
+.setting-group > .setting-row:last-of-type {
+  border-end-start-radius: calc(var(--r-lg) - 1px);
+  border-end-end-radius: calc(var(--r-lg) - 1px);
 }
 .setting-group__foot-start {
   margin-right: auto;
@@ -737,11 +746,6 @@ input[readonly] {
   }
 }
 
-.select {
-  min-height: 32px;
-  padding: 4px 8px;
-  background: var(--surface);
-}
 .inline-search {
   display: inline-flex;
   align-items: center;
@@ -749,12 +753,13 @@ input[readonly] {
   height: 32px;
   padding: 0 11px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--surface-sunken);
-  color: var(--ink-400);
+  color: var(--ink-500);
   transition:
     background-color var(--d-fast) var(--ease),
-    border-color var(--d-fast) var(--ease);
+    border-color var(--d-fast) var(--ease),
+    box-shadow var(--d-fast) var(--ease);
 }
 .inline-search input {
   border: 0;
@@ -766,11 +771,13 @@ input[readonly] {
   font-size: var(--t-sm);
 }
 .inline-search input:focus {
+  box-shadow: none;
   outline: none;
 }
 .inline-search:focus-within {
   background: var(--surface);
-  border-color: var(--line-strong);
+  border-color: var(--ink-900);
+  box-shadow: 0 0 0 3px var(--mark-soft);
 }
 
 /* ---------- 空态 / 阻断 / 骨架 / 横幅 ---------- */
@@ -1016,14 +1023,14 @@ input[readonly] {
 }
 .toc__link {
   display: block;
-  padding: 4px 0 4px var(--s-3);
+  padding: 4px var(--s-2);
   font-size: var(--t-sm);
   color: var(--ink-500);
-  border-left: 1px solid var(--line);
+  border-radius: var(--r-xs);
 }
 .toc__link:hover {
   color: var(--ink-900);
-  border-left-color: var(--mark);
+  background: var(--mark-soft);
   text-decoration: none;
 }
 .doc {
@@ -1130,26 +1137,32 @@ input[readonly] {
 }
 
 /* ---------- 浮层 / 菜单 ---------- */
+/* Popover 由组件 portal 到 body，坐标由锚点测量后写成行内 left/top，
+ * 所以这里只管外观，不再自带 top/right 或按上下文写死位置。
+ * 弹在 native modal 里时组件用 <dialog class="popover"> 承载 showModal，
+ * 下面同时抹平 dialog 的 UA 默认（position/inset/margin/color/backdrop）。 */
 .popover {
-  position: absolute;
+  position: fixed;
+  inset: auto;
+  margin: 0;
   z-index: 40;
   width: 260px;
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
   padding: var(--s-2);
   background: var(--surface);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
   box-shadow: var(--shadow);
+  color: var(--ink-900);
   animation: qg-pop-in var(--d-fast) var(--ease);
-  transform-origin: top right;
 }
-.popover--start {
-  transform-origin: top left;
+/* 浮层自身已经画了遮罩以外的全部层次，dialog 的背板保持透明。 */
+.popover::backdrop {
+  background: transparent;
 }
 .popover--wide {
   width: 288px;
-}
-.popover--search {
-  width: 260px;
 }
 .popover--bell {
   width: 340px;
@@ -1203,17 +1216,6 @@ input[readonly] {
   margin-top: 6px;
   overflow-y: auto;
 }
-.popover--me {
-  width: 300px;
-}
-.popover--end {
-  right: 0;
-  top: calc(100% + 6px);
-}
-.popover--start {
-  left: 0;
-  top: calc(100% + 6px);
-}
 .popover__label {
   font-size: var(--t-xs);
   color: var(--ink-400);
@@ -1237,9 +1239,6 @@ input[readonly] {
   padding: var(--s-2) var(--s-2) var(--s-3);
   border-bottom: 1px solid var(--line);
   margin-bottom: var(--s-1);
-}
-.popover--search input {
-  margin: 0 0 var(--s-1);
 }
 .inline-edit {
   width: 100%;
@@ -1334,7 +1333,7 @@ input[readonly] {
   width: 5px;
   height: 5px;
   background: var(--mark);
-  border-radius: 1px;
+  border-radius: var(--r-pill);
 }
 .menu__item--quiet {
   color: var(--ink-500);
@@ -1368,12 +1367,6 @@ input[readonly] {
 }
 
 /* ---------- 对话框 ---------- */
-.dlg[open] {
-  animation: qg-dialog-in var(--d-base) var(--ease);
-}
-.dlg::backdrop {
-  animation: qg-fade-in var(--d-fast) var(--ease);
-}
 .dlg {
   width: min(520px, calc(100vw - 32px));
   padding: var(--s-6);
@@ -1385,8 +1378,12 @@ input[readonly] {
   max-height: calc(100dvh - 48px);
   overflow-y: auto;
 }
+.dlg[open] {
+  animation: qg-dialog-in var(--d-base) var(--ease);
+}
 .dlg::backdrop {
-  background: rgba(16, 20, 24, 0.32);
+  background: var(--scrim);
+  animation: qg-fade-in var(--d-fast) var(--ease);
 }
 .dlg form {
   display: grid;
@@ -1404,59 +1401,11 @@ input[readonly] {
   padding-top: var(--s-2);
 }
 
-/* ---------- 提示 ---------- */
-.ant-message .ant-message-notice-content {
-  padding: 9px 16px;
-  border-radius: var(--r-sm);
-  background: var(--action);
-  color: var(--on-action);
-  box-shadow: var(--shadow);
-  font-size: var(--t-sm);
-}
-.ant-message .ant-message-custom-content {
-  display: inline-flex;
-  align-items: center;
+/* ---------- 错误态（只负责堆叠，卡片外观交给所在面板） ---------- */
+.err-block {
+  display: grid;
   gap: var(--s-2);
-  color: var(--on-action);
-}
-.ant-message .ant-message-custom-content .anticon {
-  color: inherit;
-}
-
-/* ---------- 附件 ---------- */
-.attaches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-  margin-top: var(--s-2);
-}
-.attach {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  height: 30px;
-  padding: 0 10px;
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  font-size: var(--t-sm);
-  cursor: pointer;
-  color: var(--ink-700);
-}
-.attach__name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.attach:hover {
-  background: var(--surface-sunken);
-  border-color: var(--ink-400);
-}
-.attach__meta {
-  color: var(--ink-400);
-  font-size: var(--t-xs);
+  justify-items: start;
 }
 
 /* ---------- 状态页 403 / 404 ---------- */
@@ -1526,16 +1475,11 @@ input[readonly] {
   }
 }
 @media (max-width: 760px) {
-  .table--projects .table__row,
-  .table--agents .table__row,
-  .table--repos .table__row,
-  .table--items .table__row,
-  .table--members .table__row,
-  .table--team .table__row,
+  /* 窄屏一律单列：行内 --table-cols 在这里让位。 */
   .table__row {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s-1);
-    padding: 12px 4px;
+    padding: 12px 14px;
   }
   .table__row--head {
     display: none;
@@ -1568,15 +1512,9 @@ input[readonly] {
   }
 }
 
-.form .ant-form-item-control {
-  flex: 1;
-  min-width: 0;
-}
-.form .ant-form-item-control-input,
-.form .ant-form-item-control-input-content {
-  width: 100%;
-}
 
 input[type='file'][hidden] {
   display: none !important;
+}
+
 }

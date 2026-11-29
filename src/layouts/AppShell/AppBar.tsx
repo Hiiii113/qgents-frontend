@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { App } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -11,7 +11,7 @@ import { formatRelativeTime } from '@/utils/formatRelativeTime'
 import type { Notification, Project, Team } from '@/types'
 import { Avatar, Button, Icon, IconButton, Popover } from '@/components/ui'
 
-type Panel = 'project' | 'search' | 'bell' | 'me'
+type Panel = 'project' | 'search' | 'bell'
 
 interface AppBarProps {
   mode: 'project' | 'team' | 'settings'
@@ -35,6 +35,7 @@ export function AppBar({
 }: AppBarProps) {
   const [panel, setPanel] = useState<Panel | null>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const projectTriggerRef = useRef<HTMLButtonElement>(null)
   const close = () => setPanel(null)
   const chatOpen = useAppUiStore((state) => state.chatContextOpen)
   const setChatOpen = useAppUiStore((state) => state.setChatContextOpen)
@@ -67,6 +68,7 @@ export function AppBar({
         <div className="anchored">
           <button
             type="button"
+            ref={projectTriggerRef}
             className="crumb crumb--project"
             aria-haspopup="dialog"
             aria-expanded={panel === 'project'}
@@ -80,6 +82,7 @@ export function AppBar({
             open={panel === 'project'}
             onClose={close}
             label="切换项目"
+            anchorRef={projectTriggerRef}
             align="start"
             className="popover--wide"
           >
@@ -184,7 +187,7 @@ function ProjectSearchCombobox({
   pending,
   currentId,
 }: {
-  inputRef: React.RefObject<HTMLInputElement | null>
+  inputRef: RefObject<HTMLInputElement | null>
   open: boolean
   onOpen: () => void
   onClose: () => void
@@ -273,6 +276,7 @@ function ProjectSearchCombobox({
         open={open}
         onClose={onClose}
         label="项目列表"
+        anchorRef={inputRef}
         align="end"
         className="popover--search"
       >
@@ -315,6 +319,7 @@ function NotificationBell({
   onToggle: () => void
   onClose: () => void
 }) {
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { data: notifications = [] } = useQuery({
@@ -341,6 +346,7 @@ function NotificationBell({
   return (
     <>
       <IconButton
+        ref={triggerRef}
         label="通知"
         square
         className="bellbtn"
@@ -351,7 +357,7 @@ function NotificationBell({
         <Icon name="bell" size={16} />
         {unread > 0 ? <span className="dot dot--mark bellbtn__dot" aria-hidden /> : null}
       </IconButton>
-      <Popover open={open} onClose={onClose} label="通知" align="end" className="popover--bell">
+      <Popover open={open} onClose={onClose} label="通知" anchorRef={triggerRef} align="end" className="popover--bell">
         <div className="bell__head">
           <p className="popover__label">通知</p>
           {notifications.length > 0 ? (
@@ -411,7 +417,11 @@ function targetPath(item: Notification): string | null {
 }
 
 /** 头像菜单：昵称默认是文本，点旁边的编辑图标才进入输入；底部只保留退出登录。 */
-export function MeMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function MeMenu({ open, onClose, anchorRef }: {
+  open: boolean
+  onClose: () => void
+  anchorRef: RefObject<HTMLElement | null>
+}) {
   const navigate = useNavigate()
   const { message } = App.useApp()
   const { user, logout, updateUser } = useAuth()
@@ -451,7 +461,7 @@ export function MeMenu({ open, onClose }: { open: boolean; onClose: () => void }
   }
 
   return (
-    <Popover open={open} onClose={onClose} label="账户菜单" align="end" className="popover--me">
+    <Popover open={open} onClose={onClose} label="账户菜单" anchorRef={anchorRef} align="end" className="popover--me">
       <div className="popover__me">
         <Avatar name={user?.displayName ?? '我'} src={user?.avatarUrl} size="lg" />
         <div className="od-fill">

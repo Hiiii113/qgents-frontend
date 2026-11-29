@@ -18,10 +18,10 @@ const wait = (ms: number) =>
 interface DemoRun {
   runId: string
   status: string
+  activity: string | null
   seq: number
   result: string | null
   segments: { round: number; text: string }[]
-  tools: { state: string }[]
 }
 
 async function fetchDemo(): Promise<DemoRun[]> {
@@ -47,7 +47,7 @@ async function waitForDemo(
 }
 
 describe('Agent 运行 mock', () => {
-  it('演示群返回根+子运行快照，其它群为空', async () => {
+  it('演示群返回根+子运行快照，只带 activity 不带工具明细', async () => {
     const demo = await fetch(`${base}/api/projects/2/agent-runs?groupId=901`)
     const demoBody = (await demo.json()) as { data: Record<string, unknown>[] }
     expect(demoBody.data).toHaveLength(2)
@@ -56,27 +56,38 @@ describe('Agent 运行 mock', () => {
       rootRunId: '9001',
       triggerMessageId: '9011',
       status: 'RUNNING',
+      activity: '正在思考…',
     })
+    expect(demoBody.data[0]).not.toHaveProperty('tools')
+    expect(demoBody.data[1]).not.toHaveProperty('tools')
 
     const empty = await fetch(`${base}/api/projects/1/agent-runs?groupId=1`)
     expect(((await empty.json()) as { data: unknown[] }).data).toEqual([])
   })
 
-  it('演示群快照随轮询推进，直到根/子运行都成功', async () => {
+  it('演示群快照随轮询推进：活动文案切换、清空过渡正文，终态清空 activity', async () => {
     const initial = await fetchDemo()
     expect(initial.every((run) => run.segments.length === 0)).toBe(true)
+
+    const toolBusy = await waitForDemo((list) =>
+      list.some((run) => run.runId === '9001' && run.activity === 'running command…'),
+    )
+    const busyRoot = toolBusy.find((run) => run.runId === '9001')
+    // 与后端 toolStarted 一致：调工具前吐出的过渡文字被作废，不残留成最终正文。
+    expect(busyRoot?.segments).toEqual([])
 
     const runs = await waitForDemo((list) => list.every((run) => run.status === 'SUCCEEDED'))
     const root = runs.find((run) => run.runId === '9001')
     const child = runs.find((run) => run.runId === '9002')
+    expect(root?.activity).toBeNull()
     expect(root?.segments.length).toBeGreaterThan(0)
-    expect(root?.tools.length).toBeGreaterThan(0)
-    expect(root?.tools.every((tool) => tool.state !== 'running')).toBe(true)
+    expect(root?.segments.every((segment) => segment.round >= 2)).toBe(true)
     expect(root?.result).toContain('clientMessageId')
+    expect(child?.activity).toBeNull()
     expect(child?.segments.length).toBeGreaterThan(0)
   }, 15_000)
 
-  it('演示流响应停止：取消后 root/child 置 CANCELLED 且不再产生新 delta', async () => {
+  it('演示流响应停止：取消后 root/child 置 CANCELLED、activity 清空且不再产生新 delta', async () => {
     await waitForDemo((list) => list.some((run) => run.segments.length > 0))
     const before = await fetchDemo()
 
@@ -88,7 +99,7 @@ describe('Agent 运行 mock', () => {
 
     const stopped = await fetchDemo()
     expect(stopped.every((run) => run.status === 'CANCELLED')).toBe(true)
-    expect(stopped.every((run) => run.tools.every((tool) => tool.state !== 'running'))).toBe(true)
+    expect(stopped.every((run) => run.activity === null)).toBe(true)
 
     // 取消后再观察约 1.2s：足够覆盖演示流下一步，若仍在播放 seq 会继续增长。
     await wait(1200)

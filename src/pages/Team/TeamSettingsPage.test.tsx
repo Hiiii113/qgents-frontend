@@ -1,12 +1,16 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { cleanup, fireEvent, screen } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { teamApi } from '@/api/team'
 import { renderWorkspace } from '@/test/renderWorkspace'
-import type { TeamRole } from '@/types'
+import type { TeamInvitation, TeamRole } from '@/types'
 import TeamSettingsPage from './TeamSettingsPage'
 
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }))
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 function seed(client: QueryClient, role: TeamRole) {
   client.setQueryData(['teams', 't1'], { id: 't1', name: '砺行科技', role })
@@ -53,4 +57,37 @@ it('shows a 403 explanation to ordinary team members', async () => {
   expect(screen.queryByRole('button', { name: '邀请成员' })).not.toBeInTheDocument()
   expect(screen.queryByText('团队资料')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '解散团队' })).not.toBeInTheDocument()
+})
+
+it('sends the invited email with the role picked from MenuSelect', async () => {
+  const invite = vi
+    .spyOn(teamApi, 'invite')
+    .mockResolvedValue({ id: 'inv_1' } as TeamInvitation)
+  renderWorkspace(
+    <TeamSettingsPage />,
+    '/app/teams/t1/settings',
+    '/app/teams/:teamId/settings',
+    (client) => seed(client, 'TEAM_OWNER'),
+  )
+
+  fireEvent.click(await screen.findByRole('button', { name: '邀请成员' }))
+  const role = await screen.findByRole('button', { name: '角色' })
+  expect(role).toHaveTextContent('成员')
+
+  fireEvent.click(role)
+  fireEvent.click(await screen.findByRole('option', { name: /管理员/ }))
+  expect(role).toHaveTextContent('管理员')
+
+  fireEvent.change(screen.getByLabelText('邮箱'), {
+    target: { value: 'new@example.test' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: '发送邀请' }))
+
+  await waitFor(() =>
+    expect(invite).toHaveBeenCalledWith('t1', {
+      email: 'new@example.test',
+      role: 'TEAM_ADMIN',
+      expiresInDays: 7,
+    }),
+  )
 })

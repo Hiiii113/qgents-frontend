@@ -1,43 +1,11 @@
-/* Skill 页：带计数的状态筛选、左侧主列表与右侧阅读/审核面板。 */
+/* Skill 页：左侧主列表与右侧阅读/审核面板。
+ * 筛选页签回归共享 Tabs，正文排版来自 styles/markdown.css 的 .md。
+ * 层级见 styles/layers.css 的层顺序声明。 */
 
-.skill-tabs {
-  gap: 2px;
-  padding: 4px;
-  align-items: center;
-}
+/* 层顺序的权威声明在 styles/layers.css；这里同序重复，保证单文件自身不会排出错误的层。 */
+@layer tokens, base, ui, pages;
 
-.skill-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 11px 6px 13px;
-}
-
-.skill-tab__count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  font-size: var(--t-xs);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-500);
-  background: var(--surface-sunken);
-  border-radius: var(--r-pill);
-  transition:
-    color var(--d-fast) var(--ease),
-    background-color var(--d-fast) var(--ease);
-}
-
-.skill-tab:hover .skill-tab__count {
-  color: var(--ink-700);
-  background: var(--surface-soft);
-}
-
-.skill-tab[aria-selected='true'] .skill-tab__count {
-  color: var(--mark-strong);
-  background: var(--mark-soft);
-}
+@layer pages {
 
 .skill-split {
   grid-template-columns: 318px minmax(0, 1fr);
@@ -129,114 +97,9 @@
   padding-top: var(--s-1);
 }
 
-/* 详情正文按文档排版；内容来自 SKILL.md，不接管聊天消息的样式。 */
+/* 详情正文：内容排版来自 .md，这里不再重复定义元素样式。 */
 .skill-content {
-  color: var(--ink-700);
-  font-size: var(--t-ui);
-  line-height: 1.75;
-  overflow-wrap: anywhere;
-}
-
-.skill-content > :first-child {
-  margin-top: 0;
-}
-
-.skill-content > :last-child {
-  margin-bottom: 0;
-}
-
-.skill-content h1,
-.skill-content h2,
-.skill-content h3,
-.skill-content h4 {
-  margin: var(--s-5) 0 var(--s-2);
-  padding-bottom: var(--s-1);
-  color: var(--ink-900);
-  font-size: var(--t-ui);
-  font-weight: 600;
-  border-bottom: 1px solid var(--line);
-}
-
-.skill-content h1 {
-  font-size: var(--t-lead);
-}
-
-.skill-content p,
-.skill-content ul,
-.skill-content ol,
-.skill-content blockquote,
-.skill-content pre,
-.skill-content table {
-  margin: 0 0 var(--s-3);
-}
-
-.skill-content ul,
-.skill-content ol {
-  padding-left: var(--s-5);
-}
-
-.skill-content ul {
-  list-style: disc;
-}
-
-.skill-content ol {
-  list-style: decimal;
-}
-
-.skill-content li::marker {
-  color: var(--ink-400);
-}
-
-.skill-content :not(pre) > code {
-  color: var(--mark-strong);
-  background: var(--mark-soft);
-  border-color: var(--mark-line);
-}
-
-.skill-content pre {
-  max-height: 320px;
-  padding: var(--s-3);
-  overflow: auto;
-  background: var(--surface-sunken);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  font-size: var(--t-sm);
-  line-height: 1.7;
-}
-
-.skill-content pre code {
-  padding: 0;
-  background: none;
-  border: 0;
-}
-
-.skill-content table {
-  display: block;
-  width: 100%;
-  overflow-x: auto;
-  border-collapse: collapse;
-  font-size: var(--t-sm);
-}
-
-.skill-content th,
-.skill-content td {
-  padding: var(--s-2) var(--s-3);
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-}
-
-.skill-content th {
-  color: var(--ink-400);
-  font-weight: 500;
-  background: var(--surface-sunken);
-}
-
-.skill-content blockquote {
-  padding: var(--s-2) var(--s-3);
-  color: var(--ink-700);
-  background: var(--mark-soft);
-  border-left: 2px solid var(--mark-line);
-  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  min-width: 0;
 }
 
 .skill-reviewer {
@@ -449,10 +312,6 @@
 }
 
 @media (max-width: 760px) {
-  .skill-tabs {
-    width: 100%;
-  }
-
   .skill-detail {
     padding: var(--s-5);
   }
@@ -460,4 +319,6 @@
   .skill-actions .btn {
     flex: 1 1 auto;
   }
+}
+
 }
