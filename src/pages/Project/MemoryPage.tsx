@@ -99,7 +99,7 @@ export default function MemoryPage() {
                 icon={<Icon name="chat" size={14} />}
                 onClick={() => navigate(PATHS.projectChat(projectId))}
               >
-                去群聊
+                去话题
               </Button>
             }
             stacked

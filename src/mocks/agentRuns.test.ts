@@ -25,7 +25,7 @@ interface DemoRun {
 }
 
 async function fetchDemo(): Promise<DemoRun[]> {
-  const response = await fetch(`${base}/api/projects/2/agent-runs?groupId=901`)
+  const response = await fetch(`${base}/api/projects/2/agent-runs?topicId=901`)
   const body = (await response.json()) as { data: DemoRun[] }
   return body.data
 }
@@ -48,7 +48,7 @@ async function waitForDemo(
 
 describe('Agent 运行 mock', () => {
   it('演示群返回根+子运行快照，只带 activity 不带工具明细', async () => {
-    const demo = await fetch(`${base}/api/projects/2/agent-runs?groupId=901`)
+    const demo = await fetch(`${base}/api/projects/2/agent-runs?topicId=901`)
     const demoBody = (await demo.json()) as { data: Record<string, unknown>[] }
     expect(demoBody.data).toHaveLength(2)
     expect(demoBody.data[0]).toMatchObject({
@@ -61,7 +61,7 @@ describe('Agent 运行 mock', () => {
     expect(demoBody.data[0]).not.toHaveProperty('tools')
     expect(demoBody.data[1]).not.toHaveProperty('tools')
 
-    const empty = await fetch(`${base}/api/projects/1/agent-runs?groupId=1`)
+    const empty = await fetch(`${base}/api/projects/1/agent-runs?topicId=1`)
     expect(((await empty.json()) as { data: unknown[] }).data).toEqual([])
   })
 
@@ -91,7 +91,7 @@ describe('Agent 运行 mock', () => {
     await waitForDemo((list) => list.some((run) => run.segments.length > 0))
     const before = await fetchDemo()
 
-    const cancel = await fetch(`${base}/api/projects/2/groups/901/messages/9011/cancel-agent`, {
+    const cancel = await fetch(`${base}/api/projects/2/topics/901/messages/9011/cancel-agent`, {
       method: 'POST',
     })
     const cancelled = (await cancel.json()) as { data: { cancelledRuns: number } }

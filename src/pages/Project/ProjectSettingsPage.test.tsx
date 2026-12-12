@@ -35,8 +35,8 @@ function seed(client: QueryClient, role: ProjectRole = 'PROJECT_ADMIN') {
       { userId: 'u4', displayName: '未加入', email: 'new@example.test', role: 'TEAM_MEMBER' },
     ],
   )
-  client.setQueryData(chatKeys.groups('p1'), [
-    { id: 'g1', projectId: 'p1', title: '默认群', defaultGroup: true },
+  client.setQueryData(chatKeys.topics('p1'), [
+    { id: 'g1', projectId: 'p1', title: '默认话题', defaultTopic: true },
   ])
 }
 
@@ -49,7 +49,7 @@ it('lets project admins edit basics and manage members', async () => {
   )
 
   expect(await screen.findByText('qgents-web', { selector: '.setting-inline__text' })).toBeInTheDocument()
-  expect(screen.getByText('默认群', { selector: '.setting-row__value' })).toBeInTheDocument()
+  expect(screen.getByText('默认话题', { selector: '.setting-row__value' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '编辑项目名称' }))
   expect(screen.getByDisplayValue('qgents-web')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: '保存' })).toBeDisabled()

@@ -18,7 +18,7 @@ describe('current backend contracts', () => {
     }
     expect(await chatApi.send('p1', 'g1', payload)).toEqual(message)
     expect(fetch).toHaveBeenCalledWith(
-      '/api/projects/p1/groups/g1/messages',
+      '/api/projects/p1/topics/g1/messages',
       expect.objectContaining({ method: 'POST', body: JSON.stringify(payload) }),
     )
   })
@@ -54,7 +54,7 @@ describe('current backend contracts', () => {
       .mockImplementation(async () => response({ cancelledRuns: 2 }))
     expect(await chatApi.cancel('p1', 'g1', 'm1')).toEqual({ cancelledRuns: 2 })
     expect(spy).toHaveBeenLastCalledWith(
-      '/api/projects/p1/groups/g1/messages/m1/cancel-agent',
+      '/api/projects/p1/topics/g1/messages/m1/cancel-agent',
       expect.objectContaining({ method: 'POST' }),
     )
     await repositoriesApi.import('p1', { installationId: 'i1', repositoryId: 123 })

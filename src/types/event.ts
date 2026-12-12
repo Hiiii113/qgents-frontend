@@ -10,13 +10,13 @@ export type RealtimeScope = 'project' | 'team' | 'notification'
 
 // 服务端 → 客户端业务事件帧
 export interface RealtimeFrame {
-  // 事件类型（message.created / group.updated / notification.created / agent-run.delta …）
+  // 事件类型（message.created / topic.updated / notification.created / agent-run.delta …）
   type: string
   scope: RealtimeScope
   // scope=project 时非空
   projectId?: string | null
-  // 关联项目群聊（可为 null）
-  groupId?: string | null
+  // 关联项目话题（可为 null）
+  topicId?: string | null
   // scope=team 时非空
   teamId?: string | null
   // scope=notification 时非空

@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import {
   chatMessageText,
-  type ChatGroup,
+  type ChatTopic,
   type ChatMember,
   type ChatMessage,
   type SendChatMessage,
@@ -12,7 +12,7 @@ import { MOCK_PROJECTS, MOCK_PROJECT_MEMBERS, MOCK_TEAM_MEMBERS, MOCK_USER } fro
 import { activeAgents, projectAgents } from './agents'
 import { nextMockId } from './ids'
 
-const groups = new Map<string, ChatGroup>()
+const groups = new Map<string, ChatTopic>()
 const groupMembers = new Map<string, ChatMember[]>()
 const messages = new Map<string, ChatMessage[]>()
 const sent = new Map<string, ChatMessage>()
@@ -20,8 +20,8 @@ const sent = new Map<string, ChatMessage>()
 const pending = new Map<string, Set<string>>()
 const pendingTimers = new Map<string, ReturnType<typeof setTimeout>[]>()
 const projects = () => Object.values(MOCK_PROJECTS).flat()
-let nextGroupId = 100
-const defaultGroupIds = new Map<string, string>()
+let nextTopicId = 100
+const defaultTopicIds = new Map<string, string>()
 const agentReplyDelayMs = 300
 const findProject = (id: unknown) => projects().find((project) => project.id === id)
 const notFound = () =>
@@ -37,13 +37,13 @@ function defaultAgentMember(projectId: string) {
 }
 function groupFor(project: Project) {
   let group = [...groups.values()].find(
-    (item) => item.projectId === project.id && item.defaultGroup,
+    (item) => item.projectId === project.id && item.defaultTopic,
   )
   if (!group) {
-    const id = defaultGroupIds.get(project.id) ?? String(nextGroupId++)
-    defaultGroupIds.set(project.id, id)
+    const id = defaultTopicIds.get(project.id) ?? String(nextTopicId++)
+    defaultTopicIds.set(project.id, id)
     group = {
-      defaultGroup: true,
+      defaultTopic: true,
       id,
       projectId: project.id,
       title: project.name,
@@ -57,7 +57,7 @@ function groupFor(project: Project) {
     messages.set(group.id, [
       {
         id: '1',
-        groupId: group.id,
+        topicId: group.id,
         sequence: 1,
         type: 'SYSTEM',
         content: { text: '欢迎来到项目聊天。分享想法，或 @Agent 一起开展工作。' },
@@ -71,14 +71,14 @@ function groupFor(project: Project) {
   return group
 }
 function append(
-  group: ChatGroup,
-  body: Omit<ChatMessage, 'id' | 'sequence' | 'createdAt' | 'groupId'>,
+  group: ChatTopic,
+  body: Omit<ChatMessage, 'id' | 'sequence' | 'createdAt' | 'topicId'>,
 ) {
   const history = messages.get(group.id) ?? []
   const item: ChatMessage = {
     ...body,
     id: nextMockId(),
-    groupId: group.id,
+    topicId: group.id,
     sequence: (history.at(-1)?.sequence ?? 0) + 1,
     createdAt: new Date().toISOString(),
   }
@@ -105,7 +105,7 @@ function userMembers(projectId: string, userIds: string[]): ChatMember[] {
     memberType: 'USER' as const,
   }))
 }
-/** 邀请名单里的 Agent 必须属于本项目且已启用；未通过审批的申请不能入群。 */
+/** 邀请名单里的 Agent 必须属于本项目且已启用；未通过审批的申请不能加入话题。 */
 function invitedAgents(projectId: string, agentIds: string[]): ChatMember[] | null {
   const available = new Map(activeAgents(projectId).map((agent) => [agent.id, agent]))
   const agents = agentIds.map((id) => available.get(id))
@@ -113,10 +113,10 @@ function invitedAgents(projectId: string, agentIds: string[]): ChatMember[] | nu
     ? agents.map(agentMember)
     : null
 }
-/** 默认群用户随项目同步，其他群只含邀请名单；两类群都可能已有 Agent。 */
-function membersOf(group: ChatGroup): ChatMember[] {
+/** 默认话题用户随项目同步，其他群只含邀请名单；两类群都可能已有 Agent。 */
+function membersOf(group: ChatTopic): ChatMember[] {
   const stored = groupMembers.get(group.id) ?? []
-  const synced = group.defaultGroup
+  const synced = group.defaultTopic
     ? userMembers(
         group.projectId,
         (MOCK_PROJECT_MEMBERS[group.projectId] ?? []).map((member) => member.userId),
@@ -124,7 +124,7 @@ function membersOf(group: ChatGroup): ChatMember[] {
     : []
   return [...new Map([...synced, ...stored].map((member) => [member.id, member])).values()]
 }
-const path = '/api/projects/:projectId/groups/:groupId'
+const path = '/api/projects/:projectId/topics/:topicId'
 
 /** 附件演示内容：图片与文本各一份，供聊天里的图片/附件消息真实预览。 */
 const SHOWCASE_ATTACHMENTS: Record<string, { fileName: string; mediaType: string; body: string }> =
@@ -155,7 +155,7 @@ const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).
 
 /**
  * 演示群：固定构造 Agent 长 Markdown、代码块、GFM 表格、图片、附件与
- * 「Agent 尚未回复」的待执行状态。只创建独立群，不碰默认群的真实消息。
+ * 「Agent 尚未回复」的待执行状态。只创建独立群，不碰默认话题的真实消息。
  */
 function seedChatShowcase() {
   const project = findProject('2')
@@ -170,11 +170,11 @@ function seedChatShowcase() {
   }
   projectAgents(project.id).push(helper)
 
-  const group: ChatGroup = {
+  const group: ChatTopic = {
     id: nextMockId(),
     projectId: project.id,
     title: 'Qgent 长回复演示',
-    defaultGroup: false,
+    defaultTopic: false,
     createdBy: MOCK_USER.id,
     createdAt: minutesAgo(180),
     unreadCount: 0,
@@ -188,12 +188,12 @@ function seedChatShowcase() {
   const history: ChatMessage[] = []
   const push = (
     minutes: number,
-    body: Omit<ChatMessage, 'id' | 'sequence' | 'createdAt' | 'groupId'>,
+    body: Omit<ChatMessage, 'id' | 'sequence' | 'createdAt' | 'topicId'>,
   ) => {
     const item: ChatMessage = {
       ...body,
       id: `seed-${group.id}-${history.length + 1}`,
-      groupId: group.id,
+      topicId: group.id,
       sequence: history.length + 1,
       createdAt: minutesAgo(minutes),
     }
@@ -362,11 +362,11 @@ function seedAgentRunDemo() {
   const agent = projectAgents(project.id).find((item) => item.defaultAgent)
   if (!agent) return
   const createdAt = minutesAgo(30)
-  const group: ChatGroup = {
+  const group: ChatTopic = {
     id: '901',
     projectId: project.id,
     title: 'Agent 进度演示',
-    defaultGroup: false,
+    defaultTopic: false,
     createdBy: MOCK_USER.id,
     createdAt,
     unreadCount: 0,
@@ -378,7 +378,7 @@ function seedAgentRunDemo() {
   group.memberCount = members.length
   const message: ChatMessage = {
     id: '9011',
-    groupId: group.id,
+    topicId: group.id,
     sequence: 1,
     type: 'TEXT',
     content: { text: '@Qgent 演示一次真实执行过程' },
@@ -418,7 +418,7 @@ export function appendDemoReply(input: {
   if (!group || !history?.some((item) => item.id === DEMO_TRIGGER_ID)) return null
   const reply: ChatMessage = {
     id: nextMockId(),
-    groupId: group.id,
+    topicId: group.id,
     sequence: (history.at(-1)?.sequence ?? 0) + 1,
     type: 'TEXT',
     content: { text: input.text },
@@ -440,7 +440,7 @@ export function appendDemoReply(input: {
   if (typeof window !== 'undefined')
     window.dispatchEvent(
       new CustomEvent('qgents:message-event', {
-        detail: { projectId: group.projectId, groupId: group.id },
+        detail: { projectId: group.projectId, topicId: group.id },
       }),
     )
   return reply
@@ -529,7 +529,7 @@ export const projectChatHandlers = [
     ).filter((item) => item.userId !== params.userId)
     return HttpResponse.json({ data: null })
   }),
-  http.get('/api/projects/:projectId/groups', ({ params }) => {
+  http.get('/api/projects/:projectId/topics', ({ params }) => {
     const project = findProject(params.projectId)
     return project
       ? HttpResponse.json({
@@ -539,17 +539,17 @@ export const projectChatHandlers = [
         })
       : notFound()
   }),
-  http.post('/api/projects/:projectId/groups', async ({ params, request }) => {
+  http.post('/api/projects/:projectId/topics', async ({ params, request }) => {
     const project = findProject(params.projectId)
     if (!project) return notFound()
     const body = (await request.json()) as { title: string; userIds: string[]; agentIds: string[] }
     const agents = invitedAgents(project.id, body.agentIds)
     if (!agents) return invalidAgent('INVALID_GROUP_AGENT', '只能邀请本项目已启用的 Agent')
-    const group: ChatGroup = {
+    const group: ChatTopic = {
       id: nextMockId(),
       projectId: project.id,
       title: body.title.trim(),
-      defaultGroup: false,
+      defaultTopic: false,
       createdBy: MOCK_USER.id,
       createdAt: new Date().toISOString(),
       unreadCount: 0,
@@ -564,12 +564,12 @@ export const projectChatHandlers = [
     return HttpResponse.json({ data: group }, { status: 201 })
   }),
   http.get(`${path}/members`, ({ params }) => {
-    const group = groups.get(String(params.groupId))
+    const group = groups.get(String(params.topicId))
     if (!group) return notFound()
     return HttpResponse.json({ data: membersOf(group) })
   }),
   http.post(`${path}/members`, async ({ params, request }) => {
-    const group = groups.get(String(params.groupId))
+    const group = groups.get(String(params.topicId))
     if (!group) return notFound()
     const body = (await request.json()) as { userIds: string[]; agentIds: string[] }
     const agents = invitedAgents(group.projectId, body.agentIds)
@@ -585,7 +585,7 @@ export const projectChatHandlers = [
   }),
   http.get(`${path}/messages/incremental`, ({ params, request }) => {
     const after = Number(new URL(request.url).searchParams.get('afterSequence') ?? 0)
-    const all = (messages.get(String(params.groupId)) ?? []).filter(
+    const all = (messages.get(String(params.topicId)) ?? []).filter(
       (item) => (item.sequence ?? 0) > after,
     )
     return HttpResponse.json({
@@ -594,12 +594,12 @@ export const projectChatHandlers = [
     })
   }),
   http.get(`${path}/messages/:messageId`, ({ params }) => {
-    const item = messages.get(String(params.groupId))?.find((item) => item.id === params.messageId)
+    const item = messages.get(String(params.topicId))?.find((item) => item.id === params.messageId)
     return item ? HttpResponse.json({ data: item }) : notFound()
   }),
   http.get(`${path}/messages`, ({ params, request }) => {
     const cursor = new URL(request.url).searchParams.get('cursor')
-    const all = [...(messages.get(String(params.groupId)) ?? [])]
+    const all = [...(messages.get(String(params.topicId)) ?? [])]
       .reverse()
       .filter((item) => !cursor || (item.sequence ?? 0) < Number(cursor))
     const data = all.slice(0, 30)
@@ -613,12 +613,12 @@ export const projectChatHandlers = [
   }),
   http.post(`${path}/messages`, async ({ params, request }) => {
     const body = (await request.json()) as SendChatMessage
-    const key = `${params.groupId}:${body.clientMessageId}`
+    const key = `${params.topicId}:${body.clientMessageId}`
     const existing = sent.get(key)
     if (existing) return HttpResponse.json({ data: existing })
     const project = findProject(params.projectId)
     if (!project) return notFound()
-    const group = groups.get(String(params.groupId))
+    const group = groups.get(String(params.topicId))
     if (!group || group.projectId !== project.id) return notFound()
     const members = membersOf(group)
     const mentioned = [
@@ -632,7 +632,7 @@ export const projectChatHandlers = [
       members.find((member) => member.memberType === 'AGENT' && member.id === id),
     )
     if (agents.some((agent) => !agent))
-      return invalidAgent('AGENT_NOT_IN_GROUP', 'Agent 未加入当前群聊')
+      return invalidAgent('AGENT_NOT_IN_TOPIC', 'Agent 未加入当前话题')
     const item = append(group, {
       type: body.type,
       content: body.content,
@@ -680,14 +680,14 @@ export const projectChatHandlers = [
     return HttpResponse.json({ data: { cancelledRuns: runs?.size ?? 0 } })
   }),
   http.post(`${path}/read`, ({ params }) => {
-    const group = groups.get(String(params.groupId))
+    const group = groups.get(String(params.topicId))
     if (group) group.unreadCount = 0
     return HttpResponse.json({
-      data: { lastReadSequenceNo: messages.get(String(params.groupId))?.at(-1)?.sequence ?? 0 },
+      data: { lastReadSequenceNo: messages.get(String(params.topicId))?.at(-1)?.sequence ?? 0 },
     })
   }),
   http.put(`${path}/pin`, async ({ params, request }) => {
-    const group = groups.get(String(params.groupId))
+    const group = groups.get(String(params.topicId))
     if (!group) return notFound()
     const { pinned } = (await request.json()) as { pinned: boolean }
     group.pinned = pinned

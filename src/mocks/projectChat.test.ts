@@ -9,8 +9,8 @@ beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 afterAll(() => server.close())
 
 const origin = window.location.origin
-async function messagesOf(groupId: string): Promise<ChatMessage[]> {
-  const response = await fetch(`${origin}/api/projects/2/groups/${groupId}/messages`)
+async function messagesOf(topicId: string): Promise<ChatMessage[]> {
+  const response = await fetch(`${origin}/api/projects/2/topics/${topicId}/messages`)
   return ((await response.json()) as { data: ChatMessage[] }).data
 }
 
@@ -33,5 +33,5 @@ it('appends the demo reply with the client message id that replaces the temporar
   expect(history[0].id).toBe(reply?.id)
   expect(history[0].content).toEqual({ text: '模拟运行完成后的正式回复' })
   window.removeEventListener('qgents:message-event', listener)
-  expect(events).toEqual([{ projectId: '2', groupId: '901' }])
+  expect(events).toEqual([{ projectId: '2', topicId: '901' }])
 })

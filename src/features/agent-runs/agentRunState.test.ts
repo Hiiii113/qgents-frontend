@@ -8,7 +8,7 @@ import {
   type AgentRunsState,
 } from './agentRunState'
 
-const identity = { projectId: 'p1', groupId: 'g1', agentId: '7', triggerMessageId: '8801' }
+const identity = { projectId: 'p1', topicId: 'g1', agentId: '7', triggerMessageId: '8801' }
 
 type Extra = Record<string, unknown>
 

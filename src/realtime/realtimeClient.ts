@@ -18,17 +18,17 @@ import type { RealtimeFrame } from '@/types'
 export const REALTIME_RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 16000, 30000] as const
 export type RealtimeConnectionStatus = 'idle' | 'connecting' | 'connected' | 'disconnected'
 
-/** Agent 运行帧的归属：一个群 = projectId + groupId。 */
+/** Agent 运行帧的归属：一个群 = projectId + topicId。 */
 export interface AgentRunFrameTarget {
   projectId: string
-  groupId: string
+  topicId: string
 }
 
 export type AgentRunFrameListener = (frame: RealtimeFrame, target: AgentRunFrameTarget) => void
 
 /**
  * agent-run.* 帧订阅者（useAgentRuns 挂载时登记，切群/卸载时退订）。
- * 帧已按群归一化 projectId/groupId，订阅者只需比对当前群。
+ * 帧已按群归一化 projectId/topicId，订阅者只需比对当前群。
  */
 const agentRunFrameListeners = new Set<AgentRunFrameListener>()
 
@@ -110,7 +110,7 @@ export function dispatchRealtimeFrame(frame: RealtimeFrame): void {
         typeof frame.payload.projectId === 'string' ? frame.payload.projectId : frame.resourceId
       if (projectId) {
         void queryClient.invalidateQueries({ queryKey: ['chat', 'projects', projectId, 'members'] })
-        void queryClient.invalidateQueries({ queryKey: chatKeys.groups(projectId), exact: true })
+        void queryClient.invalidateQueries({ queryKey: chatKeys.topics(projectId), exact: true })
       }
     }
     return
@@ -118,21 +118,21 @@ export function dispatchRealtimeFrame(frame: RealtimeFrame): void {
   // scope === 'project'
   const projectId = typeof frame.projectId === 'string' && frame.projectId ? frame.projectId : null
   if (!projectId) return
-  const groupId =
-    frame.groupId || (typeof frame.payload.groupId === 'string' ? frame.payload.groupId : null)
+  const topicId =
+    frame.topicId || (typeof frame.payload.topicId === 'string' ? frame.payload.topicId : null)
   if (type.startsWith('agent-run.')) {
-    // Agent 运行帧按群分发：只有同一 projectId + groupId 的订阅者收得到。
-    if (groupId) for (const listener of agentRunFrameListeners) listener(frame, { projectId, groupId })
+    // Agent 运行帧按群分发：只有同一 projectId + topicId 的订阅者收得到。
+    if (topicId) for (const listener of agentRunFrameListeners) listener(frame, { projectId, topicId })
     return
   }
   if (type === 'message.created' || type === 'message.updated') {
-    void queryClient.invalidateQueries({ queryKey: chatKeys.groups(projectId), exact: true })
-    // 私聊会话也用 groupId 归属：收到任意消息帧都刷新会话列表，预览与未读才不会停在前一状态。
+    void queryClient.invalidateQueries({ queryKey: chatKeys.topics(projectId), exact: true })
+    // 私聊会话也用 topicId 归属：收到任意消息帧都刷新会话列表，预览与未读才不会停在前一状态。
     void queryClient.invalidateQueries({ queryKey: chatKeys.conversations(projectId), exact: true })
-    if (groupId && typeof window !== 'undefined')
+    if (topicId && typeof window !== 'undefined')
       window.dispatchEvent(
         new CustomEvent('qgents:message-event', {
-          detail: { ...frame.payload, projectId, groupId },
+          detail: { ...frame.payload, projectId, topicId },
         }),
       )
     return
@@ -143,9 +143,9 @@ export function dispatchRealtimeFrame(frame: RealtimeFrame): void {
     void queryClient.invalidateQueries({ queryKey: ['skills', projectId] })
   if (type.startsWith('repository.'))
     void queryClient.invalidateQueries({ queryKey: ['repositories', projectId] })
-  if (type.startsWith('group.')) {
-    void queryClient.invalidateQueries({ queryKey: chatKeys.groups(projectId), exact: true })
-    if (type === 'group.member.updated')
+  if (type.startsWith('topic.')) {
+    void queryClient.invalidateQueries({ queryKey: chatKeys.topics(projectId), exact: true })
+    if (type === 'topic.member.updated')
       void queryClient.invalidateQueries({ queryKey: ['chat', 'projects', projectId, 'members'] })
   }
   if (type.startsWith('project.'))

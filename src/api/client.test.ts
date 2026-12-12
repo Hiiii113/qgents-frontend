@@ -40,7 +40,7 @@ describe('API client authentication recovery', () => {
       )
       .mockResolvedValueOnce(response(200, { data: { id: '1' } }))
 
-    await expect(request<{ id: string }>('/projects/project-1/groups')).resolves.toEqual({
+    await expect(request<{ id: string }>('/projects/project-1/topics')).resolves.toEqual({
       id: '1',
     })
 
@@ -54,7 +54,7 @@ describe('API client authentication recovery', () => {
     )
     expect(fetchMock).toHaveBeenNthCalledWith(
       3,
-      '/api/projects/project-1/groups',
+      '/api/projects/project-1/topics',
       expect.objectContaining({
         headers: expect.objectContaining({ Authorization: 'Bearer new-access-token' }),
       }),
@@ -129,7 +129,7 @@ Body`,
       .mockResolvedValueOnce(response(401, { error: { message: 'Unauthorized' } }))
       .mockResolvedValueOnce(response(401, { error: { message: 'Refresh token expired' } }))
 
-    await expect(request('/projects/project-1/groups')).rejects.toMatchObject({ status: 401 })
+    await expect(request('/projects/project-1/topics')).rejects.toMatchObject({ status: 401 })
 
     expect(localStorage.getItem('qgents_access_token')).toBeNull()
     expect(localStorage.getItem('qgents_refresh_token')).toBeNull()

@@ -2,7 +2,7 @@ import { Component, type ReactNode } from 'react'
 import { Button, Icon } from '@/components/ui'
 
 interface Props {
-  /** 变化时自动复位错误态（如切换路由/群聊/项目时），避免边界一直卡在错误态 */
+  /** 变化时自动复位错误态（如切换路由/话题/项目时），避免边界一直卡在错误态 */
   resetKey?: unknown
   /** 自定义兜底 UI（默认通用错误卡片） */
   fallback?: (error: Error, reset: () => void) => ReactNode
@@ -16,7 +16,7 @@ interface State {
 /**
  * 通用错误边界：子树渲染抛错时兜底展示，避免整页黑屏。
  * React 没有 hook 版 ErrorBoundary，需用 class 组件（React 19 同样支持）。
- * 用法：<ErrorBoundary resetKey={groupId}>...</ErrorBoundary>
+ * 用法：<ErrorBoundary resetKey={topicId}>...</ErrorBoundary>
  *  - 渲染期抛错 → 捕获并显示兜底 UI（不再卸载整棵子树）
  *  - resetKey 变化 → 自动清除错误态恢复渲染
  *  - 「重试」手动复位；「刷新页面」整页重载（error 边界外无法自行恢复时兜底）

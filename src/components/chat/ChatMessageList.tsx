@@ -24,7 +24,7 @@ interface Props {
   onLocate: (id: string) => void
   onMention?: (member: ChatMember) => void
   onReadingLatestChange?: (reading: boolean) => void
-  /** 私聊与群聊的空态说明不同，默认按群聊写。 */
+  /** 私聊与话题的空态说明不同，默认按话题写。 */
   emptyTitle?: string
   emptyDescription?: string
 }

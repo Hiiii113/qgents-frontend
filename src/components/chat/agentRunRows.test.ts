@@ -14,7 +14,7 @@ function run(partial: Partial<AgentRun> & { runId: string; rootRunId: string }):
   return {
     parentRunId: null,
     projectId: 'p1',
-    groupId: 'g1',
+    topicId: 'g1',
     agentId: '7',
     triggerMessageId: 'm1',
     status: 'RUNNING',
@@ -42,7 +42,7 @@ function activityFor(partial: Partial<AgentRun>): string | null {
 function message(id: string, extra: Partial<ChatMessage> = {}): ChatMessage {
   return {
     id,
-    groupId: 'g1',
+    topicId: 'g1',
     sequence: 1,
     type: 'TEXT',
     content: { text: id },

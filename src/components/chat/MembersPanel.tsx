@@ -4,7 +4,7 @@ import type { ChatMember } from '@/types/chat'
 import { formatApiError } from '@/utils/formatApiError'
 import { Avatar, Button, Icon, IconButton, Skeleton, Tag } from '@/components/ui'
 
-/** 群成员侧栏：只看当前群的人与 Agent，邀请仍走原来的成员选择弹窗。 */
+/** 话题成员侧栏：只看当前群的人与 Agent，邀请仍走原来的成员选择弹窗。 */
 export function MembersPanel({
   groupTitle,
   members,
@@ -40,7 +40,7 @@ export function MembersPanel({
   }, [onClose])
 
   return (
-    <aside id="group-members-panel" className="sidepanel members-panel is-open" aria-label="群成员">
+    <aside id="group-members-panel" className="sidepanel members-panel is-open" aria-label="话题成员">
       <header className="sidepanel__head members-panel__head">
         <div className="members-panel__head-main">
           <p className="sidepanel__title od-truncate">{groupTitle}</p>

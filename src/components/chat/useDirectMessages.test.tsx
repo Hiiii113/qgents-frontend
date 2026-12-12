@@ -15,7 +15,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 
 const message = (conversationId: string, id: string, text: string): ChatMessage => ({
   id,
-  groupId: conversationId,
+  topicId: conversationId,
   sequence: 1,
   type: 'TEXT',
   content: { text },
@@ -100,7 +100,7 @@ describe('private conversation messages', () => {
     await act(async () => {
       window.dispatchEvent(
         new CustomEvent('qgents:message-event', {
-          detail: { projectId: 'p1', groupId: 'c2', messageId: 'm3', sequence: 2 },
+          detail: { projectId: 'p1', topicId: 'c2', messageId: 'm3', sequence: 2 },
         }),
       )
     })
@@ -109,7 +109,7 @@ describe('private conversation messages', () => {
     await act(async () => {
       window.dispatchEvent(
         new CustomEvent('qgents:message-event', {
-          detail: { projectId: 'p1', groupId: 'c1', messageId: 'm3', sequence: 2 },
+          detail: { projectId: 'p1', topicId: 'c1', messageId: 'm3', sequence: 2 },
         }),
       )
     })

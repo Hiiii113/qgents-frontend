@@ -152,7 +152,7 @@ export const MOCK_MY_INVITATIONS: MyTeamInvitation[] = [
 ]
 
 // ══════════════════════════════════════════════
-// 群聊（Group / Message）Mock 数据 —— 当前接口
+// 话题（Group / Message）Mock 数据 —— 当前接口
 // ══════════════════════════════════════════════
 
 interface MockProjectMember {

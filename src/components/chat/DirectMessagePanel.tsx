@@ -22,7 +22,7 @@ const AttachmentPreviewLazy = lazy(async () => ({
 }))
 
 /**
- * 一对一私聊画布：和群聊共用消息列表、输入器、动态状态与停止执行，去掉成员、邀请与置顶。
+ * 一对一私聊画布：和话题共用消息列表、输入器、动态状态与停止执行，去掉成员、邀请与置顶。
  * 动态状态和流式回复都渲染在 Agent 消息行里，私聊没有触发消息以外的列可以挂。
  * 会话按 id 单独缓存，切换会话或切换项目时不会把上一个会话的消息带过来。
  */
@@ -47,7 +47,7 @@ export function DirectMessagePanel({
   const [targetId, setTargetId] = useState<string | null>(null)
   const [readingLatest, setReadingLatest] = useState(true)
   const chat = useDirectMessages(projectId, conversation.id, readingLatest)
-  const agentRuns = useAgentRuns({ projectId, groupId: conversation.id, messages: chat.messages })
+  const agentRuns = useAgentRuns({ projectId, topicId: conversation.id, messages: chat.messages })
   const peer = conversation.peer
 
   const participants = useMemo<ChatMember[]>(
@@ -79,7 +79,7 @@ export function DirectMessagePanel({
     [client, projectId, conversation.id, message],
   )
 
-  // 停止执行复用群聊的取消接口：私聊把会话 id 当 groupId 传，按会话参与者鉴权。
+  // 停止执行复用话题的取消接口：私聊把会话 id 当 topicId 传，按会话参与者鉴权。
   const stop = useMutation({
     mutationFn: (item: ChatMessage) => chatApi.cancel(projectId, conversation.id, item.id),
     onSuccess: (result) =>

@@ -1,4 +1,4 @@
-/** 项目内 Agent：申请未通过时为 PENDING，只有 ACTIVE 能邀请入群并参与对话。 */
+/** 项目内 Agent：申请未通过时为 PENDING，只有 ACTIVE 能邀请加入话题并参与对话。 */
 export type AgentStatus = 'PENDING' | 'ACTIVE' | 'REJECTED'
 
 export interface ProjectAgent {

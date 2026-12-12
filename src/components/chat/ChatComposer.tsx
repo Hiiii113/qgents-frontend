@@ -442,8 +442,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, Props>(function ChatC
       />
 
       {mention && !locked ? (
-        <div className="mention" role="listbox" aria-label="群成员">
-          <p className="mention__title">群成员</p>
+        <div className="mention" role="listbox" aria-label="话题成员">
+          <p className="mention__title">话题成员</p>
           {matches.length === 0 ? (
             <p className="mention__empty">没有匹配的成员。</p>
           ) : (

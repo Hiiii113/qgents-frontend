@@ -8,7 +8,7 @@ import { teamApi } from '@/api/team'
 import { useAuth } from '@/context/AuthContext'
 import { formatApiError } from '@/utils/formatApiError'
 import { chatKeys } from '@/query/chatKeys'
-import type { ChatGroup } from '@/types/chat'
+import type { ChatTopic } from '@/types/chat'
 import { Avatar, Button, Dialog, Icon, Skeleton, TextField } from '@/components/ui'
 
 interface Values {
@@ -18,10 +18,10 @@ interface Values {
 }
 
 /**
- * 建群与追加邀请共用成员选择：只提交选择的真实成员 ID，
- * 创建者由服务端自动入群，待审批 Agent 不会出现在可选列表里。
+ * 创建话题与追加邀请共用成员选择：只提交选择的真实成员 ID，
+ * 创建者由服务端自动加入话题，待审批 Agent 不会出现在可选列表里。
  */
-export function GroupMembersDialog({
+export function TopicMembersDialog({
   projectId,
   teamId,
   group,
@@ -31,10 +31,10 @@ export function GroupMembersDialog({
 }: {
   projectId: string
   teamId: string
-  group?: ChatGroup
+  group?: ChatTopic
   open: boolean
   onClose: () => void
-  onCreated?: (group: ChatGroup) => void
+  onCreated?: (group: ChatTopic) => void
 }) {
   const [form] = Form.useForm<Values>()
   const [error, setError] = useState('')
@@ -91,21 +91,21 @@ export function GroupMembersDialog({
       }
       return group
         ? chatApi.invite(projectId, group.id, body)
-        : chatApi.createGroup(projectId, body)
+        : chatApi.createTopic(projectId, body)
     },
     onSuccess: (result) => {
-      void client.invalidateQueries({ queryKey: chatKeys.groups(projectId) })
+      void client.invalidateQueries({ queryKey: chatKeys.topics(projectId) })
       if (group) {
         void client.invalidateQueries({ queryKey: chatKeys.members(projectId, group.id) })
-        void message.success('成员已加入群聊')
+        void message.success('成员已加入话题')
       } else {
-        const created = result as ChatGroup
-        client.setQueryData<ChatGroup[]>(chatKeys.groups(projectId), (groups) => [
+        const created = result as ChatTopic
+        client.setQueryData<ChatTopic[]>(chatKeys.topics(projectId), (groups) => [
           ...(groups ?? []).filter((item) => item.id !== created.id),
           created,
         ])
         onCreated?.(created)
-        void message.success('群聊已创建')
+        void message.success('话题已创建')
       }
       form.resetFields()
       setError('')
@@ -128,11 +128,11 @@ export function GroupMembersDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title={group ? '邀请群成员' : '新建群聊'}
+      title={group ? '邀请话题成员' : '新建话题'}
       description={
         group
-          ? '只列出项目成员与本项目已启用的 Agent，已入群的不会重复出现。'
-          : '新群只有在你选择后才邀请成员与 Agent。'
+          ? '只列出项目成员与本项目已启用的 Agent，已加入话题的不会重复出现。'
+          : '新话题只有在你选择后才邀请成员与 Agent。'
       }
     >
       <Form
@@ -151,8 +151,8 @@ export function GroupMembersDialog({
         {!group ? (
           <Form.Item
             name="title"
-            label="群名"
-            rules={[{ required: true, whitespace: true, message: '请输入群名' }]}
+            label="话题名称"
+            rules={[{ required: true, whitespace: true, message: '请输入话题名称' }]}
           >
             <TextField maxLength={120} placeholder="例如：前端周会" autoFocus />
           </Form.Item>
@@ -201,7 +201,7 @@ export function GroupMembersDialog({
             icon={<Icon name="plus" size={16} />}
             disabled={loading || failed}
           >
-            {mutation.isPending ? '提交中…' : group ? '邀请' : '创建群聊'}
+            {mutation.isPending ? '提交中…' : group ? '邀请' : '创建话题'}
           </Button>
         </div>
       </Form>

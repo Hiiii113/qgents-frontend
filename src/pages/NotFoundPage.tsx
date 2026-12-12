@@ -15,7 +15,7 @@ export default function NotFoundPage() {
         </span>
         <p className="status__code mono">404</p>
         <h1 className="status__title">页面未找到</h1>
-        <p className="sub">链接指向的内容不存在，或它所属的项目、群聊已被删除。</p>
+        <p className="sub">链接指向的内容不存在，或它所属的项目、话题已被删除。</p>
         <div className="status__actions">
           <Button
             variant="primary"

@@ -35,7 +35,7 @@ const STATUS: Record<AgentStatus, { label: string; tone: 'ok' | 'wait' | 'stop' 
 
 /**
  * 项目 Agent：默认 Agent 卡片 + 成员申请的自定义 Agent。
- * 审批只发生在默认群，待审批行直接给出进群入口。
+ * 审批只发生在默认话题，待审批行直接给出进群入口。
  */
 export default function AgentsPage() {
   const { projectId = '' } = useParams<{ projectId: string }>()
@@ -43,7 +43,7 @@ export default function AgentsPage() {
   const client = useQueryClient()
   const [form] = Form.useForm<AgentApplication>()
   const [open, setOpen] = useState(false)
-  // 申请成功后给出直达默认群的跟进入口。
+  // 申请成功后给出直达默认话题的跟进入口。
   const [application, setApplication] = useState<ProjectAgent | null>(null)
 
   const agents = useQuery({
@@ -52,13 +52,13 @@ export default function AgentsPage() {
     enabled: Boolean(projectId),
   })
   const groups = useQuery({
-    queryKey: chatKeys.groups(projectId),
-    queryFn: () => chatApi.groups(projectId),
+    queryKey: chatKeys.topics(projectId),
+    queryFn: () => chatApi.topics(projectId),
     enabled: Boolean(projectId),
   })
-  const defaultGroup = groups.data?.find((group) => group.defaultGroup)
-  const groupHref = defaultGroup
-    ? PATHS.projectChat(projectId, undefined, defaultGroup.id)
+  const defaultTopic = groups.data?.find((group) => group.defaultTopic)
+  const groupHref = defaultTopic
+    ? PATHS.projectChat(projectId, undefined, defaultTopic.id)
     : PATHS.projectChat(projectId)
   const apply = useMutation({
     mutationFn: (body: AgentApplication) => agentApi.apply(projectId, body),
@@ -108,7 +108,7 @@ export default function AgentsPage() {
               </Tag>
             </span>
             <Link className="btn btn--link btn--sm agent-flash__go" to={groupHref}>
-              去默认群跟进
+              去默认话题跟进
             </Link>
             <button
               type="button"
@@ -158,10 +158,10 @@ export default function AgentsPage() {
                     </div>
                     <div className="agent-hero__meta">
                       <span className="mono-pill">{defaultAgent.id}</span>
-                      {defaultGroup ? (
+                      {defaultTopic ? (
                         <span className="agent-hero__group">
                           <Icon name="chat" size={13} />
-                          {defaultGroup.title}
+                          {defaultTopic.title}
                         </span>
                       ) : null}
                     </div>
@@ -173,7 +173,7 @@ export default function AgentsPage() {
                   <div className="agent-hero__actions">
                     <Link className="btn btn--quiet agent-hero__cta" to={groupHref}>
                       <Icon name="chat" size={16} />
-                      去默认群
+                      去默认话题
                     </Link>
                   </div>
                 </article>
@@ -232,10 +232,10 @@ export default function AgentsPage() {
                           <Link
                             className="btn btn--link btn--sm agent-row__approve"
                             to={groupHref}
-                            aria-label={`去默认群审批 ${agent.name}`}
+                            aria-label={`去默认话题审批 ${agent.name}`}
                           >
                             <Icon name="chat" size={14} />
-                            去默认群审批
+                            去默认话题审批
                           </Link>
                         ) : null}
                       </TableCell>

@@ -1,5 +1,5 @@
-/** 当前后端的项目群聊协议；项目自动拥有默认群，也支持邀请成员的新群。 */
-export interface ChatGroup {
+/** 当前后端的项目话题协议；项目自动拥有默认话题，也支持邀请成员的新话题。 */
+export interface ChatTopic {
   id: string
   projectId: string
   title: string
@@ -8,7 +8,7 @@ export interface ChatGroup {
   memberCount?: number
   unreadCount?: number
   mentionedUnread?: number
-  defaultGroup?: boolean
+  defaultTopic?: boolean
   pinned?: boolean
   latestActivityAt?: string | null
   latestMessage?: { senderName?: string | null; text?: string | null; type?: string } | null
@@ -25,7 +25,7 @@ export interface ChatMember {
 }
 export interface ChatMessage {
   id: string
-  groupId: string
+  topicId: string
   sequence?: number
   type: 'TEXT' | 'CODE' | 'IMAGE' | 'FILE' | 'SYSTEM'
   content: unknown

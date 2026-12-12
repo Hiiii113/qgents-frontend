@@ -19,7 +19,7 @@ export interface AgentRun {
   parentRunId: string | null
   rootRunId: string
   projectId: string
-  groupId: string
+  topicId: string
   agentId: string
   triggerMessageId: string
   status: AgentRunStatus

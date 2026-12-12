@@ -7,7 +7,7 @@ import { nextMockId } from './ids'
 import { MOCK_PROJECT_MEMBERS, MOCK_PROJECTS, MOCK_USER } from './state'
 
 /**
- * 私聊 mock：会话按项目隔离，消息沿用群聊结构（groupId 里放会话 id）。
+ * 私聊 mock：会话按项目隔离，消息沿用话题结构（topicId 里放会话 id）。
  * 对端是 Agent 时发完消息会自动回一条，并按实时帧的形状派发事件，走真实的增量补齐路径。
  */
 const conversations = new Map<string, DirectConversation[]>()
@@ -60,7 +60,7 @@ function append(
   const item: ChatMessage = {
     ...input,
     id: nextMockId(),
-    groupId: conversation.id,
+    topicId: conversation.id,
     sequence: (items.at(-1)?.sequence ?? 0) + 1,
     createdAt: new Date().toISOString(),
   }
@@ -165,7 +165,7 @@ function replyLater(conversation: DirectConversation, trigger: ChatMessage) {
     if (typeof window !== 'undefined')
       window.dispatchEvent(
         new CustomEvent('qgents:message-event', {
-          detail: { projectId: conversation.projectId, groupId: conversation.id },
+          detail: { projectId: conversation.projectId, topicId: conversation.id },
         }),
       )
   }, 400)

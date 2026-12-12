@@ -4,7 +4,7 @@ import type { ChatMessage } from '@/types/chat'
 const msg = (id: string, sequence: number, text = id): ChatMessage => ({
   id,
   sequence,
-  groupId: 'g1',
+  topicId: 'g1',
   type: 'TEXT',
   content: { text },
   senderType: 'USER',

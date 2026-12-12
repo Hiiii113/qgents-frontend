@@ -30,7 +30,7 @@ describe('direct message contracts', () => {
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       response({
         id: 'm1',
-        groupId: 'c1',
+        topicId: 'c1',
         sequence: 1,
         type: 'TEXT',
         content: { text: '开工' },
@@ -44,7 +44,7 @@ describe('direct message contracts', () => {
       mentions: [],
       clientMessageId: 'send-1',
     })
-    expect(message.groupId).toBe('c1')
+    expect(message.topicId).toBe('c1')
     expect(spy).toHaveBeenCalledWith(
       '/api/projects/p1/direct-messages/c1/messages',
       expect.objectContaining({
