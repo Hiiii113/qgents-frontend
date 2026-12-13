@@ -1,299 +1,196 @@
-/**
- * 登录 / 注册 / 团队入口外壳。
- * 左侧工作室陈列与右侧表单卡同在浅色纸面上，只靠底色与 1px 线分层。
- */
-
 .gate {
   display: grid;
-  animation: qg-page-in var(--d-base) var(--ease);
-  grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(420px, 1fr);
   min-height: 100dvh;
-  background: var(--surface);
+  animation: qg-page-in var(--d-base) var(--ease);
 }
-
-/* ---------- 左侧：工作室陈列 ---------- */
-.gate__aside,
-.gate--center {
-  background: var(--surface-soft);
-  color: var(--ink-900);
-  border-right: 1px solid var(--line);
-}
-
 .gate__aside {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: clamp(32px, 4.6vw, 72px) clamp(24px, 4.4vw, 64px);
-}
-
-.gate__stage {
-  display: flex;
-  flex-direction: column;
-  gap: clamp(20px, 2.6vw, 34px);
-  width: 100%;
-  max-width: 540px;
-}
-
-.gate__brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.gate__brand .mark {
-  width: 40px;
-  height: 40px;
-}
-.gate__brand .mark__svg {
-  width: 36px;
-  height: 36px;
-}
-.gate__wordmark {
-  font-size: var(--t-h3);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--ink-900);
-}
-
-.gate__pitch {
-  display: grid;
-  gap: var(--s-3);
-}
-.gate__kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-size: var(--t-xs);
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--ink-500);
-}
-.gate__kicker::before {
-  content: '';
-  width: 22px;
-  height: 1px;
-  background: currentColor;
-  opacity: 0.55;
-}
-.gate__statement {
-  font-size: clamp(26px, 2.8vw, 40px);
-  font-weight: 600;
-  line-height: 1.14;
-  letter-spacing: -0.03em;
-  max-width: 12.5em;
-  text-wrap: balance;
-  color: var(--ink-900);
-}
-
-/* ---------- 微型工作台预览：浅色示意图，不接数据 ---------- */
-.studio {
-  width: min(430px, 100%);
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-}
-
-.studio__bar {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface-soft);
-}
-.studio__repo {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-family: var(--mono);
-  font-size: var(--t-xs);
-  color: var(--ink-500);
-}
-
-.studio__body {
-  display: grid;
-  gap: 10px;
-  padding: 14px;
-}
-
-.studio__ask {
-  display: grid;
-  grid-template-columns: 26px minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
-}
-.studio__avatar {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--r-sm);
-  border: 1px solid var(--line);
-  background: var(--surface-sunken);
-  font-size: var(--t-xs);
-  font-weight: 600;
-  color: var(--ink-700);
+  padding: 94px 7% 64px;
+  border-right: 1px solid var(--line);
+  background: linear-gradient(155deg, var(--surface) 12%, var(--surface-soft) 55%, var(--mark-soft));
 }
-.studio__bubble {
-  padding: 9px 11px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  border-top-left-radius: var(--r-xs);
-  background: var(--surface-soft);
-  font-size: var(--t-xs);
-  line-height: 1.65;
-  color: var(--ink-700);
+.gate__aside::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(var(--line-strong) 0.8px, transparent 1px) 0 0 / 18px 18px;
+  mask-image: linear-gradient(165deg, transparent 33%, black);
+  pointer-events: none;
 }
-.studio__mention {
-  font-weight: 600;
-  color: var(--mark);
-}
-
-.studio__run {
-  display: grid;
-  gap: 8px;
-  padding: 10px 11px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-}
-.studio__run-head {
+.gate__brand {
+  position: absolute;
+  left: 7%;
+  top: 32px;
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: var(--t-xs);
-  font-weight: 500;
-  color: var(--ink-700);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
 }
-.studio__run-head .od-icon {
-  color: var(--ink-400);
-}
-.studio__run-steps {
-  margin-left: auto;
-  font-family: var(--mono);
-  color: var(--ink-400);
-}
-.studio__tools {
+.gate__stage {
+  position: relative;
   display: grid;
-  gap: 7px;
+  gap: clamp(28px, 5vh, 56px);
+  width: min(100%, 510px);
 }
-.studio__tools li {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: var(--t-xs);
-  color: var(--ink-500);
-}
-.studio__tools li .od-icon {
-  flex: none;
-  color: var(--ok);
-}
-.studio__tools .dot {
-  width: 6px;
-  height: 6px;
-  margin: 0 3px;
-}
-.studio__tool-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.studio__tool-meta {
-  font-family: var(--mono);
-  font-weight: 400;
+.gate__kicker {
+  margin-bottom: var(--s-2);
   color: var(--ink-400);
-}
-.studio__tools--live .studio__tool-name {
-  color: var(--ink-900);
-}
-.studio__diff {
-  color: var(--ok);
-}
-
-/* 状态标签：统一 22px 高，与全站 .tag 同一尺度。 */
-.studio__run-state,
-.studio__pr-state {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-xs);
-  font-size: var(--t-xs);
   font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
 }
-.studio__run-state {
-  background: var(--surface-sunken);
-  color: var(--ink-500);
+.gate__statement {
+  font-size: clamp(38px, 4.35vw, 66px);
+  font-weight: 750;
+  line-height: 1.17;
+  letter-spacing: -0.055em;
 }
-.studio__pr-state {
-  margin-left: auto;
-  background: var(--ok-soft);
-  color: var(--ok);
-  border-color: transparent;
+.gate__statement span {
+  color: color-mix(in srgb, var(--ink-400) 80%, var(--surface));
+  font-weight: 600;
 }
-
-.studio__pr {
+.studio__window {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  padding-bottom: var(--s-6);
+  overflow: hidden;
+}
+.studio__bar, .studio__message, .studio__name, .studio__progress {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 9px 11px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: var(--surface-soft);
-  font-size: var(--t-xs);
-  color: var(--ink-700);
+  gap: var(--s-2);
 }
-.studio__pr-icon {
+.studio__bar {
+  height: 48px;
+  padding: 0 var(--s-5);
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--line);
+}
+.studio__bar .meta, .studio__progress .tag {
+  margin-left: auto;
+}
+.studio__message {
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: var(--s-5) var(--s-5) 0;
+  line-height: 1.65;
+}
+.studio__message > div {
+  flex: 1;
+}
+.studio__name {
+  margin-bottom: 2px;
+  font-weight: 600;
+}
+.studio__name time {
+  color: var(--ink-400);
+  font-size: var(--t-xs);
+  font-weight: 400;
+}
+.studio__message b {
+  color: var(--mark);
+  font-weight: 500;
+}
+.studio__reply {
+  animation: qg-page-in 250ms var(--ease);
+}
+.studio__progress {
+  margin-top: var(--s-3);
+  background: var(--surface-soft);
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  font-size: var(--t-sm);
+}
+.studio__steps {
+  display: flex;
+  justify-content: center;
+  gap: clamp(8px, 2vw, 28px);
+  margin-top: var(--s-6);
+}
+.studio__steps button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  padding: 5px;
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--ink-500);
+  background: transparent;
+  cursor: pointer;
+}
+.studio__steps span {
   display: grid;
   place-items: center;
   width: 22px;
   height: 22px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-xs);
+  font-size: var(--t-xs);
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
   background: var(--surface);
-  color: var(--ink-500);
+  transition: background-color var(--d-base) var(--ease), color var(--d-base) var(--ease);
 }
-.studio__pr-name {
-  color: var(--ink-500);
+.studio__steps button:hover {
+  color: var(--mark-strong);
 }
-.studio__pr-name b {
-  font-weight: 600;
+.studio__steps [aria-pressed='true'] {
   color: var(--ink-900);
 }
-
-/* ---------- 右侧：表单卡 ---------- */
+.studio__steps [aria-pressed='true'] span {
+  color: var(--on-action);
+  background: var(--action);
+}
 .gate__form {
   display: grid;
-  align-content: center;
-  justify-items: center;
-  padding: clamp(28px, 4vw, 64px) clamp(20px, 4.4vw, 56px);
-  background: var(--surface);
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 48px 36px;
 }
 .gate__card {
   display: grid;
-  gap: var(--s-5);
-  width: min(448px, 100%);
-  padding: clamp(22px, 2.6vw, 36px);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  box-shadow: none;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-6);
+  width: min(380px, 100%);
 }
 .gate__title {
-  font-size: clamp(23px, 2.1vw, 28px);
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.03em;
+  font-size: 30px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.035em;
+}
+.gate__card .form input, .gate__card .form__foot .btn, .gate__card .gate__code-btn {
+  min-height: 44px;
+  border-radius: var(--r-md);
+}
+.gate__card .form input {
+  min-width: 0;
+  padding-left: var(--s-3);
+}
+.gate__card .form__foot .btn:only-child, .gate__card .gate__login-actions .btn {
+  width: 100%;
+  border-radius: var(--r-pill);
+}
+.gate__login-actions {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--s-5);
+  margin-top: -6px;
+  font-size: var(--t-sm);
+}
+.gate__login-actions a {
+  color: var(--ink-500);
+}
+.gate__login-actions .od-icon {
+  transition: transform var(--d-fast) var(--ease);
+}
+.gate__login-actions .btn:hover .od-icon {
+  transform: translateX(3px);
 }
 .gate__subject {
   justify-self: start;
@@ -496,37 +393,29 @@
   .gate {
     grid-template-columns: minmax(0, 1fr);
   }
+  .gate:not(.gate--center) {
+    grid-template-rows: auto 1fr;
+  }
   .gate__aside {
-    padding: clamp(22px, 5vw, 32px) var(--s-5);
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
+    display: flex;
+    justify-content: center;
+    border: 0;
+    background: var(--surface);
+    padding: clamp(32px, 10vh, 100px) var(--s-6) var(--s-8);
   }
-  .gate__stage {
-    gap: var(--s-3);
-    max-width: none;
+  .gate__brand {
+    position: static;
+    width: min(380px, 100%);
   }
-  .gate__brand .mark {
-    width: 32px;
-    height: 32px;
-  }
-  .gate__brand .mark__svg {
-    width: 28px;
-    height: 28px;
-  }
-  .gate__statement {
-    max-width: none;
-    font-size: 22px;
-    line-height: 1.3;
-  }
-  .gate__pitch {
-    gap: var(--s-2);
-  }
-  .studio {
+  .gate__stage, .gate__aside::before {
     display: none;
   }
   .gate__form {
     align-content: start;
-    padding: var(--s-6) var(--s-4) var(--s-10);
+    padding: 0 var(--s-6) var(--s-8);
+  }
+  .gate__card .form input {
+    font-size: 16px;
   }
   .gate--center {
     place-items: center;

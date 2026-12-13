@@ -1,28 +1,21 @@
-/**
- * 设计 token 单一来源 —— 极简中性桌面工作台（对标 Proma / Linear / Claude Desktop：
- * 纯净中性灰、低透明头发丝细线、克制低饱和强调色、去多余边框）。
- *
- * 分三层：原始值（PRIMITIVES）→ 语义（T）→ CSS 变量（cssVars）。
- */
-
 const PRIMITIVES = {
   white: '#FFFFFF',
-  zinc50: '#FAFAFA',
-  zinc75: '#F7F7F8',
-  zinc100: '#F2F2F4',
+  zinc50: '#F8F9FB',
+  zinc75: '#F5F6F8',
+  zinc100: '#EFF1F4',
   zinc300: '#D4D4D8',
   zinc400: '#A1A1AA',
-  zinc500: '#71717A',
+  zinc500: '#686D76',
   zinc600: '#52525B',
   zinc700: '#3F3F46',
-  zinc800: '#27272A',
-  zinc900: '#18181B',
-  hairline: 'rgba(24, 24, 27, 0.075)',
-  hairlineStrong: 'rgba(24, 24, 27, 0.13)',
-  accent: '#27272A',
-  accentStrong: '#18181B',
-  accentSoft: 'rgba(24, 24, 27, 0.055)',
-  accentLine: 'rgba(24, 24, 27, 0.14)',
+  zinc800: '#2B2E34',
+  zinc900: '#101114',
+  hairline: 'rgba(21, 28, 41, 0.09)',
+  hairlineStrong: 'rgba(21, 28, 41, 0.16)',
+  accent: '#126BE0',
+  accentStrong: '#0B54BA',
+  accentSoft: '#EAF3FF',
+  accentLine: '#B9D8FF',
   green: '#16794B',
   greenSoft: 'rgba(22, 121, 75, 0.08)',
   amber: '#A16207',
@@ -48,7 +41,7 @@ export const T = {
   // 线：低透明头发丝细线
   line: PRIMITIVES.hairline,
   lineStrong: PRIMITIVES.hairlineStrong,
-  // 焦点与链接：中性深灰
+  // 焦点、选中状态与链接
   mark: PRIMITIVES.accent,
   markStrong: PRIMITIVES.accentStrong,
   markSoft: PRIMITIVES.accentSoft,
@@ -74,8 +67,8 @@ export const FONT_MONO =
   "'Geist Mono', ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, 'Noto Sans SC Variable', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', monospace"
 
 /** 浮层与对话框使用极轻中性弥散投影；主体靠浅底面与低透明细线分层。 */
-export const SHADOW = '0 12px 32px rgba(24, 24, 27, 0.07), 0 2px 6px rgba(24, 24, 27, 0.03)'
-export const SHADOW_SM = '0 1px 2px rgba(24, 24, 27, 0.04)'
+export const SHADOW = '0 18px 52px -12px rgba(16, 25, 44, 0.2), 0 4px 12px rgba(16, 25, 44, 0.05)'
+export const SHADOW_SM = '0 1px 3px rgba(16, 25, 44, 0.07)'
 
 export const cssVars: Record<string, string> = {
   '--surface': T.surface,
@@ -114,13 +107,12 @@ export const cssVars: Record<string, string> = {
   '--scrim': 'rgba(24, 24, 27, 0.24)',
 
   // 圆角：现代柔和几何
-  '--r-xs': '4px',
-  '--r-sm': '6px',
-  '--r-md': '8px',
-  '--r-lg': '12px',
+  '--r-xs': '6px',
+  '--r-sm': '8px',
+  '--r-md': '10px',
+  '--r-lg': '14px',
   '--r-pill': '999px',
 
-  // 字号：正文 15，UI 14，页面主标题收敛到 22px 保持桌面工作台精致感
   '--t-xs': '12px',
   '--t-sm': '13px',
   '--t-ui': '14px',
@@ -128,7 +120,7 @@ export const cssVars: Record<string, string> = {
   '--t-lead': '17px',
   '--t-h3': '18px',
   '--t-h2': '20px',
-  '--t-h1': '22px',
+  '--t-h1': '26px',
 
   // 间距：4 的倍数
   '--s-1': '4px',

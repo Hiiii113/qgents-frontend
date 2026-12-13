@@ -311,6 +311,29 @@
   }
 }
 
+@media (max-width: 560px) {
+  .skill-filter {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    border: 0;
+  }
+  .skill-filter .tab {
+    padding: 8px 0;
+    justify-content: center;
+    font-size: var(--t-sm);
+    border-radius: var(--r-sm);
+    background: var(--surface-soft);
+  }
+  .skill-filter .tab[aria-selected='true'] {
+    color: var(--mark-strong);
+    background: var(--mark-soft);
+  }
+  .skill-filter .tab::after {
+    display: none;
+  }
+}
+
 @media (max-width: 760px) {
   .skill-detail {
     padding: var(--s-5);

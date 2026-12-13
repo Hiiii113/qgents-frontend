@@ -223,6 +223,7 @@ export default function SkillsPage() {
         ) : (
           <>
             <Tabs
+              className="skill-filter"
               label="按状态筛选 Skill"
               items={FILTERS.map((item) => ({
                 key: item.key,

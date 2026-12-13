@@ -159,7 +159,7 @@ input:-webkit-autofill:focus {
   flex: none;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.5;
+  stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
   vertical-align: -0.15em;
@@ -198,6 +198,7 @@ input:-webkit-autofill:focus {
 }
 
 .h1 {
+  overflow-wrap: anywhere;
   font-size: var(--t-h1);
   font-weight: 600;
   letter-spacing: -0.025em;
@@ -281,6 +282,7 @@ a.name {
 }
 @keyframes qg-page-in {
   from {
+    translate: 0 3px;
     opacity: 0;
   }
 }

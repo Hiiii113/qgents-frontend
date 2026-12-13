@@ -13,7 +13,6 @@ interface Values {
   password: string
 }
 
-/** 登录：左侧工作室陈列，右侧表单浮卡，未登录用户唯一的入口。 */
 export function LoginPage() {
   const navigate = useNavigate()
   const { login, completeAuth } = useAuth()
@@ -78,15 +77,15 @@ export function LoginPage() {
           >
             <PasswordField autoComplete="current-password" placeholder="至少 8 位" />
           </Form.Item>
-          <div className="form__foot">
+          <div className="form__foot gate__login-actions">
             <Link to={PATHS.FORGOT_PASSWORD}>忘记密码</Link>
             <Button
               variant="primary"
               type="submit"
-              icon={<Icon name="arrow-right" size={15} />}
               disabled={submitting}
             >
               {submitting ? '正在进入…' : '进入工作台'}
+              <Icon name="arrow-right" size={17} />
             </Button>
           </div>
         </Form>
