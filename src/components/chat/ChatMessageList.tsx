@@ -1,19 +1,15 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { chatMessageText, type ChatMember, type ChatMessage } from '@/types/chat'
-import { type AgentRun } from '@/features/agent-runs'
 import { Button, Icon } from '@/components/ui'
-import { AgentRunRow, ChatMessageRow } from './ChatMessageRow'
-import { buildChatEntries, groupRunsByRoot } from './agentRunRows'
+import { ChatMessageRow } from './ChatMessageRow'
+import { buildChatEntries, type AgentPlanTarget } from './agentRunRows'
 
 interface Props {
   messages: ChatMessage[]
   projectId?: string
   currentUserId?: string
   participants?: ChatMember[]
-  /** 该群 root + child 运行；按 rootRunId 归组后交给 Agent 消息行。 */
-  runs: AgentRun[]
-  agentNames?: Map<string, string>
   loading: boolean
   hasMore: boolean
   loadingOlder: boolean
@@ -23,6 +19,7 @@ interface Props {
   onPreview: (item: ChatMessage) => void
   onLocate: (id: string) => void
   onMention?: (member: ChatMember) => void
+  onOpenAgentPlan?: (agent: AgentPlanTarget) => void
   onReadingLatestChange?: (reading: boolean) => void
   /** 私聊与话题的空态说明不同，默认按话题写。 */
   emptyTitle?: string
@@ -30,8 +27,7 @@ interface Props {
 }
 
 /**
- * 虚拟列表：消息与进行中的 Agent 行一起参与动态高度。
- * 没有最终消息的根运行紧跟在自己的触发消息后面；最终消息只渲染正文。
+ * 虚拟消息列表：仅渲染已整条交付的正式消息，不插入过渡正文或临时运行气泡。
  */
 export const ChatMessageList = memo(function ChatMessageList(props: Props) {
   const { messages, targetId, onReadingLatestChange } = props
@@ -50,20 +46,11 @@ export const ChatMessageList = memo(function ChatMessageList(props: Props) {
       ),
     [props.participants],
   )
-  // 成员列表给了名字就用它，私聊里只有对端 Agent，也靠这里补上名字。
-  const agentNames = useMemo(() => {
-    const names = new Map<string, string>()
-    for (const member of props.participants ?? [])
-      if (member.memberType === 'AGENT') names.set(member.id, member.displayName)
-    for (const [id, name] of props.agentNames ?? []) names.set(id, name)
-    return names
-  }, [props.participants, props.agentNames])
   const agents = useMemo(
     () => (props.participants ?? []).filter((member) => member.memberType === 'AGENT').slice(0, 3),
     [props.participants],
   )
-  const groups = useMemo(() => groupRunsByRoot(props.runs), [props.runs])
-  const entries = useMemo(() => buildChatEntries(messages, groups), [messages, groups])
+  const entries = useMemo(() => buildChatEntries(messages), [messages])
   const virtualizer = useVirtualizer({
     count: entries.length,
     getScrollElement: () => scrollRef.current,
@@ -77,7 +64,6 @@ export const ChatMessageList = memo(function ChatMessageList(props: Props) {
     messages.length === 1 &&
     messages[0].senderType === 'SYSTEM' &&
     !props.hasMore &&
-    !props.runs.length &&
     props.onMention
       ? messages[0]
       : null
@@ -108,9 +94,7 @@ export const ChatMessageList = memo(function ChatMessageList(props: Props) {
       return
     }
     if (locatedId.current === targetId) return
-    const index = entries.findIndex(
-      (entry) => entry.kind === 'message' && entry.message.id === targetId,
-    )
+    const index = entries.findIndex((entry) => entry.message.id === targetId)
     if (index >= 0) {
       stickToBottom.current = false
       setAwayFromBottom(true)
@@ -215,7 +199,7 @@ export const ChatMessageList = memo(function ChatMessageList(props: Props) {
           <div style={{ height: totalSize, position: 'relative' }}>
             {virtualizer.getVirtualItems().map((row) => {
               const entry = entries[row.index]
-              const date = entry.kind === 'message' ? new Date(entry.message.createdAt) : null
+              const date = new Date(entry.message.createdAt)
               return (
                 <div
                   key={row.key}
@@ -230,7 +214,7 @@ export const ChatMessageList = memo(function ChatMessageList(props: Props) {
                     transform: `translateY(${row.start}px)`,
                   }}
                 >
-                  {entry.showDate && date ? (
+                  {entry.showDate && !Number.isNaN(date.getTime()) ? (
                     <p className="daybreak">
                       <span>
                         {date.toLocaleDateString('zh-CN', {
@@ -242,12 +226,7 @@ export const ChatMessageList = memo(function ChatMessageList(props: Props) {
                       </span>
                     </p>
                   ) : null}
-                  {entry.kind === 'run' ? (
-                    <AgentRunRow
-                      group={entry.group}
-                      agentName={agentNames.get(entry.group.runs[0]?.agentId ?? '')}
-                    />
-                  ) : welcome ? (
+                  {welcome ? (
                     intro
                   ) : (
                     <ChatMessageRow
@@ -263,6 +242,7 @@ export const ChatMessageList = memo(function ChatMessageList(props: Props) {
                       onReply={props.onReply}
                       onPreview={props.onPreview}
                       onLocate={props.onLocate}
+                      onOpenAgentPlan={props.onOpenAgentPlan}
                       located={props.targetId === entry.message.id}
                     />
                   )}

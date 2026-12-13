@@ -1,50 +1,108 @@
-/** 群级 Agent 运行流（契约 C:/tmp/qg-stream-contract.md）：只含可展示正文与动态状态，不含思考链/工具明细。 */
+/** Spec #61：会话级 Agent 根运行状态、执行步骤与当前计划（Topic 与私聊共用）。 */
 
 export type AgentRunStatus = 'RUNNING' | 'CANCELLING' | 'CANCELLED' | 'SUCCEEDED' | 'FAILED'
 
-const TERMINAL_STATUSES: readonly AgentRunStatus[] = ['SUCCEEDED', 'FAILED', 'CANCELLED']
+export type ExecutionStepStatus = 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED' | 'UNKNOWN'
+
+export type PlanStepStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED'
+
+const TERMINAL_RUN_STATUSES: readonly AgentRunStatus[] = ['SUCCEEDED', 'FAILED', 'CANCELLED']
+const TERMINAL_STEP_STATUSES: readonly ExecutionStepStatus[] = [
+  'SUCCEEDED',
+  'FAILED',
+  'CANCELLED',
+  'UNKNOWN',
+]
 
 export function isTerminalStatus(status: AgentRunStatus): boolean {
-  return TERMINAL_STATUSES.includes(status)
+  return TERMINAL_RUN_STATUSES.includes(status)
 }
 
-export interface AgentRunSegment {
-  round: number
-  text: string
+export function isTerminalStepStatus(status: ExecutionStepStatus): boolean {
+  return TERMINAL_STEP_STATUSES.includes(status)
 }
 
-/** 某个根/子运行的最新状态；runs 输出与组件都只读它。 */
+export interface RunWorkspace {
+  workspaceId: string
+  name: string
+  isDefault: boolean
+}
+
+export interface ExecutionStep {
+  stepId: string
+  sequence: number
+  summary: string
+  status: ExecutionStepStatus
+  fromSubagent: boolean
+  startedAt: string
+  finishedAt: string | null
+}
+
+export interface PlanStep {
+  content: string
+  status: PlanStepStatus
+}
+
+export interface AgentPlan {
+  projectId: string
+  topicId: string
+  agentId: string
+  agentName: string
+  agentAvatarUrl: string | null
+  steps: PlanStep[]
+  completedCount: number
+  totalCount: number
+  revision: number
+  updatedAt: string | null
+}
+
+/** 会话内单条根运行的最新状态；子 Agent 步骤已由后端聚合进 steps。 */
 export interface AgentRun {
   runId: string
-  parentRunId: string | null
+  parentRunId: null
   rootRunId: string
   projectId: string
   topicId: string
   agentId: string
-  triggerMessageId: string
+  agentName: string
+  agentAvatarUrl: string | null
+  triggerMessageId: string | null
+  createdBy: string
+  /** REST 快照按当前用户返回；WS 广播缺省时由前端结合 createdBy / 项目管理员角色判定。 */
+  canCancel?: boolean
   status: AgentRunStatus
-  /** 根运行结束前单调递增；子运行续接也不重置。0 = 刚开始/刚续接。 */
+  failureCode: string | null
   round: number
-  segments: AgentRunSegment[]
-  /** 后端映射的当前状态文案；运行中必有值，终态为 null。 */
-  activity: string | null
-  /** 终态时数据库里的结果文本，仅作最终消息到达前的过渡展示。 */
-  result: string | null
-  /** 已接收到的最后一个 delta seq；快照按它排序，落后快照不覆盖新正文。 */
-  lastSeq: number
-  /** 服务端状态版本：同 runId 内自增，旧 revision 的状态不能覆盖新状态。 */
+  rounds: number
+  promptTokens: number
+  cachedTokens: number
+  cacheHitRate: number
   revision: number
-  createdAt: string | null
+  /** 实际活动文案：CANCELLING -> 正在停止…；RUNNING -> 最近执行中步骤摘要或"正在工作"；终态为 null。 */
+  activity: string | null
+  planAdopted: boolean
+  currentPlanStep: string | null
+  planCompletedCount: number
+  planTotalCount: number
+  workspace: RunWorkspace | null
+  steps: ExecutionStep[]
+  result: string | null
+  createdAt: string
+  finishedAt: string | null
 }
 
 export type AgentRunConnectionStatus =
-  'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error'
+  | 'idle'
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  | 'error'
 
 export function replyClientMessageId(rootRunId: string): string {
   return `qgent-reply:${rootRunId}`
 }
 
-/** 最终消息用 clientMessageId 精确匹配各自的根运行；同一触发消息可 @ 多个 Agent。 */
+/** 最终回复消息标识；开始概述消息不带此前缀，因此不会提前结束根运行。 */
 export function rootRunIdFromReply(clientMessageId: string | null | undefined): string | null {
   if (typeof clientMessageId !== 'string') return null
   return clientMessageId.startsWith('qgent-reply:') ? clientMessageId.slice(12) : null
