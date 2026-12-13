@@ -21,7 +21,7 @@ interface AgentContextMenuState {
   triggerEl: HTMLElement | null
 }
 
-/** 话题成员侧栏：展示当前 Topic 的人与 Agent 实时运行状态，支持右键停止运行中的 Agent。 */
+/** 话题成员侧栏：展示当前 Topic 的人与 Agent 实时运行状态，点按状态或右键可打开运行菜单。 */
 export function MembersPanel({
   groupTitle,
   members,
@@ -99,6 +99,7 @@ export function MembersPanel({
     if (!menu) return
     const onPointerDown = (event: MouseEvent) => {
       if (menuRef.current?.contains(event.target as Node)) return
+      if (menu.triggerEl instanceof HTMLButtonElement && menu.triggerEl.contains(event.target as Node)) return
       closeMenu(false)
     }
     const onContextMenu = (event: MouseEvent) => {
@@ -139,7 +140,9 @@ export function MembersPanel({
 
   const openAgentMenu = useCallback(
     (member: ChatMember, anchorX: number, anchorY: number, triggerEl: HTMLElement | null) => {
-      setMenu({ member, anchorX, anchorY, triggerEl })
+      setMenu((current) => current?.triggerEl === triggerEl && triggerEl instanceof HTMLButtonElement
+        ? null
+        : { member, anchorX, anchorY, triggerEl })
     },
     [],
   )
@@ -325,7 +328,7 @@ function MemberGroup({
               data-member-id={member.id}
               data-member-type={member.memberType}
               data-agent-status={agent ? status : undefined}
-              tabIndex={stoppable ? 0 : undefined}
+              tabIndex={stoppable ? -1 : undefined}
               title={stoppable ? '右键可停止运行' : undefined}
               onContextMenu={stoppable ? handleContextMenu : undefined}
               onKeyDown={stoppable ? handleKeyDown : undefined}
@@ -346,7 +349,22 @@ function MemberGroup({
                   </span>
                 ) : null}
               </span>
-              {agent ? (
+              {stoppable && onOpenAgentMenu ? (
+                <button
+                  type="button"
+                  className="member-row__run"
+                  aria-label={`${member.displayName} 运行中`}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  onClick={(event) => {
+                    const trigger = event.currentTarget
+                    const rect = trigger.getBoundingClientRect()
+                    onOpenAgentMenu(member, rect.left, rect.bottom, trigger)
+                  }}
+                >
+                  <Tag tone="ok">运行中<Icon name="chevron" size={13} /></Tag>
+                </button>
+              ) : agent ? (
                 status === 'RUNNING' ? (
                   <Tag tone="ok" icon="activity">
                     运行中

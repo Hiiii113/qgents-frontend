@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import type { ChatMember, ChatMessage } from '@/types/chat'
+import { chatMessageText, type ChatMember, type ChatMessage } from '@/types/chat'
 import { type AgentRun } from '@/features/agent-runs'
 import { Button, Icon } from '@/components/ui'
 import { AgentRunRow, ChatMessageRow } from './ChatMessageRow'
@@ -73,6 +73,14 @@ export const ChatMessageList = memo(function ChatMessageList(props: Props) {
     useFlushSync: false,
     initialRect: { width: 900, height: 600 },
   })
+  const welcome =
+    messages.length === 1 &&
+    messages[0].senderType === 'SYSTEM' &&
+    !props.hasMore &&
+    !props.runs.length &&
+    props.onMention
+      ? messages[0]
+      : null
   const latestId = messages.at(-1)?.id
   const latestSequence = messages.at(-1)?.sequence ?? 0
   const totalSize = virtualizer.getTotalSize()
@@ -141,6 +149,32 @@ export const ChatMessageList = memo(function ChatMessageList(props: Props) {
     if (entries.length) virtualizer.scrollToIndex(entries.length - 1, { align: 'end' })
   }
 
+  const intro = !messages.length || welcome ? (
+    <div className="chatlog__empty">
+      <span className="chatlog__empty-icon"><Icon name="chat" size={25} /></span>
+      <p className="chatlog__empty-title">{props.emptyTitle ?? '开始讨论'}</p>
+      <p className="chatlog__empty-desc">
+        {welcome ? chatMessageText(welcome) : (props.emptyDescription ??
+          '在这里发消息，或 @ 一个 Agent 请它参与讨论。')}
+      </p>
+      {agents.length && props.onMention ? (
+        <div className="row row--tight">
+          {agents.map((agent) => (
+            <Button
+              icon={<Icon name="sparkles" size={15} />}
+              key={agent.id}
+              variant="quiet"
+              size="sm"
+              onClick={() => props.onMention?.(agent)}
+            >
+              @ {agent.displayName}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  ) : null
+
   return (
     <div className="chatlog-wrap" role="log" aria-label="聊天消息" aria-live="polite">
       <div
@@ -176,27 +210,7 @@ export const ChatMessageList = memo(function ChatMessageList(props: Props) {
         {props.loading ? (
           <div className="chatlog__history">正在加载消息…</div>
         ) : !messages.length ? (
-          <div className="chatlog__empty">
-            <p className="chatlog__empty-title">{props.emptyTitle ?? '还没有消息'}</p>
-            <p className="chatlog__empty-desc">
-              {props.emptyDescription ??
-                '在下面写下第一句，或者 @ 一个 Agent 让它开始干活。普通消息不会唤起 Agent，只有明确提到才触发。'}
-            </p>
-            {agents.length && props.onMention ? (
-              <div className="row row--tight">
-                {agents.map((agent) => (
-                  <Button
-                    key={agent.id}
-                    variant="quiet"
-                    size="sm"
-                    onClick={() => props.onMention?.(agent)}
-                  >
-                    @ {agent.displayName}
-                  </Button>
-                ))}
-              </div>
-            ) : null}
-          </div>
+          intro
         ) : (
           <div style={{ height: totalSize, position: 'relative' }}>
             {virtualizer.getVirtualItems().map((row) => {
@@ -233,6 +247,8 @@ export const ChatMessageList = memo(function ChatMessageList(props: Props) {
                       group={entry.group}
                       agentName={agentNames.get(entry.group.runs[0]?.agentId ?? '')}
                     />
+                  ) : welcome ? (
+                    intro
                   ) : (
                     <ChatMessageRow
                       item={entry.message}

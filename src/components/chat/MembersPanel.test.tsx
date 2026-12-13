@@ -101,6 +101,16 @@ describe('MembersPanel', () => {
     expect(qaRow).toHaveTextContent('负责回归验收')
   })
 
+  it('opens the same menu by tapping the running status without stopping immediately', () => {
+    const { onStopAgent } = renderPanel({
+      agentStates: new Map([['a-fe', { status: 'RUNNING', activity: '正在思考…' }]]),
+    })
+    fireEvent.click(screen.getByRole('button', { name: '前端 Agent 运行中' }))
+    expect(onStopAgent).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('menuitem', { name: '停止运行' }))
+    expect(onStopAgent).toHaveBeenCalledWith(expect.objectContaining({ id: 'a-fe' }))
+  })
+
   it('opens focused context menu on right-click of running agent and stops on click', () => {
     const agentStates = new Map<string, AgentMemberRunState>([
       ['a-fe', { status: 'RUNNING', activity: '正在思考…' }],

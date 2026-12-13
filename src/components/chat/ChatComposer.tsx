@@ -105,6 +105,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, Props>(function ChatC
   const caret = useRef(0)
   const messageId = useRef(crypto.randomUUID())
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const activeOption = useRef<HTMLButtonElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const locked = busy || disabled
 
@@ -148,6 +149,10 @@ export const ChatComposer = forwardRef<ChatComposerHandle, Props>(function ChatC
       .filter((member) => member.displayName.toLowerCase().includes(keyword))
       .slice(0, 8)
   }, [mention, recipients])
+
+  useEffect(() => {
+    activeOption.current?.scrollIntoView({ block: 'nearest' })
+  }, [mention])
 
   function findMention(text: string, at: number): MentionQuery | null {
     const before = text.slice(0, at)
@@ -339,7 +344,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, Props>(function ChatC
         <div className="composer__files">
           {attachments.map((item) => (
             <Tag key={item.id}>
-              {item.file.name}
+              <span className="od-truncate">{item.file.name}</span>
               {busy ? null : (
                 <button
                   type="button"
@@ -401,7 +406,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, Props>(function ChatC
               disabled={locked}
               onClick={() => fileRef.current?.click()}
             >
-              <Icon name="paperclip" size={15} />
+              <Icon name="paperclip" size={18} />
             </IconButton>
             {allowMentions ? (
               <IconButton
@@ -411,17 +416,19 @@ export const ChatComposer = forwardRef<ChatComposerHandle, Props>(function ChatC
                 disabled={locked}
                 onClick={insertAt}
               >
-                <Icon name="at" size={15} />
+                <Icon name="at" size={18} />
               </IconButton>
             ) : null}
             {disabled && disabledHint ? (
               <span className="composer__hint">{disabledHint}</span>
             ) : null}
           </div>
+          {!disabled && <span className="composer__shortcut">Shift + Enter 换行</span>}
           <Button
             className="composer__send"
+            title="Enter 发送，Shift + Enter 换行"
             variant="primary"
-            icon={<Icon name="send" size={15} aria-hidden />}
+            icon={<Icon name="send" size={17} aria-hidden />}
             disabled={locked || (!draft.trim() && !attachments.length)}
             onClick={() => void send()}
           >
@@ -453,6 +460,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, Props>(function ChatC
                   <button
                     type="button"
                     role="option"
+                    ref={index === mention.index ? activeOption : undefined}
                     aria-selected={index === mention.index}
                     className={`mention__item${index === mention.index ? ' is-active' : ''}`}
                     onMouseDown={(event) => event.preventDefault()}

@@ -23,7 +23,7 @@ import { agentRunStates, groupRunsByRoot, stoppableRuns } from './agentRunRows'
 import { RunStopBar } from './RunStopBar'
 import { TopicMembersDialog } from './TopicMembersDialog'
 import { MembersPanel } from './MembersPanel'
-import { Button, Icon } from '@/components/ui'
+import { Avatar, Button, Icon } from '@/components/ui'
 import './chat.css'
 
 const AttachmentPreviewLazy = lazy(async () => ({
@@ -212,21 +212,31 @@ export function ChatPanel({
         <section className="view view--chat">
           <header className="chathead">
             <div className="chathead__main">
-              <h1 className="h2 chathead__title">{group.title}</h1>
-              <p className="meta">
-                <span className="mono">{project.data?.name ?? projectId}</span> · {membersCount}{' '}
-                名成员，含 {agentNames.size} 个 Agent
-              </p>
+              <Icon name="hash" size={21} />
+              <h1 className="h2 chathead__title" title={group.title}>{group.title}</h1>
+              <p className="meta">{membersCount} 名成员，含 {agentNames.size} 个 Agent</p>
             </div>
             <div className="chathead__actions">
               <Button
                 ref={membersButtonRef}
                 className="chathead__members"
-                variant="quiet"
-                icon={<Icon name="people" size={16} aria-hidden />}
+                variant="ghost"
+                aria-label="成员"
                 aria-expanded={membersOpen}
                 onClick={toggleMembers}
               >
+                <span className="chathead__avatars" aria-hidden>
+                  {members.data?.slice(0, 3).map((member) => (
+                    <Avatar
+                      key={member.memberType + member.id}
+                      name={member.displayName}
+                      src={member.avatarUrl}
+                      type={member.memberType === 'AGENT' ? 'agent' : 'user'}
+                      size="sm"
+                    />
+                  ))}
+                </span>
+                <Icon name="panel" size={18} />
                 成员
               </Button>
             </div>
@@ -270,7 +280,7 @@ export function ChatPanel({
             onReply={setReply}
             onPreview={setPreview}
             onLocate={(id) => void locate(id)}
-            onMention={(member) => composerRef.current?.mention(member)}
+            onMention={archived ? undefined : (member) => composerRef.current?.mention(member)}
           />
 
           <ChatComposer

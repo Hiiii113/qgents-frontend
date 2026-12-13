@@ -9,7 +9,7 @@ import type { Page } from '@/types/api'
 import { messageField, type ChatMember, type ChatMessage, type SendChatMessage } from '@/types/chat'
 import type { DirectConversation } from '@/types/directMessage'
 import { formatApiError } from '@/utils/formatApiError'
-import { Button, Icon, Tag } from '@/components/ui'
+import { Avatar, Button, Icon, Tag } from '@/components/ui'
 import { ChatComposer } from './ChatComposer'
 import { ChatMessageList } from './ChatMessageList'
 import { groupRunsByRoot, stoppableRuns } from './agentRunRows'
@@ -139,6 +139,7 @@ export function DirectMessagePanel({
         <section className="view view--chat">
           <header className="chathead">
             <div className="chathead__main">
+              <Avatar name={peer.displayName} src={peer.avatarUrl} type={peer.type === 'AGENT' ? 'agent' : 'user'} />
               <div className="chathead__peer">
                 <h1 className="h2 chathead__title">{peer.displayName}</h1>
                 {peer.type === 'AGENT' ? <Tag tone="agent">Agent</Tag> : null}

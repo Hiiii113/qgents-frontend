@@ -162,6 +162,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
         <div className="msg__head">
           <span className="msg__name">{name}</span>
           {agent ? <Tag tone="agent">Agent</Tag> : null}
+          {isSelf ? <span className="msg__self">我</span> : null}
           <time
             className="msg__time"
             dateTime={item.createdAt}
@@ -169,16 +170,15 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           >
             {time}
           </time>
-        </div>
-        {/* 已落库的消息永远只有正文：运行状态与停止按钮只出现在未交接的进行中行。 */}
-        <div className="msg__content-row">
-          <MessageBody item={item} projectId={projectId} agent={agent} onPreview={onPreview} />
           <div className="msg__actions">
             <button type="button" className="msg__reply" onClick={() => onReply(item)}>
-              <Icon name="chat" size={12} aria-hidden />
+              <Icon name="undo" size={15} />
               <span>回复</span>
             </button>
           </div>
+        </div>
+        <div className="msg__content-row">
+          <MessageBody item={item} projectId={projectId} agent={agent} onPreview={onPreview} />
         </div>
         {item.replyToId ? (
           <button
