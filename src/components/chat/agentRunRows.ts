@@ -126,6 +126,69 @@ export interface StoppableRun {
   agentName: string
 }
 
+/** 成员列表中某个 Agent 在当前 Topic 的实时运行状态。 */
+export interface AgentMemberRunState {
+  status: 'RUNNING' | 'CANCELLING'
+  activity: string
+}
+
+/**
+ * 汇总当前 Topic 中仍在运行的 Agent 状态，供成员侧栏展示与右键停止使用。
+ * 已落最终消息的根运行视为已结束，不再显示为运行中。
+ */
+export function agentRunStates(
+  messages: ChatMessage[],
+  groups: Map<string, RunGroup>,
+): Map<string, AgentMemberRunState> {
+  const replied = repliedRootRunIds(messages)
+  const states = new Map<string, AgentMemberRunState>()
+  for (const group of groups.values()) {
+    if (replied.has(group.rootRunId)) continue
+    const active = group.runs.filter((run) => !isTerminalStatus(run.status))
+    if (!active.length) continue
+    const agentId = group.runs[0]?.agentId
+    if (!agentId) continue
+    const cancelling = active.some((run) => run.status === 'CANCELLING')
+    const activity = groupActivity(group) ?? (cancelling ? STOPPING_ACTIVITY : DEFAULT_ACTIVITY)
+    const previous = states.get(agentId)
+    if (!previous || cancelling) {
+      states.set(agentId, {
+        status: cancelling ? 'CANCELLING' : 'RUNNING',
+        activity,
+      })
+    }
+  }
+  return states
+}
+
+const CONTEXT_MENU_MARGIN = 8
+const FALLBACK_CONTEXT_MENU_WIDTH = 180
+const FALLBACK_CONTEXT_MENU_HEIGHT = 76
+
+/** 根据菜单实际尺寸避开视口边缘，避免右侧栏内右键时菜单被截断。 */
+export function clampContextMenuPosition(
+  anchorX: number,
+  anchorY: number,
+  menuWidth: number,
+  menuHeight: number,
+  viewportWidth: number,
+  viewportHeight: number,
+): { left: number; top: number } {
+  const width = menuWidth > 0 ? menuWidth : FALLBACK_CONTEXT_MENU_WIDTH
+  const height = menuHeight > 0 ? menuHeight : FALLBACK_CONTEXT_MENU_HEIGHT
+  const maxLeft = Math.max(CONTEXT_MENU_MARGIN, viewportWidth - width - CONTEXT_MENU_MARGIN)
+  const maxTop = Math.max(CONTEXT_MENU_MARGIN, viewportHeight - height - CONTEXT_MENU_MARGIN)
+  const left =
+    anchorX + width > viewportWidth - CONTEXT_MENU_MARGIN
+      ? Math.max(CONTEXT_MENU_MARGIN, Math.min(anchorX - width, maxLeft))
+      : Math.max(CONTEXT_MENU_MARGIN, anchorX)
+  const top =
+    anchorY + height > viewportHeight - CONTEXT_MENU_MARGIN
+      ? Math.max(CONTEXT_MENU_MARGIN, Math.min(anchorY - height, maxTop))
+      : Math.max(CONTEXT_MENU_MARGIN, anchorY)
+  return { left, top }
+}
+
 /**
  * 停止条要列出的运行：还在跑、最终消息还没落库、且当前用户有权停止。
  * 与「进行中行」用的是同一套判定，保证按钮出现时对话里确实有一轮在跑。

@@ -57,6 +57,11 @@ describe('current backend contracts', () => {
       '/api/projects/p1/topics/g1/messages/m1/cancel-agent',
       expect.objectContaining({ method: 'POST' }),
     )
+    expect(await chatApi.cancelAgent('p1', 'g1', 'a1')).toEqual({ cancelledRuns: 2 })
+    expect(spy).toHaveBeenLastCalledWith(
+      '/api/projects/p1/topics/g1/agents/a1/cancel',
+      expect.objectContaining({ method: 'POST' }),
+    )
     await repositoriesApi.import('p1', { installationId: 'i1', repositoryId: 123 })
     expect(spy).toHaveBeenLastCalledWith(
       '/api/projects/p1/repositories',

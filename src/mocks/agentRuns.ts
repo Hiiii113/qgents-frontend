@@ -249,4 +249,11 @@ export const agentRunHandlers = [
   http.post('/api/projects/:projectId/topics/901/messages/:messageId/cancel-agent', () =>
     HttpResponse.json({ data: { cancelledRuns: cancelDemo() } }),
   ),
+  http.post('/api/projects/:projectId/topics/:topicId/agents/:agentId/cancel', ({ params }) => {
+    const cancelledRuns =
+      params.topicId === AGENT_RUN_DEMO.topicId && params.agentId === demoAgentId()
+        ? cancelDemo()
+        : 0
+    return HttpResponse.json({ data: { cancelledRuns } })
+  }),
 ]
