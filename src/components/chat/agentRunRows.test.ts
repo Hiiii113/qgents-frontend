@@ -3,6 +3,7 @@ import type { AgentRun } from '@/features/agent-runs'
 import type { ChatMessage } from '@/types/chat'
 import {
   DEFAULT_ACTIVITY,
+  agentRunStates,
   buildChatEntries,
   groupActivity,
   groupRunsByRoot,
@@ -349,5 +350,29 @@ describe('stoppableRuns 停止条要列出的运行', () => {
     const messages = [message('m1')]
     const groups = groupRunsByRoot([run({ runId: '9001', rootRunId: '9001' })])
     expect(stoppableRuns(messages, groups, () => false, names)).toHaveLength(0)
+  })
+})
+
+describe('agentRunStates 成员列表运行状态', () => {
+  it('按 agentId 汇总当前 Topic 的运行中与停止中状态，已回复或终态不计入', () => {
+    const messages = [message('m1'), reply('r3', '9003')]
+    const groups = groupRunsByRoot([
+      run({ runId: '9001', rootRunId: '9001', agentId: 'a1', activity: '正在联调登录接口…' }),
+      run({
+        runId: '9002',
+        rootRunId: '9002',
+        agentId: 'a2',
+        status: 'CANCELLING',
+        activity: '正在停止…',
+      }),
+      run({ runId: '9003', rootRunId: '9003', agentId: 'a3', status: 'RUNNING' }),
+      run({ runId: '9004', rootRunId: '9004', agentId: 'a4', status: 'CANCELLED', activity: null }),
+    ])
+
+    const states = agentRunStates(messages, groups)
+    expect(states.get('a1')).toEqual({ status: 'RUNNING', activity: '正在联调登录接口…' })
+    expect(states.get('a2')).toEqual({ status: 'CANCELLING', activity: '正在停止…' })
+    expect(states.has('a3')).toBe(false)
+    expect(states.has('a4')).toBe(false)
   })
 })

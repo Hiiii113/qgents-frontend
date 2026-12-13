@@ -43,6 +43,11 @@ export const chatApi = {
       `${groupPath(projectId, topicId)}/messages/${encodeURIComponent(messageId)}/cancel-agent`,
       { method: 'POST' },
     ),
+  cancelAgent: (projectId: string, topicId: string, agentId: string) =>
+    request<{ cancelledRuns: number }>(
+      `${groupPath(projectId, topicId)}/agents/${encodeURIComponent(agentId)}/cancel`,
+      { method: 'POST' },
+    ),
   read: (projectId: string, topicId: string) =>
     request<{ lastReadSequenceNo: number }>(`${groupPath(projectId, topicId)}/read`, {
       method: 'POST',

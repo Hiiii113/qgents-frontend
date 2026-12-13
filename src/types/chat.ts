@@ -22,6 +22,7 @@ export interface ChatMember {
   memberType: 'USER' | 'AGENT'
   avatarUrl?: string | null
   email?: string | null
+  description?: string | null
 }
 export interface ChatMessage {
   id: string

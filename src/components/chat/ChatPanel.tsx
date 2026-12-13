@@ -8,12 +8,18 @@ import { useAuth } from '@/context/AuthContext'
 import { useAgentRuns } from '@/features/agent-runs'
 import { formatApiError } from '@/utils/formatApiError'
 import type { Page } from '@/types/api'
-import { messageField, type ChatTopic, type ChatMessage, type SendChatMessage } from '@/types/chat'
+import {
+  messageField,
+  type ChatMember,
+  type ChatTopic,
+  type ChatMessage,
+  type SendChatMessage,
+} from '@/types/chat'
 import type { InfiniteData } from '@tanstack/react-query'
 import { chatKeys, mergeChatMessages, useChatMessages } from './useChatMessages'
 import { ChatComposer, type ChatComposerHandle } from './ChatComposer'
 import { ChatMessageList } from './ChatMessageList'
-import { groupRunsByRoot, stoppableRuns } from './agentRunRows'
+import { agentRunStates, groupRunsByRoot, stoppableRuns } from './agentRunRows'
 import { RunStopBar } from './RunStopBar'
 import { TopicMembersDialog } from './TopicMembersDialog'
 import { MembersPanel } from './MembersPanel'
@@ -103,6 +109,17 @@ export function ChatPanel({
       void message.success(result.cancelledRuns ? '已请求停止执行' : '这条消息的执行已结束'),
     onError: (error) => void message.error(formatApiError(error)),
   })
+  const stopAgent = useMutation({
+    mutationFn: (member: ChatMember) => chatApi.cancelAgent(projectId, topicId, member.id),
+    onSuccess: (result, member) => {
+      if (result.cancelledRuns > 0) {
+        void message.success(`已请求停止 ${member.displayName}`)
+      } else {
+        void message.info(`${member.displayName} 当前运行已结束`)
+      }
+    },
+    onError: (error) => void message.error(formatApiError(error)),
+  })
 
   const locate = useCallback(
     async (id: string) => {
@@ -143,6 +160,16 @@ export function ChatPanel({
   const stoppable = useMemo(
     () => stoppableRuns(chat.messages, runGroups, canStop, agentNames),
     [chat.messages, runGroups, canStop, agentNames],
+  )
+  const memberAgentStates = useMemo(
+    () => agentRunStates(chat.messages, runGroups),
+    [chat.messages, runGroups],
+  )
+  const handleStopAgent = useCallback(
+    (member: ChatMember) => {
+      if (!stopAgent.isPending) stopAgent.mutate(member)
+    },
+    [stopAgent],
   )
 
   if (chat.query.isPending) {
@@ -287,6 +314,9 @@ export function ChatPanel({
           onClose={closeMembers}
           onInvite={() => setInviteOpen(true)}
           inviteDisabled={archived}
+          agentStates={memberAgentStates}
+          stoppingAgentId={stopAgent.isPending ? stopAgent.variables?.id ?? null : null}
+          onStopAgent={handleStopAgent}
         />
       ) : null}
 
