@@ -27,8 +27,8 @@ it('separates the default agent from member applications and links pending appro
       status: 'PENDING',
     },
   ])
-  vi.spyOn(chatApi, 'groups').mockResolvedValue([
-    { id: 'g1', projectId: 'p1', title: '默认群', defaultGroup: true },
+  vi.spyOn(chatApi, 'topics').mockResolvedValue([
+    { id: 'g1', projectId: 'p1', title: '默认话题', defaultTopic: true },
   ])
   renderWorkspace(
     <AgentsPage />,
@@ -42,10 +42,10 @@ it('separates the default agent from member applications and links pending appro
   expect(screen.getByText('测试雷达')).toBeInTheDocument()
   expect(screen.getByText('待审批')).toBeInTheDocument()
 
-  const heroLink = screen.getByRole('link', { name: '去默认群' })
-  const approveLink = await screen.findByRole('link', { name: '去默认群审批 测试雷达' })
+  const heroLink = screen.getByRole('link', { name: '去默认话题' })
+  const approveLink = await screen.findByRole('link', { name: '去默认话题审批 测试雷达' })
   await waitFor(() => {
-    expect(heroLink).toHaveAttribute('href', '/app/projects/p1/chat?groupId=g1')
-    expect(approveLink).toHaveAttribute('href', '/app/projects/p1/chat?groupId=g1')
+    expect(heroLink).toHaveAttribute('href', '/app/projects/p1/chat?topicId=g1')
+    expect(approveLink).toHaveAttribute('href', '/app/projects/p1/chat?topicId=g1')
   })
 })

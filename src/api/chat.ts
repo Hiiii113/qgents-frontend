@@ -1,52 +1,57 @@
 import { request, requestPage } from './client'
-import type { ChatGroup, ChatMember, ChatMessage, SendChatMessage } from '@/types/chat'
+import type { ChatTopic, ChatMember, ChatMessage, SendChatMessage } from '@/types/chat'
 
-const groupPath = (projectId: string, groupId: string) =>
-  `/projects/${encodeURIComponent(projectId)}/groups/${encodeURIComponent(groupId)}`
+const groupPath = (projectId: string, topicId: string) =>
+  `/projects/${encodeURIComponent(projectId)}/topics/${encodeURIComponent(topicId)}`
 
 export const chatApi = {
-  groups: (projectId: string) =>
-    request<ChatGroup[]>(`/projects/${encodeURIComponent(projectId)}/groups`),
-  createGroup: (
+  topics: (projectId: string) =>
+    request<ChatTopic[]>(`/projects/${encodeURIComponent(projectId)}/topics`),
+  createTopic: (
     projectId: string,
     body: { title: string; userIds: string[]; agentIds: string[] },
   ) =>
-    request<ChatGroup>(`/projects/${encodeURIComponent(projectId)}/groups`, {
+    request<ChatTopic>(`/projects/${encodeURIComponent(projectId)}/topics`, {
       method: 'POST',
       body,
     }),
-  invite: (projectId: string, groupId: string, body: { userIds: string[]; agentIds: string[] }) =>
-    request<ChatMember[]>(`${groupPath(projectId, groupId)}/members`, { method: 'POST', body }),
-  members: (projectId: string, groupId: string) =>
-    request<ChatMember[]>(`${groupPath(projectId, groupId)}/members`),
-  messages(projectId: string, groupId: string, cursor?: string, signal?: AbortSignal) {
+  invite: (projectId: string, topicId: string, body: { userIds: string[]; agentIds: string[] }) =>
+    request<ChatMember[]>(`${groupPath(projectId, topicId)}/members`, { method: 'POST', body }),
+  members: (projectId: string, topicId: string) =>
+    request<ChatMember[]>(`${groupPath(projectId, topicId)}/members`),
+  messages(projectId: string, topicId: string, cursor?: string, signal?: AbortSignal) {
     const params = new URLSearchParams({ limit: '30' })
     if (cursor) params.set('cursor', cursor)
-    return requestPage<ChatMessage>(`${groupPath(projectId, groupId)}/messages?${params}`, {
+    return requestPage<ChatMessage>(`${groupPath(projectId, topicId)}/messages?${params}`, {
       signal,
     })
   },
-  incremental(projectId: string, groupId: string, afterSequence: number, signal?: AbortSignal) {
+  incremental(projectId: string, topicId: string, afterSequence: number, signal?: AbortSignal) {
     return requestPage<ChatMessage>(
-      `${groupPath(projectId, groupId)}/messages/incremental?afterSequence=${afterSequence}&limit=100`,
+      `${groupPath(projectId, topicId)}/messages/incremental?afterSequence=${afterSequence}&limit=100`,
       { signal },
     )
   },
-  message: (projectId: string, groupId: string, messageId: string) =>
+  message: (projectId: string, topicId: string, messageId: string) =>
     request<ChatMessage>(
-      `${groupPath(projectId, groupId)}/messages/${encodeURIComponent(messageId)}`,
+      `${groupPath(projectId, topicId)}/messages/${encodeURIComponent(messageId)}`,
     ),
-  send: (projectId: string, groupId: string, body: SendChatMessage) =>
-    request<ChatMessage>(`${groupPath(projectId, groupId)}/messages`, { method: 'POST', body }),
-  cancel: (projectId: string, groupId: string, messageId: string) =>
+  send: (projectId: string, topicId: string, body: SendChatMessage) =>
+    request<ChatMessage>(`${groupPath(projectId, topicId)}/messages`, { method: 'POST', body }),
+  cancel: (projectId: string, topicId: string, messageId: string) =>
     request<{ cancelledRuns: number }>(
-      `${groupPath(projectId, groupId)}/messages/${encodeURIComponent(messageId)}/cancel-agent`,
+      `${groupPath(projectId, topicId)}/messages/${encodeURIComponent(messageId)}/cancel-agent`,
       { method: 'POST' },
     ),
-  read: (projectId: string, groupId: string) =>
-    request<{ lastReadSequenceNo: number }>(`${groupPath(projectId, groupId)}/read`, {
+  cancelAgent: (projectId: string, topicId: string, agentId: string) =>
+    request<{ cancelledRuns: number }>(
+      `${groupPath(projectId, topicId)}/agents/${encodeURIComponent(agentId)}/cancel`,
+      { method: 'POST' },
+    ),
+  read: (projectId: string, topicId: string) =>
+    request<{ lastReadSequenceNo: number }>(`${groupPath(projectId, topicId)}/read`, {
       method: 'POST',
     }),
-  pin: (projectId: string, groupId: string, pinned: boolean) =>
-    request(`${groupPath(projectId, groupId)}/pin`, { method: 'PUT', body: { pinned } }),
+  pin: (projectId: string, topicId: string, pinned: boolean) =>
+    request(`${groupPath(projectId, topicId)}/pin`, { method: 'PUT', body: { pinned } }),
 }

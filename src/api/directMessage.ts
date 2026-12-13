@@ -8,11 +8,11 @@ const conversationPath = (projectId: string, conversationId: string) =>
   `${conversationsPath(projectId)}/${encodeURIComponent(conversationId)}`
 
 /**
- * 私聊消息沿用群聊 MessageResponse，groupId 里放的是会话 id。
+ * 私聊消息沿用话题 MessageResponse，topicId 里放的是会话 id。
  * 消息组件只认 ChatMessage，这里把它当成会话归属用。
  */
 function toChatMessage(conversationId: string, raw: ChatMessage): ChatMessage {
-  return { ...raw, groupId: raw.groupId || conversationId }
+  return { ...raw, topicId: raw.topicId || conversationId }
 }
 
 function toPage(

@@ -28,7 +28,7 @@ export function projectAgents(projectId: string): ProjectAgent[] {
   return created
 }
 
-/** 已启用 Agent 才能邀请入群并参与对话；待审批申请留在 PENDING。 */
+/** 已启用 Agent 才能邀请加入话题并参与对话；待审批申请留在 PENDING。 */
 export const activeAgents = (projectId: string) =>
   projectAgents(projectId).filter((agent) => agent.status === 'ACTIVE')
 

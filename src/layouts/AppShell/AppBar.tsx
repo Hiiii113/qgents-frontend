@@ -23,7 +23,7 @@ interface AppBarProps {
   chatEnabled: boolean
 }
 
-/** 50px 顶栏：项目切换器、原地项目搜索框、通知、群聊开关。团队切换只在产品设置里。 */
+/** 50px 顶栏：项目切换器、原地项目搜索框、通知、话题开关。团队切换只在产品设置里。 */
 export function AppBar({
   mode,
   team,
@@ -412,7 +412,7 @@ function targetPath(item: Notification): string | null {
   return PATHS.projectChat(
     item.projectId,
     item.kind === 'MESSAGE_MENTION' ? item.resourceId : undefined,
-    item.groupId,
+    item.topicId,
   )
 }
 

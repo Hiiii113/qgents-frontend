@@ -9,7 +9,7 @@ import type { AgentRunSegment, AgentRunStatus } from '@/features/agent-runs'
  */
 export const AGENT_RUN_DEMO = {
   projectId: '2',
-  groupId: '901',
+  topicId: '901',
   triggerMessageId: '9011',
 } as const
 
@@ -81,7 +81,7 @@ function liveEvent(runId: string): RunEvent {
     parentRunId: parentOf(runId),
     rootRunId: ROOT_RUN_ID,
     projectId: AGENT_RUN_DEMO.projectId,
-    groupId: AGENT_RUN_DEMO.groupId,
+    topicId: AGENT_RUN_DEMO.topicId,
     agentId: demoAgentId(),
     triggerMessageId: AGENT_RUN_DEMO.triggerMessageId,
     status: live.status,
@@ -236,8 +236,8 @@ async function appendFinalMessage(text: string): Promise<void> {
 
 export const agentRunHandlers = [
   http.get('/api/projects/:projectId/agent-runs', ({ request }) => {
-    const groupId = new URL(request.url).searchParams.get('groupId')
-    if (groupId !== AGENT_RUN_DEMO.groupId) return HttpResponse.json({ data: [] })
+    const topicId = new URL(request.url).searchParams.get('topicId')
+    if (topicId !== AGENT_RUN_DEMO.topicId) return HttpResponse.json({ data: [] })
     // 第一次拉演示群快照时开始播放；后续轮询看到的就是被推进的状态。
     if (!demo.started) {
       demo.started = true
@@ -246,7 +246,14 @@ export const agentRunHandlers = [
     return HttpResponse.json({ data: [snapshotOf(ROOT_RUN_ID), snapshotOf(CHILD_RUN_ID)] })
   }),
   // 字面量群 ID 只接管演示群，其它群的停止仍由聊天 mock 处理。
-  http.post('/api/projects/:projectId/groups/901/messages/:messageId/cancel-agent', () =>
+  http.post('/api/projects/:projectId/topics/901/messages/:messageId/cancel-agent', () =>
     HttpResponse.json({ data: { cancelledRuns: cancelDemo() } }),
   ),
+  http.post('/api/projects/:projectId/topics/:topicId/agents/:agentId/cancel', ({ params }) => {
+    const cancelledRuns =
+      params.topicId === AGENT_RUN_DEMO.topicId && params.agentId === demoAgentId()
+        ? cancelDemo()
+        : 0
+    return HttpResponse.json({ data: { cancelledRuns } })
+  }),
 ]

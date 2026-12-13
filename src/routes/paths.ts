@@ -10,10 +10,10 @@ export const PATHS = {
   teamDetail: (teamId: string) => `/app/teams/${encodeURIComponent(teamId)}`,
   teamSettings: (teamId: string) => `/app/teams/${encodeURIComponent(teamId)}/settings`,
   projectDetail: (projectId: string) => `/app/projects/${encodeURIComponent(projectId)}`,
-  projectChat: (projectId: string, messageId?: string, groupId?: string) => {
+  projectChat: (projectId: string, messageId?: string, topicId?: string) => {
     const params = new URLSearchParams()
     if (messageId) params.set('messageId', messageId)
-    if (groupId) params.set('groupId', groupId)
+    if (topicId) params.set('topicId', topicId)
     return `/app/projects/${encodeURIComponent(projectId)}/chat${params.size ? '?' + params : ''}`
   },
   projectAgents: (id: string) => `/app/projects/${encodeURIComponent(id)}/agents`,

@@ -6,7 +6,7 @@ import { chatApi } from '@/api/chat'
 import { directMessageApi } from '@/api/directMessage'
 import { projectApi } from '@/api/project'
 import { chatKeys } from '@/query/chatKeys'
-import { chatPreview, type ChatGroup } from '@/types/chat'
+import { chatPreview, type ChatTopic } from '@/types/chat'
 import { directActivityAt } from '@/types/directMessage'
 import { formatRelativeTime } from '@/utils/formatRelativeTime'
 import { formatApiError } from '@/utils/formatApiError'
@@ -15,15 +15,15 @@ import { Button, EmptyState, Icon, IconButton, Skeleton, Tabs } from '@/componen
 import { ChatPanel } from '@/components/chat/ChatPanel'
 import { DirectMessageList } from '@/components/chat/DirectMessageList'
 import { DirectMessagePanel } from '@/components/chat/DirectMessagePanel'
-import { GroupMembersDialog } from '@/components/chat/GroupMembersDialog'
+import { TopicMembersDialog } from '@/components/chat/TopicMembersDialog'
 import { StartDirectMessageDialog } from '@/components/chat/StartDirectMessageDialog'
 import '@/components/chat/chat.css'
 
 type ChatTab = 'groups' | 'direct'
 
 /**
- * 项目聊天路由：左侧列在群聊与私聊之间切换，主列是聊天与 Agent 动态状态。
- * 会话选择放在 URL（groupId / dm），刷新和分享都能回到同一条会话；
+ * 项目聊天路由：左侧列在话题与私聊之间切换，主列是聊天与 Agent 动态状态。
+ * 会话选择放在 URL（topicId / dm），刷新和分享都能回到同一条会话；
  * 切换会话时按会话 id 重新挂载，上一个会话的消息不会留在界面上。
  */
 export default function ChatWorkspace() {
@@ -43,8 +43,8 @@ export default function ChatWorkspace() {
     enabled: Boolean(projectId),
   })
   const groups = useQuery({
-    queryKey: chatKeys.groups(projectId),
-    queryFn: () => chatApi.groups(projectId),
+    queryKey: chatKeys.topics(projectId),
+    queryFn: () => chatApi.topics(projectId),
     enabled: Boolean(projectId),
   })
   const conversations = useQuery({
@@ -54,12 +54,12 @@ export default function ChatWorkspace() {
   })
 
   const pin = useMutation({
-    mutationFn: (group: ChatGroup) => chatApi.pin(projectId, group.id, !group.pinned),
-    onSuccess: () => void client.invalidateQueries({ queryKey: chatKeys.groups(projectId) }),
+    mutationFn: (group: ChatTopic) => chatApi.pin(projectId, group.id, !group.pinned),
+    onSuccess: () => void client.invalidateQueries({ queryKey: chatKeys.topics(projectId) }),
     onError: (error) => void message.error(formatApiError(error)),
   })
 
-  const activityAt = (group: ChatGroup) =>
+  const activityAt = (group: ChatTopic) =>
     new Date(group.latestActivityAt ?? 0).getTime() || 0
   const sorted = useMemo(
     () =>
@@ -71,13 +71,13 @@ export default function ChatWorkspace() {
       ),
     [groups.data],
   )
-  const groupParam = params.get('groupId')
+  const groupParam = params.get('topicId')
   const conversationParam = params.get('dm')
-  // 页签也由 URL 决定：?dm= 或 ?view=direct 是私聊，其余是群聊。
-  // 这样后退、直达链接和浏览器刷新都不会出现「URL 是群聊、界面停在私聊」。
+  // 页签也由 URL 决定：?dm= 或 ?view=direct 是私聊，其余是话题。
+  // 这样后退、直达链接和浏览器刷新都不会出现「URL 是话题、界面停在私聊」。
   const tab: ChatTab = conversationParam || params.get('view') === 'direct' ? 'direct' : 'groups'
   const selectedId =
-    groupParam || groups.data?.find((group) => group.defaultGroup)?.id || groups.data?.[0]?.id
+    groupParam || groups.data?.find((group) => group.defaultTopic)?.id || groups.data?.[0]?.id
   const selected = groups.data?.find((group) => group.id === selectedId)
   const conversation = conversations.data?.find((item) => item.id === conversationParam)
   const sortedConversations = useMemo(
@@ -96,7 +96,7 @@ export default function ChatWorkspace() {
     const current = groups.data.find((group) => group.id === selectedId)
     if (current) seenAt.current.set(current.id, activityAt(current))
   }, [groups.data, selectedId])
-  const isChanged = (group: ChatGroup) => {
+  const isChanged = (group: ChatTopic) => {
     const seen = seenAt.current.get(group.id)
     return seen !== undefined && activityAt(group) > seen && group.id !== selectedId
   }
@@ -104,23 +104,23 @@ export default function ChatWorkspace() {
   // 离开聊天页时收起窄屏覆盖层。
   useEffect(() => () => setContextOpen(false), [setContextOpen])
 
-  const routeTo = (next: { groupId?: string; dm?: string; view?: 'direct' }) => {
+  const routeTo = (next: { topicId?: string; dm?: string; view?: 'direct' }) => {
     setContextOpen(false)
     const url = new URLSearchParams()
-    if (next.groupId) url.set('groupId', next.groupId)
+    if (next.topicId) url.set('topicId', next.topicId)
     if (next.dm) url.set('dm', next.dm)
     if (next.view) url.set('view', next.view)
     setParams(url, { replace: true })
   }
 
-  const selectGroup = (groupId: string) => routeTo({ groupId })
+  const selectGroup = (topicId: string) => routeTo({ topicId })
   const selectConversation = (id: string) => routeTo({ dm: id })
 
   const switchTab = (next: ChatTab) => {
     if (next === tab) return
     setSearch('')
-    // 切回群聊时保留默认群；切到私聊只列会话，不替用户打开某一条（否则会直接把它标成已读）。
-    if (next === 'groups') routeTo(selected ? { groupId: selected.id } : {})
+    // 切回话题时保留默认话题；切到私聊只列会话，不替用户打开某一条（否则会直接把它标成已读）。
+    if (next === 'groups') routeTo(selected ? { topicId: selected.id } : {})
     else routeTo({ view: 'direct' })
   }
 
@@ -139,12 +139,12 @@ export default function ChatWorkspace() {
           value={tab}
           onChange={(next) => switchTab(next === 'direct' ? 'direct' : 'groups')}
           items={[
-            { key: 'groups', label: '群聊' },
+            { key: 'groups', label: '话题' },
             { key: 'direct', label: '私聊' },
           ]}
         />
         <IconButton
-          label={tab === 'groups' ? '新建群聊' : '发起私聊'}
+          label={tab === 'groups' ? '新建话题' : '发起私聊'}
           square
           disabled={archived}
           onClick={() => (tab === 'groups' ? setCreateOpen(true) : setStartDirectOpen(true))}
@@ -154,12 +154,12 @@ export default function ChatWorkspace() {
       </div>
       <div className="context__search">
         <label className="sr" htmlFor="conversation-search">
-          {tab === 'groups' ? '搜索群聊' : '搜索私聊'}
+          {tab === 'groups' ? '搜索话题' : '搜索私聊'}
         </label>
         <input
           id="conversation-search"
           type="search"
-          placeholder={tab === 'groups' ? '搜索群聊' : '搜索私聊'}
+          placeholder={tab === 'groups' ? '搜索话题' : '搜索私聊'}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
@@ -216,12 +216,12 @@ export default function ChatWorkspace() {
           </ul>
           {visible.length === 0 ? (
             <p className="context__empty">
-              {keyword ? `没有匹配「${search.trim()}」的群聊。` : '还没有群聊。'}
+              {keyword ? `没有匹配「${search.trim()}」的话题。` : '还没有话题。'}
             </p>
           ) : null}
           <div className="context__foot">
             <span className="meta">
-              {groups.data?.length ?? 0} 个群聊
+              {groups.data?.length ?? 0} 个话题
               {groups.data?.some((group) => group.unreadCount)
                 ? ` · ${groups.data.filter((group) => group.unreadCount).length} 个有未读`
                 : ''}
@@ -258,7 +258,7 @@ export default function ChatWorkspace() {
           onClick={() => setContextOpen(false)}
         />
       ) : null}
-      <GroupMembersDialog
+      <TopicMembersDialog
         projectId={projectId}
         teamId={project.data?.teamId ?? ''}
         open={createOpen}
@@ -294,7 +294,7 @@ export default function ChatWorkspace() {
     return frame(
       <div className="canvas-status">
         <div className="block">
-          <p className="h3">{tab === 'groups' ? '群聊加载失败' : '私聊加载失败'}</p>
+          <p className="h3">{tab === 'groups' ? '话题加载失败' : '私聊加载失败'}</p>
           <p className="sub">{formatApiError(failure)}</p>
           <Button
             variant="link"
@@ -353,8 +353,8 @@ export default function ChatWorkspace() {
     return frame(
       <div className="canvas-status">
         <EmptyState
-          title={groupParam ? '你未加入该群聊，或群聊不存在' : '项目群聊尚未就绪'}
-          description="项目创建时会自动生成默认群。"
+          title={groupParam ? '你未加入该话题，或话题不存在' : '项目话题尚未就绪'}
+          description="项目创建时会自动生成默认话题。"
           action={
             <Button
               variant="quiet"

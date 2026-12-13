@@ -19,7 +19,7 @@ import {
   Tag,
 } from '@/components/ui'
 
-/** 团队首页：以团队名称为标题，项目以等宽卡片网格铺开，点卡片直接进项目群聊。 */
+/** 团队首页：以团队名称为标题，项目以等宽卡片网格铺开，点卡片直接进项目话题。 */
 export default function TeamHomePage() {
   const { teamId = '' } = useParams<{ teamId: string }>()
   const navigate = useNavigate()

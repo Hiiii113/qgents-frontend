@@ -8,14 +8,20 @@ import { useAuth } from '@/context/AuthContext'
 import { useAgentRuns } from '@/features/agent-runs'
 import { formatApiError } from '@/utils/formatApiError'
 import type { Page } from '@/types/api'
-import { messageField, type ChatGroup, type ChatMessage, type SendChatMessage } from '@/types/chat'
+import {
+  messageField,
+  type ChatMember,
+  type ChatTopic,
+  type ChatMessage,
+  type SendChatMessage,
+} from '@/types/chat'
 import type { InfiniteData } from '@tanstack/react-query'
 import { chatKeys, mergeChatMessages, useChatMessages } from './useChatMessages'
 import { ChatComposer, type ChatComposerHandle } from './ChatComposer'
 import { ChatMessageList } from './ChatMessageList'
-import { groupRunsByRoot, stoppableRuns } from './agentRunRows'
+import { agentRunStates, groupRunsByRoot, stoppableRuns } from './agentRunRows'
 import { RunStopBar } from './RunStopBar'
-import { GroupMembersDialog } from './GroupMembersDialog'
+import { TopicMembersDialog } from './TopicMembersDialog'
 import { MembersPanel } from './MembersPanel'
 import { Button, Icon } from '@/components/ui'
 import './chat.css'
@@ -25,7 +31,7 @@ const AttachmentPreviewLazy = lazy(async () => ({
 }))
 
 /**
- * 聊天工作区：群聊列（由页面传入）+ 消息画布 + 群成员侧栏。
+ * 聊天工作区：话题列（由页面传入）+ 消息画布 + 话题成员侧栏。
  * Agent 的动态状态与流式回复都落在 Agent 消息行里，不再挂在触发消息下方。
  * 停止按钮钉在输入坞上方（RunStopBar），不跟着对话流滚动。
  * 输入、历史消息、运行状态各自独立，打字不会重渲染消息列表。
@@ -36,7 +42,7 @@ export function ChatPanel({
   contextPanel,
 }: {
   projectId: string
-  group: ChatGroup
+  group: ChatTopic
   contextPanel: React.ReactNode
 }) {
   const { message } = App.useApp()
@@ -51,7 +57,7 @@ export function ChatPanel({
   const [readingLatest, setReadingLatest] = useState(true)
   const composerRef = useRef<ChatComposerHandle>(null)
   const membersButtonRef = useRef<HTMLButtonElement>(null)
-  const groupId = group.id
+  const topicId = group.id
 
   const closeMembers = useCallback(() => {
     setMembersOpen(false)
@@ -69,12 +75,12 @@ export function ChatPanel({
     enabled: Boolean(projectId),
   })
   const members = useQuery({
-    queryKey: chatKeys.members(projectId, groupId),
-    queryFn: () => chatApi.members(projectId, groupId),
-    enabled: Boolean(groupId),
+    queryKey: chatKeys.members(projectId, topicId),
+    queryFn: () => chatApi.members(projectId, topicId),
+    enabled: Boolean(topicId),
   })
-  const chat = useChatMessages(projectId, groupId, readingLatest)
-  const agentRuns = useAgentRuns({ projectId, groupId, messages: chat.messages })
+  const chat = useChatMessages(projectId, topicId, readingLatest)
+  const agentRuns = useAgentRuns({ projectId, topicId, messages: chat.messages })
   const sendAsync = chat.send.mutateAsync
   const isAdmin = project.data?.role === 'PROJECT_ADMIN'
   const archived = project.data?.status === 'ARCHIVED'
@@ -98,9 +104,20 @@ export function ChatPanel({
   const membersCount = members.data?.length ?? group.memberCount ?? 0
 
   const stop = useMutation({
-    mutationFn: (item: ChatMessage) => chatApi.cancel(projectId, groupId, item.id),
+    mutationFn: (item: ChatMessage) => chatApi.cancel(projectId, topicId, item.id),
     onSuccess: (result) =>
       void message.success(result.cancelledRuns ? '已请求停止执行' : '这条消息的执行已结束'),
+    onError: (error) => void message.error(formatApiError(error)),
+  })
+  const stopAgent = useMutation({
+    mutationFn: (member: ChatMember) => chatApi.cancelAgent(projectId, topicId, member.id),
+    onSuccess: (result, member) => {
+      if (result.cancelledRuns > 0) {
+        void message.success(`已请求停止 ${member.displayName}`)
+      } else {
+        void message.info(`${member.displayName} 当前运行已结束`)
+      }
+    },
     onError: (error) => void message.error(formatApiError(error)),
   })
 
@@ -109,9 +126,9 @@ export function ChatPanel({
       if (!id) return
       setTargetId(null)
       try {
-        const item = await chatApi.message(projectId, groupId, id)
+        const item = await chatApi.message(projectId, topicId, id)
         client.setQueryData<InfiniteData<Page<ChatMessage>, string | undefined>>(
-          chatKeys.messages(projectId, groupId),
+          chatKeys.messages(projectId, topicId),
           (current) => mergeChatMessages(current, [item]),
         )
         setTargetId(id)
@@ -119,7 +136,7 @@ export function ChatPanel({
         void message.error(formatApiError(error))
       }
     },
-    [client, projectId, groupId, message],
+    [client, projectId, topicId, message],
   )
 
   const linkedMessageId = params.get('messageId')
@@ -143,6 +160,16 @@ export function ChatPanel({
   const stoppable = useMemo(
     () => stoppableRuns(chat.messages, runGroups, canStop, agentNames),
     [chat.messages, runGroups, canStop, agentNames],
+  )
+  const memberAgentStates = useMemo(
+    () => agentRunStates(chat.messages, runGroups),
+    [chat.messages, runGroups],
+  )
+  const handleStopAgent = useCallback(
+    (member: ChatMember) => {
+      if (!stopAgent.isPending) stopAgent.mutate(member)
+    },
+    [stopAgent],
   )
 
   if (chat.query.isPending) {
@@ -248,8 +275,8 @@ export function ChatPanel({
 
           <ChatComposer
             ref={composerRef}
-            key={groupId}
-            draftKey={`qgents:chat-draft:${user?.id}:${projectId}:${groupId}`}
+            key={topicId}
+            draftKey={`qgents:chat-draft:${user?.id}:${projectId}:${topicId}`}
             projectId={projectId}
             reply={reply}
             recipients={recipients}
@@ -287,11 +314,14 @@ export function ChatPanel({
           onClose={closeMembers}
           onInvite={() => setInviteOpen(true)}
           inviteDisabled={archived}
+          agentStates={memberAgentStates}
+          stoppingAgentId={stopAgent.isPending ? stopAgent.variables?.id ?? null : null}
+          onStopAgent={handleStopAgent}
         />
       ) : null}
 
       {inviteOpen ? (
-        <GroupMembersDialog
+        <TopicMembersDialog
           projectId={projectId}
           teamId={project.data?.teamId ?? ''}
           group={group}

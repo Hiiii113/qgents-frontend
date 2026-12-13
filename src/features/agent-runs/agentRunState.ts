@@ -11,7 +11,7 @@ export interface AgentRunSnapshot {
   parentRunId: string | null
   rootRunId: string
   projectId: string
-  groupId: string
+  topicId: string
   agentId: string
   triggerMessageId: string
   status: AgentRunStatus
@@ -30,7 +30,7 @@ interface AgentRunEventBase {
   parentRunId: string | null
   rootRunId: string
   projectId: string
-  groupId: string
+  topicId: string
   agentId: string
   triggerMessageId: string
   status: AgentRunStatus
@@ -129,7 +129,7 @@ function readEventBase(value: unknown): AgentRunEventBase | null {
   const runId = text(record, 'runId')
   const rootRunId = text(record, 'rootRunId')
   const projectId = text(record, 'projectId')
-  const groupId = text(record, 'groupId')
+  const topicId = text(record, 'topicId')
   const agentId = text(record, 'agentId')
   const triggerMessageId = text(record, 'triggerMessageId')
   const runStatus = status(record)
@@ -138,7 +138,7 @@ function readEventBase(value: unknown): AgentRunEventBase | null {
     !runId ||
     !rootRunId ||
     !projectId ||
-    !groupId ||
+    !topicId ||
     !agentId ||
     !triggerMessageId ||
     !runStatus ||
@@ -150,7 +150,7 @@ function readEventBase(value: unknown): AgentRunEventBase | null {
     parentRunId: optionalText(record, 'parentRunId'),
     rootRunId,
     projectId,
-    groupId,
+    topicId,
     agentId,
     triggerMessageId,
     status: runStatus,
@@ -238,7 +238,7 @@ function fromSnapshot(snapshot: AgentRunSnapshot, overrides: Partial<AgentRun> =
     parentRunId: snapshot.parentRunId,
     rootRunId: snapshot.rootRunId,
     projectId: snapshot.projectId,
-    groupId: snapshot.groupId,
+    topicId: snapshot.topicId,
     agentId: snapshot.agentId,
     triggerMessageId: snapshot.triggerMessageId,
     status: snapshot.status,
@@ -263,7 +263,7 @@ function fromEvent(
     parentRunId: run.parentRunId,
     rootRunId: run.rootRunId,
     projectId: run.projectId,
-    groupId: run.groupId,
+    topicId: run.topicId,
     agentId: run.agentId,
     triggerMessageId: run.triggerMessageId,
     status: run.status,

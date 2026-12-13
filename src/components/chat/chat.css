@@ -1188,12 +1188,26 @@
   gap: var(--s-3);
   min-height: 46px;
   padding: 7px var(--s-2);
-  border-bottom: 0;
+  border: 1px solid transparent;
   border-radius: var(--r-sm);
-  transition: background-color var(--d-fast) var(--ease);
+  transition:
+    background-color var(--d-fast) var(--ease),
+    border-color var(--d-fast) var(--ease);
 }
 .member-row:hover {
   background: var(--surface-soft);
+}
+.member-row--stoppable {
+  cursor: context-menu;
+}
+.member-row--stoppable:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: -2px;
+  background: var(--surface-soft);
+}
+.member-row--menu-open {
+  border-color: var(--line-strong);
+  background: var(--surface-sunken);
 }
 .member-row__body {
   display: grid;
@@ -1207,6 +1221,61 @@
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.member-row__activity {
+  color: var(--ink-500);
+}
+
+/* 成员列表右键菜单：中性纸白浮层 + 1px 细线 + 语义红危险动作 */
+.member-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 176px;
+  max-width: 240px;
+  padding: var(--s-1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.member-menu__head {
+  padding: 5px var(--s-2) 6px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: var(--s-1);
+  color: var(--ink-400);
+  font-size: var(--t-xs);
+  font-weight: 500;
+}
+.member-menu__item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--s-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-700);
+  font-size: var(--t-sm);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--d-fast) var(--ease),
+    color var(--d-fast) var(--ease);
+}
+.member-menu__item--danger {
+  color: var(--danger);
+}
+.member-menu__item--danger:hover,
+.member-menu__item--danger:focus-visible {
+  background: var(--danger-soft);
+  color: var(--danger-strong);
+  outline: none;
+}
+.member-menu__item--danger:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--danger);
 }
 
 /* ---------- 阻断 / 同步提示 ---------- */

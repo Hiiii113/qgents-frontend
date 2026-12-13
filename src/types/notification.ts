@@ -7,6 +7,6 @@ export interface Notification {
   isRead: boolean
   createdAt: string
   projectId?: string
-  groupId?: string
+  topicId?: string
   resourceId?: string
 }

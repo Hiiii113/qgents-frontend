@@ -40,7 +40,7 @@ const participants: ChatMember[] = [
 function message(id: string, extra: Partial<ChatMessage> = {}): ChatMessage {
   return {
     id,
-    groupId: 'g1',
+    topicId: 'g1',
     sequence: 1,
     type: 'TEXT',
     content: { text: `${id} 的正文` },
@@ -67,7 +67,7 @@ function run(partial: Partial<AgentRun> & { runId: string }): AgentRun {
     parentRunId: null,
     rootRunId: partial.runId,
     projectId: 'p1',
-    groupId: 'g1',
+    topicId: 'g1',
     agentId: '7',
     triggerMessageId: 'm1',
     status: 'RUNNING',

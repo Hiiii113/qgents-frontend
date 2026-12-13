@@ -1,0 +1,170 @@
+import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { AuthContext } from '@/context/AuthContext'
+import type { ChatMember } from '@/types/chat'
+import { clampContextMenuPosition, type AgentMemberRunState } from './agentRunRows'
+import { MembersPanel } from './MembersPanel'
+
+const members: ChatMember[] = [
+  {
+    id: 'u-1',
+    displayName: '产品同学',
+    email: 'pm@example.com',
+    memberType: 'USER',
+  },
+  {
+    id: 'u-2',
+    displayName: '前端同事',
+    email: 'fe@example.com',
+    memberType: 'USER',
+  },
+  {
+    id: 'a-fe',
+    displayName: '前端 Agent',
+    memberType: 'AGENT',
+    description: '负责登录页与交互联调',
+  },
+  {
+    id: 'a-be',
+    displayName: '后端 Agent',
+    memberType: 'AGENT',
+    description: '负责登录接口与鉴权',
+  },
+  {
+    id: 'a-qa',
+    displayName: '测试 Agent',
+    memberType: 'AGENT',
+    description: '负责回归验收',
+  },
+]
+
+function renderPanel(options?: {
+  agentStates?: Map<string, AgentMemberRunState>
+  stoppingAgentId?: string | null
+  onStopAgent?: (member: ChatMember) => void
+  onClose?: () => void
+}) {
+  const onStopAgent = options?.onStopAgent ?? vi.fn()
+  const onClose = options?.onClose ?? vi.fn()
+  const authValue = {
+    user: { id: 'u-2', username: 'fe', displayName: '前端同事', email: 'fe@example.com' },
+    token: 'tok',
+    loading: false,
+    login: vi.fn(),
+    register: vi.fn(),
+    logout: vi.fn(),
+    refreshUser: vi.fn(),
+  }
+  const result = render(
+    <AuthContext.Provider value={authValue as never}>
+      <MembersPanel
+        groupTitle="完成登录功能"
+        members={members}
+        pending={false}
+        error={null}
+        onRetry={vi.fn()}
+        onClose={onClose}
+        onInvite={vi.fn()}
+        inviteDisabled={false}
+        agentStates={options?.agentStates}
+        stoppingAgentId={options?.stoppingAgentId}
+        onStopAgent={onStopAgent}
+      />
+    </AuthContext.Provider>,
+  )
+  return { ...result, onStopAgent, onClose }
+}
+
+describe('MembersPanel', () => {
+  it('displays explicit text run status for running, stopping, and idle agents', () => {
+    const agentStates = new Map<string, AgentMemberRunState>([
+      ['a-fe', { status: 'RUNNING', activity: '正在编写登录表单…' }],
+      ['a-be', { status: 'CANCELLING', activity: '正在停止…' }],
+    ])
+
+    renderPanel({ agentStates })
+
+    const feRow = document.querySelector('[data-member-id="a-fe"]')!
+    const beRow = document.querySelector('[data-member-id="a-be"]')!
+    const qaRow = document.querySelector('[data-member-id="a-qa"]')!
+
+    expect(feRow).toHaveAttribute('data-agent-status', 'RUNNING')
+    expect(feRow).toHaveTextContent('运行中')
+    expect(feRow).toHaveTextContent('正在编写登录表单…')
+
+    expect(beRow).toHaveAttribute('data-agent-status', 'CANCELLING')
+    expect(beRow).toHaveTextContent('停止中')
+    expect(beRow).toHaveTextContent('正在停止…')
+
+    expect(qaRow).toHaveAttribute('data-agent-status', 'IDLE')
+    expect(qaRow).toHaveTextContent('空闲')
+    expect(qaRow).toHaveTextContent('负责回归验收')
+  })
+
+  it('opens focused context menu on right-click of running agent and stops on click', () => {
+    const agentStates = new Map<string, AgentMemberRunState>([
+      ['a-fe', { status: 'RUNNING', activity: '正在思考…' }],
+    ])
+    const { onStopAgent } = renderPanel({ agentStates })
+
+    const feRow = document.querySelector('[data-member-id="a-fe"]')!
+    fireEvent.contextMenu(feRow, { clientX: 920, clientY: 220 })
+
+    const menu = screen.getByRole('menu', { name: '前端 Agent 操作' })
+    const stopItem = screen.getByRole('menuitem', { name: '停止运行' })
+    expect(menu).toBeInTheDocument()
+    expect(stopItem).toHaveFocus()
+
+    fireEvent.click(stopItem)
+    expect(onStopAgent).toHaveBeenCalledTimes(1)
+    expect(onStopAgent).toHaveBeenCalledWith(expect.objectContaining({ id: 'a-fe' }))
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('does not offer stop menu for idle or stopping agents or human members', () => {
+    const agentStates = new Map<string, AgentMemberRunState>([
+      ['a-be', { status: 'CANCELLING', activity: '正在停止…' }],
+    ])
+    renderPanel({ agentStates })
+
+    fireEvent.contextMenu(document.querySelector('[data-member-id="a-qa"]')!)
+    fireEvent.contextMenu(document.querySelector('[data-member-id="a-be"]')!)
+    fireEvent.contextMenu(document.querySelector('[data-member-id="u-1"]')!)
+
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('closes context menu on Escape before closing panel and on outside click', () => {
+    const agentStates = new Map<string, AgentMemberRunState>([
+      ['a-fe', { status: 'RUNNING', activity: '正在思考…' }],
+    ])
+    const { onClose } = renderPanel({ agentStates })
+    const feRow = document.querySelector('[data-member-id="a-fe"]')!
+
+    fireEvent.contextMenu(feRow, { clientX: 300, clientY: 200 })
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    fireEvent.contextMenu(feRow, { clientX: 300, clientY: 200 })
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    fireEvent.mouseDown(document.body)
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('clamps context menu inside viewport near right and bottom edges', () => {
+    expect(clampContextMenuPosition(1270, 790, 180, 76, 1280, 800)).toEqual({
+      left: 1090,
+      top: 714,
+    })
+    expect(clampContextMenuPosition(2, 4, 180, 76, 1280, 800)).toEqual({
+      left: 8,
+      top: 8,
+    })
+  })
+})

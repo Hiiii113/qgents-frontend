@@ -15,7 +15,7 @@ interface Values {
   memberIds?: string[]
 }
 
-/** 新建项目：自动生成默认 Agent 与默认群，可顺手加入团队成员。 */
+/** 新建项目：自动生成默认 Agent 与默认话题，可顺手加入团队成员。 */
 export function CreateProjectModal({
   teamId,
   open,

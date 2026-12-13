@@ -37,7 +37,7 @@ export function mergeChatMessages(
 }
 
 /**
- * 一个会话的消息来源：群聊和私聊只是路径不同，分页、增量补齐、已读与发送的处理一致。
+ * 一个会话的消息来源：话题和私聊只是路径不同，分页、增量补齐、已读与发送的处理一致。
  * 缓存键必须带上会话归属，切换会话时旧数据留在旧键里，不会串到新会话。
  */
 export interface ChatMessageSource {
@@ -179,25 +179,25 @@ function useConversationMessages(source: ChatMessageSource, readingLatest = true
   return { query, messages, send, syncError, markRead }
 }
 
-/** 群聊会话：事件按 groupId 归属。 */
-export function useChatMessages(projectId: string, groupId: string, readingLatest = true) {
+/** 话题会话：事件按 topicId 归属。 */
+export function useChatMessages(projectId: string, topicId: string, readingLatest = true) {
   const source = useMemo<ChatMessageSource>(
     () => ({
-      key: chatKeys.messages(projectId, groupId),
-      listKey: chatKeys.groups(projectId),
-      enabled: Boolean(projectId && groupId),
-      fetchPage: (cursor, signal) => chatApi.messages(projectId, groupId, cursor, signal),
-      fetchIncremental: (after, signal) => chatApi.incremental(projectId, groupId, after, signal),
-      send: (body) => chatApi.send(projectId, groupId, body),
-      markRead: () => chatApi.read(projectId, groupId),
-      matches: (detail) => detail.projectId === projectId && detail.groupId === groupId,
+      key: chatKeys.messages(projectId, topicId),
+      listKey: chatKeys.topics(projectId),
+      enabled: Boolean(projectId && topicId),
+      fetchPage: (cursor, signal) => chatApi.messages(projectId, topicId, cursor, signal),
+      fetchIncremental: (after, signal) => chatApi.incremental(projectId, topicId, after, signal),
+      send: (body) => chatApi.send(projectId, topicId, body),
+      markRead: () => chatApi.read(projectId, topicId),
+      matches: (detail) => detail.projectId === projectId && detail.topicId === topicId,
     }),
-    [projectId, groupId],
+    [projectId, topicId],
   )
   return useConversationMessages(source, readingLatest)
 }
 
-/** 私聊会话：后端把会话 id 放在消息的 groupId 里，实时帧也用 groupId 归属。 */
+/** 私聊会话：后端把会话 id 放在消息的 topicId 里，实时帧也用 topicId 归属。 */
 export function useDirectMessages(
   projectId: string,
   conversationId: string,
@@ -215,7 +215,7 @@ export function useDirectMessages(
       send: (body) => directMessageApi.send(projectId, conversationId, body),
       markRead: () => directMessageApi.read(projectId, conversationId),
       matches: (detail) =>
-        detail.projectId === projectId && (detail.chatId ?? detail.groupId) === conversationId,
+        detail.projectId === projectId && (detail.chatId ?? detail.topicId) === conversationId,
     }),
     [projectId, conversationId],
   )

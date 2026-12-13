@@ -42,7 +42,7 @@ const roleLabel = (role: ProjectRole) => (role === 'PROJECT_ADMIN' ? '项目管�
 
 const PROJECT_ROLE_OPTIONS = [
   { value: 'PROJECT_ADMIN', label: '项目管理员', description: '管理项目资料、成员、仓库与审批' },
-  { value: 'PROJECT_MEMBER', label: '成员', description: '参与群聊与 Agent 协作' },
+  { value: 'PROJECT_MEMBER', label: '成员', description: '参与话题与 Agent 协作' },
 ] as const
 
 /** 项目设置：资料、成员与归档。页签放进 ?tab=，管理员才有写操作。 */
@@ -109,10 +109,10 @@ function BasicInfo({ project }: { project: Project }) {
   const [fieldError, setFieldError] = useState<string | null>(null)
 
   const groups = useQuery({
-    queryKey: chatKeys.groups(project.id),
-    queryFn: () => chatApi.groups(project.id),
+    queryKey: chatKeys.topics(project.id),
+    queryFn: () => chatApi.topics(project.id),
   })
-  const defaultGroup = groups.data?.find((group) => group.defaultGroup)
+  const defaultTopic = groups.data?.find((group) => group.defaultTopic)
   const update = useMutation({
     mutationFn: (values: { name: string; description?: string }) =>
       projectApi.update(project.id, {
@@ -307,10 +307,10 @@ function BasicInfo({ project }: { project: Project }) {
 
       <div className="setting-row">
         <div className="setting-row__info">
-          <span className="setting-row__label">默认群</span>
+          <span className="setting-row__label">默认话题</span>
         </div>
         <div className="setting-row__control">
-          <span className="setting-row__value">{defaultGroup?.title ?? '默认群'}</span>
+          <span className="setting-row__value">{defaultTopic?.title ?? '默认话题'}</span>
         </div>
       </div>
 

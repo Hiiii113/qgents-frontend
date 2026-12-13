@@ -25,15 +25,15 @@ describe('dispatchRealtimeFrame', () => {
   it('refreshes chat participants after Qgent joins without refetching message history', () => {
     const spy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined)
     dispatchRealtimeFrame({
-      type: 'group.member.updated',
+      type: 'topic.member.updated',
       scope: 'project',
       projectId: 'p1',
-      groupId: 'g1',
+      topicId: 'g1',
       payload: {},
     })
     expect(spy).toHaveBeenCalledWith({ queryKey: ['chat', 'projects', 'p1', 'members'] })
     expect(spy).not.toHaveBeenCalledWith({
-      queryKey: ['chat', 'projects', 'p1', 'groups', 'g1', 'messages'],
+      queryKey: ['chat', 'projects', 'p1', 'topics', 'g1', 'messages'],
     })
   })
   it('refreshes chat membership when project members change', () => {
@@ -47,7 +47,7 @@ describe('dispatchRealtimeFrame', () => {
     })
     expect(spy).toHaveBeenCalledWith({ queryKey: ['chat', 'projects', 'p1', 'members'] })
     expect(spy).toHaveBeenCalledWith({
-      queryKey: ['chat', 'projects', 'p1', 'groups'],
+      queryKey: ['chat', 'projects', 'p1', 'topics'],
       exact: true,
     })
   })
@@ -68,14 +68,14 @@ describe('dispatchRealtimeFrame', () => {
       type: 'message.created',
       scope: 'project',
       projectId: '1',
-      groupId: '1',
+      topicId: '1',
       resourceId: '1',
-      payload: { projectId: '1', groupId: '1', messageId: '1' },
+      payload: { projectId: '1', topicId: '1', messageId: '1' },
     }
     dispatchRealtimeFrame(frame)
-    expect(spy).toHaveBeenCalledWith({ queryKey: ['chat', 'projects', '1', 'groups'], exact: true })
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['chat', 'projects', '1', 'topics'], exact: true })
     expect(spy).not.toHaveBeenCalledWith({
-      queryKey: ['chat', 'projects', '1', 'groups', '1', 'messages'],
+      queryKey: ['chat', 'projects', '1', 'topics', '1', 'messages'],
     })
   })
 
@@ -88,7 +88,7 @@ describe('dispatchRealtimeFrame', () => {
       type: 'agent-run.delta',
       scope: 'project' as const,
       projectId: '1',
-      groupId: '1',
+      topicId: '1',
       resourceId: '123',
       payload: { runId: '123' },
     }
@@ -97,11 +97,11 @@ describe('dispatchRealtimeFrame', () => {
     dispatchRealtimeFrame(frame)
 
     expect(listener).toHaveBeenCalledTimes(1)
-    expect(listener).toHaveBeenCalledWith(frame, { projectId: '1', groupId: '1' })
+    expect(listener).toHaveBeenCalledWith(frame, { projectId: '1', topicId: '1' })
     expect(spy).not.toHaveBeenCalled()
   })
 
-  it('agent-run 帧的 groupId 可从 payload 归一化，两者都缺时不分发', () => {
+  it('agent-run 帧的 topicId 可从 payload 归一化，两者都缺时不分发', () => {
     const listener = vi.fn()
     const unsubscribe = subscribeAgentRunFrames(listener)
 
@@ -109,14 +109,14 @@ describe('dispatchRealtimeFrame', () => {
       type: 'agent-run.updated',
       scope: 'project',
       projectId: '1',
-      groupId: null,
-      payload: { groupId: '2' },
+      topicId: null,
+      payload: { topicId: '2' },
     })
     dispatchRealtimeFrame({
       type: 'agent-run.delta',
       scope: 'project',
       projectId: '1',
-      groupId: null,
+      topicId: null,
       payload: {},
     })
     unsubscribe()
@@ -124,7 +124,7 @@ describe('dispatchRealtimeFrame', () => {
     expect(listener).toHaveBeenCalledTimes(1)
     expect(listener).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'agent-run.updated' }),
-      { projectId: '1', groupId: '2' },
+      { projectId: '1', topicId: '2' },
     )
   })
 

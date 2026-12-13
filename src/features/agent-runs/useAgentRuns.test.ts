@@ -32,7 +32,7 @@ vi.mock('@/realtime/realtimeClient', async (importOriginal) => {
   }
 })
 
-const identity = { projectId: 'p1', groupId: 'g1', agentId: '7', triggerMessageId: '8801' }
+const identity = { projectId: 'p1', topicId: 'g1', agentId: '7', triggerMessageId: '8801' }
 
 function snapshot(runId: string, extra: Record<string, unknown> = {}): AgentRunSnapshot {
   return {
@@ -67,7 +67,7 @@ function event(runId: string, extra: Record<string, unknown> = {}) {
 function chatMessage(id: string, clientMessageId: string | null = null): ChatMessage {
   return {
     id,
-    groupId: 'g1',
+    topicId: 'g1',
     type: 'TEXT',
     content: { text: '消息' },
     senderType: 'USER',
@@ -81,24 +81,24 @@ function chatMessage(id: string, clientMessageId: string | null = null): ChatMes
 function pushFrame(
   type: string,
   payload: Record<string, unknown>,
-  scope: { projectId?: string; groupId?: string | null } = {},
+  scope: { projectId?: string; topicId?: string | null } = {},
 ): void {
   dispatchRealtimeFrame({
     type,
     scope: 'project',
     projectId: scope.projectId ?? 'p1',
-    groupId: scope.groupId === undefined ? 'g1' : scope.groupId,
+    topicId: scope.topicId === undefined ? 'g1' : scope.topicId,
     payload,
   })
 }
 
 function renderAgentRuns(props?: {
   projectId?: string
-  groupId?: string
+  topicId?: string
   messages?: ChatMessage[]
 }) {
   return renderHook((current) => useAgentRuns(current), {
-    initialProps: { projectId: 'p1', groupId: 'g1', messages: [], ...props },
+    initialProps: { projectId: 'p1', topicId: 'g1', messages: [], ...props },
   })
 }
 
@@ -122,19 +122,19 @@ describe('useAgentRuns 快照与 WS 帧', () => {
     expect(fetchAgentRunSnapshots).toHaveBeenCalledWith('p1', 'g1', expect.any(AbortSignal))
   })
 
-  it('只接收本群帧：别的项目/群与缺 groupId 的帧都不进状态', async () => {
+  it('只接收本群帧：别的项目/群与缺 topicId 的帧都不进状态', async () => {
     const { result } = renderAgentRuns()
     await waitFor(() => expect(fetchAgentRunSnapshots).toHaveBeenCalled())
 
     act(() => pushFrame('agent-run.updated', event('900', { revision: 1 }), { projectId: 'p2' }))
-    act(() => pushFrame('agent-run.updated', event('901', { revision: 1 }), { groupId: 'g2' }))
+    act(() => pushFrame('agent-run.updated', event('901', { revision: 1 }), { topicId: 'g2' }))
     act(() =>
-      pushFrame('agent-run.updated', { ...event('902', { revision: 1 }), groupId: '' }, { groupId: null }),
+      pushFrame('agent-run.updated', { ...event('902', { revision: 1 }), topicId: '' }, { topicId: null }),
     )
     expect(result.current.runs).toHaveLength(0)
 
-    // groupId 只出现在 payload 时也要能路由（帧信封可为空）
-    act(() => pushFrame('agent-run.updated', event('123', { revision: 1 }), { groupId: null }))
+    // topicId 只出现在 payload 时也要能路由（帧信封可为空）
+    act(() => pushFrame('agent-run.updated', event('123', { revision: 1 }), { topicId: null }))
     expect(result.current.runs.map((run) => run.runId)).toEqual(['123'])
   })
 
@@ -208,7 +208,7 @@ describe('useAgentRuns 快照与 WS 帧', () => {
     const { result, rerender } = renderAgentRuns()
     await waitFor(() => expect(result.current.runs).toHaveLength(2))
 
-    rerender({ projectId: 'p1', groupId: 'g1', messages: [chatMessage('m1', 'qgent-reply:123')] })
+    rerender({ projectId: 'p1', topicId: 'g1', messages: [chatMessage('m1', 'qgent-reply:123')] })
     expect(result.current.runs).toHaveLength(2)
 
     act(() => pushFrame('agent-run.delta', { ...event('123'), seq: 1, text: '迟到' }))
@@ -216,14 +216,14 @@ describe('useAgentRuns 快照与 WS 帧', () => {
     expect(result.current.runs[0]?.segments).not.toEqual([{ round: 1, text: '迟到' }])
   })
 
-  it('切群时清空旧运行、退回旧群订阅并拉新群快照', async () => {
+  it('切群时清空旧运行、退回旧群订阅并拉新话题快照', async () => {
     vi.mocked(fetchAgentRunSnapshots)
       .mockResolvedValueOnce([snapshot('123')])
-      .mockResolvedValueOnce([snapshot('456', { groupId: 'g2' })])
+      .mockResolvedValueOnce([snapshot('456', { topicId: 'g2' })])
     const { result, rerender } = renderAgentRuns()
     await waitFor(() => expect(result.current.runs).toHaveLength(1))
 
-    rerender({ projectId: 'p1', groupId: 'g2', messages: [] })
+    rerender({ projectId: 'p1', topicId: 'g2', messages: [] })
     await waitFor(() => expect(result.current.runs.map((run) => run.runId)).toEqual(['456']))
     expect(fetchAgentRunSnapshots).toHaveBeenLastCalledWith('p1', 'g2', expect.any(AbortSignal))
 
@@ -303,7 +303,7 @@ describe('useAgentRuns 重连与轮询兜底', () => {
     expect(fetchAgentRunSnapshots).toHaveBeenCalledTimes(2)
 
     realtime.status = 'connected'
-    rerender({ projectId: 'p1', groupId: 'g1', messages: [] })
+    rerender({ projectId: 'p1', topicId: 'g1', messages: [] })
     expect(result.current.connectionStatus).toBe('connected')
 
     await act(async () => {

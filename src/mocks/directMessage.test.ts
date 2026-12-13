@@ -42,10 +42,10 @@ it('reuses the conversation for the same peer and delivers the agent reply', asy
   const trigger = sent.json.data as ChatMessage
   expect(sent.status).toBe(201)
   expect(trigger.senderType).toBe('USER')
-  expect(trigger.groupId).toBe(conversationId)
+  expect(trigger.topicId).toBe(conversationId)
 
   // Agent 回复按实时帧的形状派发事件，聊天页据此增量补齐，不用重新拉全量。
-  await waitFor(() => expect(events).toContainEqual({ projectId: '2', groupId: conversationId }))
+  await waitFor(() => expect(events).toContainEqual({ projectId: '2', topicId: conversationId }))
   window.removeEventListener('qgents:message-event', listener)
 
   const history = (await (
@@ -55,7 +55,7 @@ it('reuses the conversation for the same peer and delivers the agent reply', asy
   expect(reply.senderType).toBe('AGENT')
   expect(reply.replyToId).toBe(trigger.id)
   expect(reply.clientMessageId).toBe(`qgent-reply:${trigger.id}`)
-  expect(reply.groupId).toBe(conversationId)
+  expect(reply.topicId).toBe(conversationId)
 
   const read = await post(`/projects/2/direct-messages/${conversationId}/read`, {})
   expect(read.json.data).toMatchObject({ conversationId, unreadCount: 0 })

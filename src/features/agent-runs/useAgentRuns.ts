@@ -21,7 +21,7 @@ export const AGENT_RUN_POLL_INTERVAL_MS = 1000
 
 export interface UseAgentRunsOptions {
   projectId: string
-  groupId: string
+  topicId: string
   /** 当前消息列表（含增量补齐）；只用于最终消息去重与触发消息可见性。 */
   messages: ChatMessage[]
 }
@@ -55,12 +55,12 @@ function connectionStatusOf(status: RealtimeConnectionStatus): AgentRunConnectio
 
 /**
  * 群级 Agent 运行流：挂载即拉一次快照，增量事件从全局 WebSocket 的
- * agent-run.* 帧来（按 projectId + groupId 过滤），快照与 delta 按 seq 合并。
+ * agent-run.* 帧来（按 projectId + topicId 过滤），快照与 delta 按 seq 合并。
  * WS 重连时重查快照补齐缺口；仅在 WS 断开期间每 1s 拉快照兜底。
  */
 export function useAgentRuns({
   projectId,
-  groupId,
+  topicId,
   messages,
 }: UseAgentRunsOptions): UseAgentRunsResult {
   const [state, dispatch] = useReducer(agentRunsReducer, undefined, initialAgentRunsState)
@@ -80,7 +80,7 @@ export function useAgentRuns({
 
   useEffect(() => {
     dispatch({ type: 'reset' })
-  }, [projectId, groupId])
+  }, [projectId, topicId])
 
   useEffect(() => {
     dispatch({ type: 'messages', triggerMessageIds })
@@ -96,7 +96,7 @@ export function useAgentRuns({
   }, [state.resyncToken])
 
   useEffect(() => {
-    if (!projectId || !groupId) return
+    if (!projectId || !topicId) return
     let stopped = false
     let snapshotInFlight = false
     const snapshotAbort = new AbortController()
@@ -105,7 +105,7 @@ export function useAgentRuns({
       if (stopped || snapshotInFlight) return
       snapshotInFlight = true
       try {
-        const snapshots = await fetchAgentRunSnapshots(projectId, groupId, snapshotAbort.signal)
+        const snapshots = await fetchAgentRunSnapshots(projectId, topicId, snapshotAbort.signal)
         if (stopped) return
         setSnapshotError(null)
         dispatch({ type: 'snapshots', snapshots })
@@ -121,7 +121,7 @@ export function useAgentRuns({
     // 全局 WS 的群级运行帧：越界数据（别的项目/群）在入口丢一次。
     const unsubscribeFrames = subscribeAgentRunFrames((frame, target) => {
       if (stopped) return
-      if (target.projectId !== projectId || target.groupId !== groupId) return
+      if (target.projectId !== projectId || target.topicId !== topicId) return
       const event = parseAgentRunFrame(frame.type, frame.payload)
       if (event) dispatch({ type: 'stream', event })
     })
@@ -137,14 +137,14 @@ export function useAgentRuns({
       unsubscribeReconnect()
       snapshotAbort.abort()
     }
-  }, [projectId, groupId, retryNonce])
+  }, [projectId, topicId, retryNonce])
 
   // 兜底：只有 WS 未连接时轮询快照（mock 模式下没有 WS，也走这条路）。
   useEffect(() => {
-    if (!projectId || !groupId || realtimeStatus === 'connected') return
+    if (!projectId || !topicId || realtimeStatus === 'connected') return
     const timer = setInterval(() => void loadSnapshotRef.current(), AGENT_RUN_POLL_INTERVAL_MS)
     return () => clearInterval(timer)
-  }, [projectId, groupId, realtimeStatus])
+  }, [projectId, topicId, realtimeStatus])
 
   const retry = useCallback(() => {
     setSnapshotError(null)

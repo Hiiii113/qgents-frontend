@@ -37,7 +37,7 @@ function StudioPreview() {
     <div
       className="studio"
       role="img"
-      aria-label="Qgent 在项目群聊里执行任务：@Qgent 修掉登录页对比度问题，读取文件、改写三个文件，最后合并 PR #42"
+      aria-label="Qgent 在项目话题里执行任务：@Qgent 修掉登录页对比度问题，读取文件、改写三个文件，最后合并 PR #42"
     >
       <div className="studio__bar" aria-hidden>
         <span className="studio__repo">砺行科技 / 官网改版</span>
