@@ -240,6 +240,7 @@
   }
 
   .md__code pre {
+    overflow: auto;
     margin: 0;
     padding: 10px 12px;
     border: 0;
@@ -249,6 +250,10 @@
 
   .md__table {
     overflow-x: auto;
+  }
+
+  .md__table :is(th, td) {
+    min-width: 8em;
   }
 
   .md__table > table {

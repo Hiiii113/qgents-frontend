@@ -4,6 +4,7 @@ interface DialogProps {
   open: boolean
   onClose: () => void
   title: string
+  className?: string
   description?: ReactNode
   children: ReactNode
 }
@@ -12,7 +13,7 @@ interface DialogProps {
  * 原生 dialog：焦点圈定、Esc 关闭、关闭后焦点回到触发按钮都由浏览器负责。
  * 组件常驻挂载，只切换内容：卸载 dialog 会丢掉原生焦点归还。
  */
-export function Dialog({ open, onClose, title, description, children }: DialogProps) {
+export function Dialog({ open, onClose, title, description, children, className = '' }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const restoreRef = useRef<HTMLElement | null>(null)
   const titleId = useId()
@@ -37,7 +38,7 @@ export function Dialog({ open, onClose, title, description, children }: DialogPr
   return (
     <dialog
       ref={ref}
-      className="dlg"
+      className={`dlg ${className}`.trim()}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {

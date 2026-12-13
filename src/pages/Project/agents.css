@@ -12,10 +12,10 @@
   gap: var(--s-5);
   align-items: center;
   padding: var(--s-5);
-  background: var(--surface-soft);
+  background: linear-gradient(110deg, var(--surface-soft), var(--surface));
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  box-shadow: none;
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-sm);
   animation: qg-page-in var(--d-base) var(--ease);
 }
 

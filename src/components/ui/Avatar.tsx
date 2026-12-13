@@ -10,7 +10,13 @@ interface AvatarProps {
   className?: string
 }
 
-/** 32px 方形头像；Agent 始终用品牌标记，图片加载失败回落到首字。 */
+/** 用名字稳定地分配头像颜色，列表重排或过滤时颜色保持不变。 */
+function avatarHue(name: string) {
+  let hash = 0
+  for (const letter of name) hash = (hash * 31 + letter.charCodeAt(0)) % 360
+  return { '--avatar-hue': hash } as React.CSSProperties
+}
+
 export function Avatar({ name, src, type = 'user', size = 'md', className = '' }: AvatarProps) {
   const [broken, setBroken] = useState(false)
   const classes = [
@@ -30,7 +36,7 @@ export function Avatar({ name, src, type = 'user', size = 'md', className = '' }
     )
   }
   return (
-    <span className={classes} title={name}>
+    <span className={classes} title={name} style={avatarHue(name)}>
       {src && !broken ? (
         <img src={src} alt={name} onError={() => setBroken(true)} />
       ) : (

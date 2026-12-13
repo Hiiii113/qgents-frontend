@@ -11,7 +11,7 @@ import { directActivityAt } from '@/types/directMessage'
 import { formatRelativeTime } from '@/utils/formatRelativeTime'
 import { formatApiError } from '@/utils/formatApiError'
 import { useAppUiStore } from '@/store/appUiStore'
-import { Button, EmptyState, Icon, IconButton, Skeleton, Tabs } from '@/components/ui'
+import { Button, Dialog, EmptyState, Icon, IconButton, Skeleton, Tabs } from '@/components/ui'
 import { ChatPanel } from '@/components/chat/ChatPanel'
 import { DirectMessageList } from '@/components/chat/DirectMessageList'
 import { DirectMessagePanel } from '@/components/chat/DirectMessagePanel'
@@ -31,6 +31,7 @@ export default function ChatWorkspace() {
   const [params, setParams] = useSearchParams()
   const { message } = App.useApp()
   const client = useQueryClient()
+  const [drawerTab, setDrawerTab] = useState<ChatTab | null>(null)
   const [search, setSearch] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [startDirectOpen, setStartDirectOpen] = useState(false)
@@ -76,6 +77,7 @@ export default function ChatWorkspace() {
   // 页签也由 URL 决定：?dm= 或 ?view=direct 是私聊，其余是话题。
   // 这样后退、直达链接和浏览器刷新都不会出现「URL 是话题、界面停在私聊」。
   const tab: ChatTab = conversationParam || params.get('view') === 'direct' ? 'direct' : 'groups'
+  const listTab = drawerTab ?? tab
   const selectedId =
     groupParam || groups.data?.find((group) => group.defaultTopic)?.id || groups.data?.[0]?.id
   const selected = groups.data?.find((group) => group.id === selectedId)
@@ -101,11 +103,16 @@ export default function ChatWorkspace() {
     return seen !== undefined && activityAt(group) > seen && group.id !== selectedId
   }
 
-  // 离开聊天页时收起窄屏覆盖层。
+  const closeDrawer = () => {
+    setContextOpen(false)
+    setDrawerTab(null)
+    setSearch('')
+  }
+
   useEffect(() => () => setContextOpen(false), [setContextOpen])
 
   const routeTo = (next: { topicId?: string; dm?: string; view?: 'direct' }) => {
-    setContextOpen(false)
+    if (contextOpen) closeDrawer()
     const url = new URLSearchParams()
     if (next.topicId) url.set('topicId', next.topicId)
     if (next.dm) url.set('dm', next.dm)
@@ -117,8 +124,13 @@ export default function ChatWorkspace() {
   const selectConversation = (id: string) => routeTo({ dm: id })
 
   const switchTab = (next: ChatTab) => {
-    if (next === tab) return
+    if (next === listTab) return
     setSearch('')
+    // 窄屏先浏览列表，选定会话后再导航，避免提前标记已读。
+    if (contextOpen) {
+      setDrawerTab(next)
+      return
+    }
     // 切回话题时保留默认话题；切到私聊只列会话，不替用户打开某一条（否则会直接把它标成已读）。
     if (next === 'groups') routeTo(selected ? { topicId: selected.id } : {})
     else routeTo({ view: 'direct' })
@@ -130,41 +142,47 @@ export default function ChatWorkspace() {
     0,
   )
 
-  const context = (
-    <aside className={`context${contextOpen ? ' is-open' : ''}`} aria-label="会话列表">
+  const list = (
+    <aside className="context" aria-label="会话列表">
       <div className="context__head">
         <Tabs
           className="context__tabs"
           label="会话类型"
-          value={tab}
+          value={listTab}
           onChange={(next) => switchTab(next === 'direct' ? 'direct' : 'groups')}
           items={[
             { key: 'groups', label: '话题' },
-            { key: 'direct', label: '私聊' },
+            { key: 'direct', label: '私聊', count: directTotalUnread || undefined },
           ]}
         />
         <IconButton
-          label={tab === 'groups' ? '新建话题' : '发起私聊'}
+          label={listTab === 'groups' ? '新建话题' : '发起私聊'}
           square
           disabled={archived}
-          onClick={() => (tab === 'groups' ? setCreateOpen(true) : setStartDirectOpen(true))}
+          onClick={() => (listTab === 'groups' ? setCreateOpen(true) : setStartDirectOpen(true))}
         >
-          <Icon name="plus" size={16} />
+          <Icon name="plus" size={18} />
         </IconButton>
+        {contextOpen && (
+          <IconButton square label="关闭会话列表" onClick={closeDrawer}>
+            <Icon name="close" size={18} />
+          </IconButton>
+        )}
       </div>
       <div className="context__search">
+        <Icon name="search" size={16} />
         <label className="sr" htmlFor="conversation-search">
-          {tab === 'groups' ? '搜索话题' : '搜索私聊'}
+          {listTab === 'groups' ? '搜索话题' : '搜索私聊'}
         </label>
         <input
           id="conversation-search"
           type="search"
-          placeholder={tab === 'groups' ? '搜索话题' : '搜索私聊'}
+          placeholder={listTab === 'groups' ? '搜索话题' : '搜索私聊'}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
       </div>
-      {tab === 'groups' ? (
+      {listTab === 'groups' ? (
         <>
           <ul className="grouplist">
             {visible.map((group) => {
@@ -174,11 +192,12 @@ export default function ChatWorkspace() {
                   <button
                     type="button"
                     className={`grouprow${changed ? ' is-fresh' : ''}`}
-                    aria-current={group.id === selectedId}
+                    aria-current={tab === 'groups' && group.id === selectedId}
                     data-unread={group.unreadCount ? 'true' : undefined}
                     onClick={() => selectGroup(group.id)}
                   >
                     <span className="grouprow__name">
+                      <Icon name="hash" size={17} />
                       <span className="grouprow__title">{group.title}</span>
                       {group.unreadCount ? (
                         <span className="grouprow__unread mono">
@@ -208,13 +227,13 @@ export default function ChatWorkspace() {
                     aria-pressed={Boolean(group.pinned)}
                     onClick={() => pin.mutate(group)}
                   >
-                    <Icon name="pin" size={13} />
+                    <Icon name="pin" size={15} />
                   </button>
                 </li>
               )
             })}
           </ul>
-          {visible.length === 0 ? (
+          {visible.length === 0 && !groups.isPending ? (
             <p className="context__empty">
               {keyword ? `没有匹配「${search.trim()}」的话题。` : '还没有话题。'}
             </p>
@@ -248,16 +267,12 @@ export default function ChatWorkspace() {
     </aside>
   )
 
+  const context = contextOpen ? null : list
   const overlays = (
     <>
-      {contextOpen ? (
-        <button
-          type="button"
-          className="scrim"
-          aria-label="关闭会话列表"
-          onClick={() => setContextOpen(false)}
-        />
-      ) : null}
+      <Dialog open={contextOpen} onClose={closeDrawer} title="会话列表" className="conversation-drawer">
+        {list}
+      </Dialog>
       <TopicMembersDialog
         projectId={projectId}
         teamId={project.data?.teamId ?? ''}

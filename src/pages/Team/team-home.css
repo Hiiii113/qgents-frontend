@@ -13,7 +13,7 @@
 }
 .project-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 268px), 1fr));
   gap: var(--s-4);
   margin: 0;
   padding: 0;
@@ -38,11 +38,22 @@
   cursor: pointer;
   transition:
     border-color var(--d-base) var(--ease),
-    background-color var(--d-base) var(--ease);
+    box-shadow var(--d-base) var(--ease),
+    transform var(--d-base) var(--ease);
 }
-.project-card:hover {
-  border-color: var(--ink-400);
-  background: var(--surface-soft);
+.project-card:hover,
+.project-card:focus-visible {
+  border-color: var(--line-strong);
+  box-shadow: 0 8px 24px -10px var(--line-strong);
+  transform: translateY(-2px);
+}
+.project-card__top > .od-icon {
+  color: var(--ink-300);
+  transition: transform var(--d-base) var(--ease), color var(--d-base) var(--ease);
+}
+.project-card:hover .project-card__top > .od-icon {
+  transform: translateX(3px);
+  color: var(--mark);
 }
 
 .project-card__top {
@@ -51,22 +62,9 @@
   justify-content: space-between;
   gap: var(--s-2);
 }
-.project-card__mono {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  flex: none;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--surface-sunken);
-  font-family: var(--mono);
-  font-size: var(--t-h3);
-  font-weight: 600;
-  color: var(--ink-700);
-}
 
 .project-card__name {
+  overflow-wrap: anywhere;
   font-size: var(--t-lead);
   font-weight: 600;
   letter-spacing: -0.015em;
@@ -88,17 +86,15 @@
   align-items: center;
   gap: 6px;
   margin-top: auto;
-  padding-top: var(--s-2);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--line);
 }
 .project-card__pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   height: 22px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-xs);
-  background: var(--surface-sunken);
+  margin-right: var(--s-2);
   font-size: var(--t-xs);
   color: var(--ink-500);
   font-variant-numeric: tabular-nums;
@@ -109,7 +105,6 @@
 }
 .project-card__date {
   margin-left: auto;
-  font-family: var(--mono);
   font-size: var(--t-xs);
   color: var(--ink-400);
   white-space: nowrap;
@@ -118,9 +113,6 @@
 @media (max-width: 760px) {
   .project-card {
     min-height: 0;
-  }
-  .project-card__date {
-    margin-left: 0;
   }
 }
 

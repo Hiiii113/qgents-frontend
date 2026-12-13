@@ -1,4 +1,4 @@
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentRun } from '@/features/agent-runs'
 import type { ChatMember, ChatMessage } from '@/types/chat'
@@ -114,6 +114,19 @@ function rowsOf(container: HTMLElement): HTMLElement[] {
 }
 
 const trigger = message('m1', { content: { text: '帮我看看这个接口' } })
+
+it('只有系统消息时保留原文并提供提及入口，第一条讨论出现后收起入口', () => {
+  const welcome = message('welcome', { senderType: 'SYSTEM', type: 'SYSTEM' })
+  const onMention = vi.fn()
+  const { update } = renderList({ messages: [welcome], onMention })
+  expect(screen.getByText('welcome 的正文')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '@ 小助手' }))
+  expect(onMention).toHaveBeenCalledWith(participants[0])
+
+  update({ messages: [welcome, trigger] })
+  expect(screen.queryByRole('button', { name: '@ 小助手' })).not.toBeInTheDocument()
+  expect(screen.getByText('welcome 的正文')).toBeInTheDocument()
+})
 
 describe('动态状态与流式回复的落点', () => {
   it('进行中 Agent 行只显示一行状态，触发消息行保持干净', () => {

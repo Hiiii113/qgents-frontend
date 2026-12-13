@@ -1,29 +1,20 @@
-import type { ReactNode } from 'react'
-import { Icon, Mark } from '@/components/ui'
+import { useState, type ReactNode } from 'react'
+import { Avatar, Icon, Mark, Tag } from '@/components/ui'
 import './gate.css'
 
-/**
- * 登录、注册与团队入口共用的双栏外壳。
- * 左侧是浅色工作台陈列：品牌、标题，以及一张纯 HTML/CSS 画出的
- * Qgent 协作预览（提问 → 工具执行 → PR 合并）；右侧是表单卡。
- */
-export function GateAside({
-  kicker,
-  title = '团队与 Qgent，在同一个项目现场协作',
-}: {
-  kicker?: string
-  title?: string
-}) {
+export function GateAside({ kicker, title }: { kicker?: string; title?: string }) {
   return (
     <aside className="gate__aside">
+      <div className="gate__brand">
+        <Mark />
+        Qgents
+      </div>
       <div className="gate__stage">
-        <div className="gate__brand">
-          <Mark />
-          <p className="gate__wordmark">Qgents</p>
-        </div>
         <div className="gate__pitch">
           {kicker ? <p className="gate__kicker">{kicker}</p> : null}
-          <h2 className="gate__statement">{title}</h2>
+          <h2 className="gate__statement">
+            {title ?? <>和 <span>Agent</span> 一起，<br />把讨论变成代码。</>}
+          </h2>
         </div>
         <StudioPreview />
       </div>
@@ -31,66 +22,79 @@ export function GateAside({
   )
 }
 
-/** 微型工作台预览：不接数据，只用排版表达一次完整的协作。 */
+const steps = [
+  {
+    title: '发起讨论',
+    reply: '收到。我先检查登录表单和按钮的配色。',
+    detail: '正在读取 gate.css',
+    icon: 'file',
+    status: '已接收',
+  },
+  {
+    title: '跟进进度',
+    reply: '已调深提示文字，正在检查按钮的不同状态。',
+    detail: '检查登录页对比度',
+    icon: 'activity',
+    status: '运行中',
+  },
+  {
+    title: '查看结果',
+    reply: '对比度已调整，测试全部通过。可以预览改动了。',
+    detail: 'PR #42 · 优化登录页对比度',
+    icon: 'branch',
+    status: '已完成',
+  },
+] as const
+
 function StudioPreview() {
+  const [index, setIndex] = useState(0)
+  const step = steps[index]
   return (
-    <div
-      className="studio"
-      role="img"
-      aria-label="Qgent 在项目话题里执行任务：@Qgent 修掉登录页对比度问题，读取文件、改写三个文件，最后合并 PR #42"
-    >
-      <div className="studio__bar" aria-hidden>
-        <span className="studio__repo">砺行科技 / 官网改版</span>
-      </div>
-      <div className="studio__body" aria-hidden>
-        <div className="studio__ask">
-          <span className="studio__avatar">何</span>
-          <p className="studio__bubble">
-            <span className="studio__mention">@Qgent</span> 修掉登录页的对比度问题，然后提个 PR
-          </p>
+    <section className="studio" aria-label="话题协作演示">
+      <div className="studio__window">
+        <div className="studio__bar">
+          <Icon name="hash" size={18} />
+          <strong>官网改版</strong>
+          <span className="meta">协作演示</span>
         </div>
-
-        <div className="studio__run">
-          <p className="studio__run-head">
-            <Icon name="sparkles" size={13} />
-            <span>Qgent</span>
-            <span className="studio__run-state">运行中</span>
-            <span className="studio__run-steps">3 步</span>
-          </p>
-          <ol className="studio__tools">
-            <li>
-              <Icon name="check" size={12} />
-              <span className="studio__tool-name">读取 gate.css</span>
-              <b className="studio__tool-meta">0.2s</b>
-            </li>
-            <li>
-              <Icon name="check" size={12} />
-              <span className="studio__tool-name">改写 3 个文件</span>
-              <b className="studio__tool-meta studio__diff">+42 −18</b>
-            </li>
-            <li className="studio__tools--live">
-              <i className="dot dot--halt" />
-              <span className="studio__tool-name">运行视觉回归</span>
-              <b className="studio__tool-meta">…</b>
-            </li>
-          </ol>
+        <div className="studio__message">
+          <Avatar name="何悦" />
+          <div>
+            <p className="studio__name">何悦 <time>10:24</time></p>
+            <p><b>@Qgent</b> 帮我调整登录页的对比度，提个 PR。</p>
+          </div>
         </div>
-
-        <div className="studio__pr">
-          <span className="studio__pr-icon">
-            <Icon name="branch" size={13} />
-          </span>
-          <span className="studio__pr-name">
-            PR <b className="mono">#42</b>
-          </span>
-          <span className="studio__pr-state">已合并</span>
+        <div className="studio__message">
+          <Avatar name="Qgent" type="agent" />
+          <div>
+            <p className="studio__name">Qgent <Tag tone="agent">Agent</Tag> <time>10:25</time></p>
+            <div key={index} className="studio__reply" aria-live="polite">
+              <p>{step.reply}</p>
+              <div className="studio__progress">
+                <Icon name={step.icon} size={17} />
+                {step.detail}
+                <Tag tone={index === 2 ? 'ok' : 'agent'}>{step.status}</Tag>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
-    </div>
+      <div className="studio__steps">
+        {steps.map((item, i) => (
+          <button
+            key={item.title}
+            type="button"
+            aria-pressed={i === index}
+            onClick={() => setIndex(i)}
+          >
+            <span>{i + 1}</span>{item.title}
+          </button>
+        ))}
+      </div>
+    </section>
   )
 }
 
-/** 表单卡：右侧唯一的容器，标题与表单共用同一条内边距。 */
 export function GateForm({ children }: { children: ReactNode }) {
   return (
     <div className="gate__form">

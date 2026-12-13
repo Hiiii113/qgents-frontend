@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { App } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { authApi, notificationApi } from '@/api'
@@ -9,12 +9,14 @@ import { PATHS } from '@/routes/paths'
 import { formatApiError } from '@/utils/formatApiError'
 import { formatRelativeTime } from '@/utils/formatRelativeTime'
 import type { Notification, Project, Team } from '@/types'
-import { Avatar, Button, Icon, IconButton, Popover } from '@/components/ui'
+import { Avatar, Button, Dialog, Icon, IconButton, Mark, Popover } from '@/components/ui'
+import { QuickSwitch } from './QuickSwitch'
 
-type Panel = 'project' | 'search' | 'bell'
+type Panel = 'project' | 'search' | 'bell' | 'me'
 
 interface AppBarProps {
   mode: 'project' | 'team' | 'settings'
+  teamId: string | null
   team: Team | undefined
   projects: Project[] | undefined
   projectsPending: boolean
@@ -23,9 +25,9 @@ interface AppBarProps {
   chatEnabled: boolean
 }
 
-/** 50px 顶栏：项目切换器、原地项目搜索框、通知、话题开关。团队切换只在产品设置里。 */
 export function AppBar({
   mode,
+  teamId,
   team,
   projects,
   projectsPending,
@@ -34,48 +36,61 @@ export function AppBar({
   chatEnabled,
 }: AppBarProps) {
   const [panel, setPanel] = useState<Panel | null>(null)
-  const searchInputRef = useRef<HTMLInputElement>(null)
+  const meTriggerRef = useRef<HTMLButtonElement>(null)
+  const { user } = useAuth()
+  const searchLabel = projectId ? '搜索项目、话题或私聊' : '搜索项目'
   const projectTriggerRef = useRef<HTMLButtonElement>(null)
   const close = () => setPanel(null)
   const chatOpen = useAppUiStore((state) => state.chatContextOpen)
   const setChatOpen = useAppUiStore((state) => state.setChatContextOpen)
 
-  // ⌘K / Ctrl+K 在任何页面都直接聚焦顶栏原地搜索框。
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        if (document.querySelector('dialog[open]')) return
         event.preventDefault()
         setPanel('search')
-        searchInputRef.current?.focus()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const crumbLabel = mode === 'project' ? '项目' : mode === 'team' ? '团队' : '设置'
-  // 设置页的页面标题已经写明分区，面包屑不再重复一遍。
-  const crumbValue =
-    mode === 'project'
-      ? (project?.name ?? '…')
-      : mode === 'team'
-        ? (team?.name ?? '…')
-        : ''
-
   return (
     <header className="appbar">
+      <Link
+        className="appbar__brand"
+        to={teamId ? PATHS.teamDetail(teamId) : PATHS.APP}
+        aria-label="回到团队首页"
+        title="回到团队首页"
+      >
+        <Mark />
+        <span>Qgents</span>
+      </Link>
+      {chatEnabled ? (
+        <IconButton
+          label={chatOpen ? '收起会话' : '会话'}
+          className="ctx-toggle"
+          square
+          aria-expanded={chatOpen}
+          onClick={() => setChatOpen(!chatOpen)}
+        >
+          <Icon name="panel" size={20} />
+        </IconButton>
+      ) : null}
       {mode === 'project' ? (
         <div className="anchored">
           <button
             type="button"
             ref={projectTriggerRef}
-            className="crumb crumb--project"
+            className="crumb"
+            title="切换项目"
             aria-haspopup="dialog"
             aria-expanded={panel === 'project'}
             onClick={() => setPanel(panel === 'project' ? null : 'project')}
           >
-            <span className="crumb__label">{crumbLabel}</span>
-            <span className="crumb__value">{crumbValue}</span>
+            <Icon name="grid" size={15} />
+            <span className="crumb__value">{project?.name ?? '…'}</span>
             <Icon name="chevron" size={14} />
           </button>
           <Popover
@@ -95,23 +110,24 @@ export function AppBar({
           </Popover>
         </div>
       ) : (
-        <span className="crumb">
-          <span className="crumb__label">{crumbLabel}</span>
-          {crumbValue ? <span className="crumb__value">{crumbValue}</span> : null}
-        </span>
+        <span className="crumb__value">{mode === 'settings' ? '设置' : (team?.name ?? '…')}</span>
       )}
 
       <div className="appbar__right">
-        <ProjectSearchCombobox
-          inputRef={searchInputRef}
-          open={panel === 'search'}
-          onOpen={() => setPanel('search')}
-          onClose={close}
-          projects={projects}
-          pending={projectsPending}
-          currentId={projectId}
-        />
-
+        <button
+          type="button"
+          className="searchbox"
+          aria-label={searchLabel}
+          aria-haspopup="dialog"
+          onClick={() => setPanel('search')}
+        >
+          <Icon name="search" size={18} />
+          <span>{searchLabel}</span>
+          <kbd>{navigator.platform.startsWith('Mac') ? '⌘ K' : 'Ctrl K'}</kbd>
+        </button>
+        <Dialog className="switcher" open={panel === 'search'} onClose={close} title={searchLabel}>
+          <QuickSwitch projectId={projectId} projects={projects} pending={projectsPending} onClose={close} />
+        </Dialog>
         <div className="anchored">
           <NotificationBell
             open={panel === 'bell'}
@@ -120,16 +136,18 @@ export function AppBar({
           />
         </div>
 
-        {chatEnabled ? (
-          <button
-            type="button"
-            className="iconbtn ctx-toggle"
-            aria-expanded={chatOpen}
-            onClick={() => setChatOpen(!chatOpen)}
-          >
-            {chatOpen ? '收起会话' : '会话'}
-          </button>
-        ) : null}
+        <button
+          type="button"
+          className="appbar__me"
+          ref={meTriggerRef}
+          aria-label="打开个人菜单"
+          aria-haspopup="dialog"
+          aria-expanded={panel === 'me'}
+          onClick={() => setPanel(panel === 'me' ? null : 'me')}
+        >
+          <Avatar name={user?.displayName || '用户'} src={user?.avatarUrl} />
+        </button>
+        <MeMenu open={panel === 'me'} onClose={close} anchorRef={meTriggerRef} />
       </div>
     </header>
   )
@@ -178,138 +196,6 @@ function ProjectMenu({
   )
 }
 
-function ProjectSearchCombobox({
-  inputRef,
-  open,
-  onOpen,
-  onClose,
-  projects,
-  pending,
-  currentId,
-}: {
-  inputRef: RefObject<HTMLInputElement | null>
-  open: boolean
-  onOpen: () => void
-  onClose: () => void
-  projects: Project[] | undefined
-  pending: boolean
-  currentId: string | null
-}) {
-  const navigate = useNavigate()
-  const [term, setTerm] = useState('')
-  const [activeIndex, setActiveIndex] = useState(0)
-  const matches = useMemo(() => {
-    const keyword = term.trim().toLowerCase()
-    if (!keyword) return projects ?? []
-    return (projects ?? []).filter(
-      (item) =>
-        item.name.toLowerCase().includes(keyword) ||
-        (item.description ?? '').toLowerCase().includes(keyword),
-    )
-  }, [projects, term])
-
-  const safeIndex = matches.length > 0 ? Math.min(activeIndex, matches.length - 1) : 0
-
-  const select = (project: Project) => {
-    setTerm('')
-    onClose()
-    inputRef.current?.blur()
-    navigate(PATHS.projectChat(project.id))
-  }
-
-  return (
-    <div className="anchored">
-      <div className={`searchbox${open ? ' is-open' : ''}`}>
-        <Icon name="search" size={14} className="searchbox__icon" aria-hidden />
-        <input
-          ref={inputRef}
-          type="text"
-          role="combobox"
-          aria-label="搜索项目"
-          aria-expanded={open}
-          aria-autocomplete="list"
-          placeholder="搜索项目"
-          value={term}
-          onFocus={onOpen}
-          onClick={onOpen}
-          onChange={(event) => {
-            setTerm(event.target.value)
-            setActiveIndex(0)
-            if (!open) onOpen()
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'ArrowDown' && matches.length > 0) {
-              event.preventDefault()
-              onOpen()
-              setActiveIndex((index) => (index + 1) % matches.length)
-            } else if (event.key === 'ArrowUp' && matches.length > 0) {
-              event.preventDefault()
-              onOpen()
-              setActiveIndex((index) => (index - 1 + matches.length) % matches.length)
-            } else if (event.key === 'Enter' && matches[safeIndex]) {
-              event.preventDefault()
-              select(matches[safeIndex])
-            } else if (event.key === 'Escape') {
-              event.preventDefault()
-              onClose()
-              inputRef.current?.blur()
-            }
-          }}
-        />
-        {term ? (
-          <button
-            type="button"
-            className="searchbox__clear"
-            aria-label="清空搜索"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              setTerm('')
-              setActiveIndex(0)
-              inputRef.current?.focus()
-            }}
-          >
-            <Icon name="close" size={12} />
-          </button>
-        ) : null}
-      </div>
-      <Popover
-        open={open}
-        onClose={onClose}
-        label="项目列表"
-        anchorRef={inputRef}
-        align="end"
-        className="popover--search"
-      >
-        {pending ? (
-          <p className="popover__empty">正在加载项目…</p>
-        ) : matches.length === 0 ? (
-          <p className="popover__empty">没有匹配的项目</p>
-        ) : (
-          <ul className="menu" role="listbox" aria-label="项目列表">
-            {matches.map((item, index) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={index === safeIndex}
-                  aria-current={item.id === currentId ? 'page' : undefined}
-                  className={`menu__item${index === safeIndex ? ' is-active' : ''}`}
-                  onMouseEnter={() => setActiveIndex(index)}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => select(item)}
-                >
-                  <span>{item.name}</span>
-                  {item.status === 'ARCHIVED' ? <span className="meta">已归档</span> : null}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Popover>
-    </div>
-  )
-}
-
 function NotificationBell({
   open,
   onToggle,
@@ -354,7 +240,7 @@ function NotificationBell({
         aria-expanded={open}
         onClick={onToggle}
       >
-        <Icon name="bell" size={16} />
+        <Icon name="bell" size={19} />
         {unread > 0 ? <span className="dot dot--mark bellbtn__dot" aria-hidden /> : null}
       </IconButton>
       <Popover open={open} onClose={onClose} label="通知" anchorRef={triggerRef} align="end" className="popover--bell">
@@ -417,7 +303,7 @@ function targetPath(item: Notification): string | null {
 }
 
 /** 头像菜单：昵称默认是文本，点旁边的编辑图标才进入输入；底部只保留退出登录。 */
-export function MeMenu({ open, onClose, anchorRef }: {
+function MeMenu({ open, onClose, anchorRef }: {
   open: boolean
   onClose: () => void
   anchorRef: RefObject<HTMLElement | null>

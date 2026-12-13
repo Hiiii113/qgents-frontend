@@ -9,6 +9,7 @@ import { formatApiError } from '@/utils/formatApiError'
 import { CreateProjectModal } from '@/components/CreateProjectModal'
 import './team-home.css'
 import {
+  Avatar,
   Button,
   EmptyState,
   Icon,
@@ -165,7 +166,6 @@ export default function TeamHomePage() {
               <ul className="project-grid">
                 {visible.map((project) => {
                   const archived = project.status === 'ARCHIVED'
-                  const initial = project.name.trim().slice(0, 1) || '·'
                   return (
                     <li key={project.id} className="project-grid__item">
                       <button
@@ -174,10 +174,10 @@ export default function TeamHomePage() {
                         onClick={() => navigate(PATHS.projectChat(project.id))}
                       >
                         <span className="project-card__top">
-                          <span className="project-card__mono" aria-hidden>
-                            {initial}
+                          <span aria-hidden>
+                            <Avatar name={project.name} size="lg" />
                           </span>
-                          {archived ? <Tag tone="readonly">已归档</Tag> : null}
+                          {archived ? <Tag tone="readonly">已归档</Tag> : <Icon name="arrow-right" size={18} />}
                         </span>
                         <span className="project-card__name">{project.name}</span>
                         {project.description ? (

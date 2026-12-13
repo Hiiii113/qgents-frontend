@@ -2,7 +2,22 @@ import type { SVGProps } from 'react'
 
 /** 全站图标：原型同款描边集合，统一 1.5px 线宽。 */
 const PATHS = {
-  chat: <path d="M4 5.5h16v10H9l-5 4z" />,
+  chat: <path d="M20.5 11.5a8 8 0 0 1-8.5 8 10 10 0 0 1-3.6-.7L3 20.5l1.5-5a8 8 0 0 1-1-4 8.5 8 0 0 1 17 0ZM8.5 10h7m-7 3.5h4" />,
+  hash: <path d="M10 3 6.5 21M17.5 3 14 21M4 9h17M3 15h17" />,
+  panel: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <path d="M10 4v16" />
+    </>
+  ),
+  grid: (
+    <>
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </>
+  ),
   agent: (
     <>
       <rect x="4" y="7" width="16" height="12" rx="3" />
@@ -20,8 +35,8 @@ const PATHS = {
   ),
   gear: (
     <>
-      <circle cx="12" cy="12" r="3" />
-      <path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8" />
+      <circle cx="12" cy="12" r="3.2" />
+      <path d="m10 3 .6-1h2.8l.6 1 .6 1.8 1.7.9 2.3-.5 1.9 3.2-1.6 1.8v3.6l1.6 1.8-1.9 3.2-2.3-.5-1.7.9L14 21l-.6 1h-2.8l-.6-1-.6-1.8-1.7-.9-2.3.5-1.9-3.2 1.6-1.8v-3.6L3.5 8.4l1.9-3.2 2.3.5 1.7-.9Z" />
     </>
   ),
   bell: (
@@ -233,24 +248,8 @@ export function Mark({ large = false }: { large?: boolean }) {
   return (
     <span className={`mark${large ? ' mark--lg' : ''}`} aria-hidden>
       <svg viewBox="0 0 32 32" className="mark__svg">
-        <circle
-          cx="15"
-          cy="15"
-          r="8.5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={large ? 2.5 : 2.8}
-        />
-        <line
-          x1="19.5"
-          y1="19.5"
-          x2="24"
-          y2="24"
-          stroke="currentColor"
-          strokeWidth={large ? 2.5 : 2.8}
-          strokeLinecap="round"
-        />
-        <circle cx="25.5" cy="25.5" r={large ? 2.8 : 3} fill="var(--mark)" />
+        <circle cx="15" cy="15" r="10.5" fill="none" stroke="currentColor" strokeWidth="4" />
+        <path d="M18 18l8.5 8.5" stroke="var(--mark)" strokeWidth="5" strokeLinecap="round" />
       </svg>
     </span>
   )

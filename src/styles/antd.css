@@ -8,6 +8,15 @@
 
 @layer tokens, base, ui, pages;
 
+/* AntdApp 的链接重置未分层，导航与按钮需要沿用组件层的选中、悬停样式。 */
+.ant-app a:is(.appbar__brand, .rail__btn, .btn, .toc__link),
+.ant-app a:is(.appbar__brand, .rail__btn, .btn, .toc__link):hover {
+  color: revert-layer;
+  background: revert-layer;
+  text-decoration: revert-layer;
+  transition: revert-layer;
+}
+
 /* ---------- Form ---------- */
 .ant-form,
 .ant-checkbox-wrapper {
