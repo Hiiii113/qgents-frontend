@@ -181,8 +181,8 @@ describe('agentRunStates 成员列表运行状态', () => {
       run({ runId: '9002', agentId: 'a2', status: 'CANCELLING', activity: '正在停止…' }),
       run({ runId: '9003', agentId: 'a3', status: 'SUCCEEDED', activity: null }),
     ])
-    expect(states.get('a1')).toEqual({ status: 'RUNNING', activity: '联调登录接口' })
-    expect(states.get('a2')).toEqual({ status: 'CANCELLING', activity: '正在停止…' })
+    expect(states.get('a1')).toEqual({ canStop: false, status: 'RUNNING', activity: '联调登录接口' })
+    expect(states.get('a2')).toEqual({ canStop: false, status: 'CANCELLING', activity: '正在停止…' })
     expect(states.has('a3')).toBe(false)
   })
 })

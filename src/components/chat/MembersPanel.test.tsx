@@ -81,8 +81,8 @@ function renderPanel(options?: {
 describe('MembersPanel', () => {
   it('displays explicit text run status for running, stopping, and idle agents', () => {
     const agentStates = new Map<string, AgentMemberRunState>([
-      ['a-fe', { status: 'RUNNING', activity: '正在编写登录表单…' }],
-      ['a-be', { status: 'CANCELLING', activity: '正在停止…' }],
+      ['a-fe', { status: 'RUNNING', canStop: true, activity: '正在编写登录表单…' }],
+      ['a-be', { status: 'CANCELLING', canStop: true, activity: '正在停止…' }],
     ])
 
     renderPanel({ agentStates })
@@ -106,7 +106,7 @@ describe('MembersPanel', () => {
 
   it('opens the same menu by tapping the running status without stopping immediately', () => {
     const { onStopAgent } = renderPanel({
-      agentStates: new Map([['a-fe', { status: 'RUNNING', activity: '正在思考…' }]]),
+      agentStates: new Map([['a-fe', { status: 'RUNNING', canStop: true, activity: '正在思考…' }]]),
     })
     fireEvent.click(screen.getByRole('button', { name: '前端 Agent 运行中' }))
     expect(onStopAgent).not.toHaveBeenCalled()
@@ -116,7 +116,7 @@ describe('MembersPanel', () => {
 
   it('opens focused context menu on right-click of running agent and stops on click', () => {
     const agentStates = new Map<string, AgentMemberRunState>([
-      ['a-fe', { status: 'RUNNING', activity: '正在思考…' }],
+      ['a-fe', { status: 'RUNNING', canStop: true, activity: '正在思考…' }],
     ])
     const { onStopAgent } = renderPanel({ agentStates })
 
@@ -136,7 +136,7 @@ describe('MembersPanel', () => {
 
   it('does not offer stop menu for idle or stopping agents or human members', () => {
     const agentStates = new Map<string, AgentMemberRunState>([
-      ['a-be', { status: 'CANCELLING', activity: '正在停止…' }],
+      ['a-be', { status: 'CANCELLING', canStop: true, activity: '正在停止…' }],
     ])
     renderPanel({ agentStates })
 
@@ -149,7 +149,7 @@ describe('MembersPanel', () => {
 
   it('closes context menu on Escape before closing panel and on outside click', () => {
     const agentStates = new Map<string, AgentMemberRunState>([
-      ['a-fe', { status: 'RUNNING', activity: '正在思考…' }],
+      ['a-fe', { status: 'RUNNING', canStop: true, activity: '正在思考…' }],
     ])
     const { onClose } = renderPanel({ agentStates })
     const feRow = document.querySelector('[data-member-id="a-fe"]')!
@@ -183,7 +183,7 @@ describe('MembersPanel', () => {
 
   it('opens agent plan panel when clicking an idle or running agent entry', () => {
     const { onOpenAgentPlan } = renderPanel({
-      agentStates: new Map([['a-fe', { status: 'RUNNING', activity: '正在编写登录表单…' }]]),
+      agentStates: new Map([['a-fe', { status: 'RUNNING', canStop: true, activity: '正在编写登录表单…' }]]),
     })
     fireEvent.click(screen.getByRole('button', { name: '查看 测试 Agent 的计划' }))
     expect(onOpenAgentPlan).toHaveBeenCalledWith(expect.objectContaining({ id: 'a-qa' }))

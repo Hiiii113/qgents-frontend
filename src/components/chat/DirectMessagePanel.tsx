@@ -1,10 +1,8 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
 import { App } from 'antd'
-import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query'
+import { useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { directMessageApi } from '@/api/directMessage'
 import { useAuth } from '@/context/AuthContext'
-import { cancelAgentRun, useAgentRuns, type AgentRun } from '@/features/agent-runs'
-import { subscribeRealtimeReconnect } from '@/realtime/realtimeClient'
 import type { Page } from '@/types/api'
 import { messageField, type ChatMember, type ChatMessage, type SendChatMessage } from '@/types/chat'
 import type { DirectConversation } from '@/types/directMessage'
@@ -13,7 +11,8 @@ import { Avatar, Button, Icon, Tag } from '@/components/ui'
 import { AgentRunPanel } from './AgentRunPanel'
 import { ChatComposer } from './ChatComposer'
 import { ChatMessageList } from './ChatMessageList'
-import { buildWorkBarRuns, canStopRun, type AgentPlanTarget } from './agentRunRows'
+import { canStopRun } from './agentRunRows'
+import { useAgentRunPanel } from './useAgentRunPanel'
 import { RunStopBar } from './RunStopBar'
 import { chatKeys, mergeChatMessages, useDirectMessages } from './useChatMessages'
 import './chat.css'
@@ -45,12 +44,7 @@ export function DirectMessagePanel({
   const [preview, setPreview] = useState<ChatMessage | null>(null)
   const [targetId, setTargetId] = useState<string | null>(null)
   const [readingLatest, setReadingLatest] = useState(true)
-  const [inspectedAgent, setInspectedAgent] = useState<AgentPlanTarget | null>(null)
-  const [planLoading, setPlanLoading] = useState(false)
-  const [planError, setPlanError] = useState<string | null>(null)
   const chat = useDirectMessages(projectId, conversation.id, readingLatest)
-  const agentRuns = useAgentRuns({ projectId, topicId: conversation.id })
-  const { refresh: refreshRuns, refreshAgentPlan } = agentRuns
   const peer = conversation.peer
   const isAgentPeer = peer.type === 'AGENT'
 
@@ -70,35 +64,17 @@ export function DirectMessagePanel({
     [isAgentPeer, peer.id, peer.displayName],
   )
 
-  const loadInspectedPlan = useCallback(
-    async (agentId: string) => {
-      setPlanLoading(true)
-      setPlanError(null)
-      try {
-        await refreshAgentPlan(agentId)
-      } catch (error) {
-        setPlanError(formatApiError(error))
-      } finally {
-        setPlanLoading(false)
-      }
-    },
-    [refreshAgentPlan],
-  )
-
-  const openAgentPanel = useCallback(
-    (target: AgentPlanTarget) => {
-      setInspectedAgent(target)
-      void refreshRuns()
-      void loadInspectedPlan(target.agentId)
-    },
-    [refreshRuns, loadInspectedPlan],
-  )
+  const {
+    agentRuns, inspectedAgent, activeInspectedRun, inspectedPlan, planLoading, planError,
+    loadInspectedPlan, openAgentPanel, openRunPanel, closeRunPanel, stopRun, handleStopRun, workRuns,
+  } = useAgentRunPanel({
+    projectId, topicId: conversation.id, currentUserId: user?.id, isProjectAdmin: false, agentNames,
+  })
 
   const togglePeerPlanPanel = useCallback(() => {
     if (!isAgentPeer) return
     if (inspectedAgent) {
-      setInspectedAgent(null)
-      setPlanError(null)
+      closeRunPanel()
     } else {
       openAgentPanel({
         agentId: peer.id,
@@ -106,15 +82,7 @@ export function DirectMessagePanel({
         agentAvatarUrl: peer.avatarUrl ?? null,
       })
     }
-  }, [inspectedAgent, isAgentPeer, openAgentPanel, peer.avatarUrl, peer.displayName, peer.id])
-
-  const inspectedAgentId = inspectedAgent?.agentId ?? null
-  useEffect(() => {
-    if (!inspectedAgentId) return
-    return subscribeRealtimeReconnect(() => {
-      void loadInspectedPlan(inspectedAgentId)
-    })
-  }, [inspectedAgentId, loadInspectedPlan])
+  }, [inspectedAgent, closeRunPanel, isAgentPeer, openAgentPanel, peer.avatarUrl, peer.displayName, peer.id])
 
   const locate = useCallback(
     async (id: string) => {
@@ -134,37 +102,8 @@ export function DirectMessagePanel({
     [client, projectId, conversation.id, message],
   )
 
-  const stopRun = useMutation({
-    mutationFn: (run: AgentRun) => cancelAgentRun(projectId, run.runId),
-    onSuccess: (result) =>
-      void message.success(result.cancelledRuns ? '已请求停止执行' : '当前运行已结束'),
-    onError: (error) => void message.error(formatApiError(error)),
-  })
-  const handleStopRun = useCallback(
-    (run: AgentRun) => {
-      if (!stopRun.isPending && canStopRun(run, user?.id, false)) stopRun.mutate(run)
-    },
-    [stopRun, user?.id],
-  )
   const send = useCallback((body: SendChatMessage) => chat.send.mutateAsync(body), [chat.send])
 
-  const workRuns = useMemo(
-    () =>
-      buildWorkBarRuns(agentRuns.runs, {
-        currentUserId: user?.id,
-        isProjectAdmin: false,
-        agentNames,
-      }),
-    [agentRuns.runs, user?.id, agentNames],
-  )
-  const activeInspectedRun = useMemo(
-    () =>
-      inspectedAgent
-        ? (agentRuns.runs.find((run) => run.agentId === inspectedAgent.agentId) ?? null)
-        : null,
-    [agentRuns.runs, inspectedAgent],
-  )
-  const inspectedPlan = inspectedAgent ? (agentRuns.plans[inspectedAgent.agentId] ?? null) : null
 
   if (chat.query.isPending) {
     return (
@@ -294,13 +233,7 @@ export function DirectMessagePanel({
                 runs={workRuns}
                 selectedRunId={activeInspectedRun?.runId ?? null}
                 stoppingRunId={stopRun.isPending ? stopRun.variables?.runId ?? null : null}
-                onSelect={(run) =>
-                  openAgentPanel({
-                    agentId: run.agentId,
-                    agentName: run.agentName || peer.displayName,
-                    agentAvatarUrl: run.agentAvatarUrl ?? peer.avatarUrl ?? null,
-                  })
-                }
+                onSelect={openRunPanel}
                 onStop={handleStopRun}
               />
             }
@@ -314,10 +247,7 @@ export function DirectMessagePanel({
             type="button"
             className="scrim scrim--panel"
             aria-label="关闭侧栏"
-            onClick={() => {
-              setInspectedAgent(null)
-              setPlanError(null)
-            }}
+            onClick={closeRunPanel}
           />
           <AgentRunPanel
             agent={inspectedAgent}
@@ -337,10 +267,7 @@ export function DirectMessagePanel({
               )
             }
             onStop={handleStopRun}
-            onClose={() => {
-              setInspectedAgent(null)
-              setPlanError(null)
-            }}
+            onClose={closeRunPanel}
           />
         </>
       ) : null}

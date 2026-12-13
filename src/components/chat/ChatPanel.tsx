@@ -1,12 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { App } from 'antd'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { chatApi } from '@/api/chat'
 import { projectApi } from '@/api/project'
 import { useAuth } from '@/context/AuthContext'
-import { cancelAgentRun, useAgentRuns, type AgentRun } from '@/features/agent-runs'
-import { subscribeRealtimeReconnect } from '@/realtime/realtimeClient'
 import { formatApiError } from '@/utils/formatApiError'
 import type { Page } from '@/types/api'
 import {
@@ -20,12 +18,8 @@ import type { InfiniteData } from '@tanstack/react-query'
 import { chatKeys, mergeChatMessages, useChatMessages } from './useChatMessages'
 import { ChatComposer, type ChatComposerHandle } from './ChatComposer'
 import { ChatMessageList } from './ChatMessageList'
-import {
-  agentRunStates,
-  buildWorkBarRuns,
-  canStopRun,
-  type AgentPlanTarget,
-} from './agentRunRows'
+import { agentRunStates, canStopRun, type AgentPlanTarget } from './agentRunRows'
+import { useAgentRunPanel } from './useAgentRunPanel'
 import { AgentRunPanel } from './AgentRunPanel'
 import { RunStopBar } from './RunStopBar'
 import { TopicMembersDialog } from './TopicMembersDialog'
@@ -56,9 +50,6 @@ export function ChatPanel({
   const [reply, setReply] = useState<ChatMessage | null>(null)
   const [preview, setPreview] = useState<ChatMessage | null>(null)
   const [membersOpen, setMembersOpen] = useState(false)
-  const [inspectedAgent, setInspectedAgent] = useState<AgentPlanTarget | null>(null)
-  const [planLoading, setPlanLoading] = useState(false)
-  const [planError, setPlanError] = useState<string | null>(null)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [targetId, setTargetId] = useState<string | null>(params.get('messageId'))
   const [readingLatest, setReadingLatest] = useState(true)
@@ -77,8 +68,6 @@ export function ChatPanel({
     enabled: Boolean(topicId),
   })
   const chat = useChatMessages(projectId, topicId, readingLatest)
-  const agentRuns = useAgentRuns({ projectId, topicId })
-  const { refresh: refreshRuns, refreshAgentPlan } = agentRuns
   const sendAsync = chat.send.mutateAsync
   const isAdmin = project.data?.role === 'PROJECT_ADMIN'
   const archived = project.data?.status === 'ARCHIVED'
@@ -101,78 +90,38 @@ export function ChatPanel({
   )
   const membersCount = members.data?.length ?? group.memberCount ?? 0
 
-  const loadInspectedPlan = useCallback(
-    async (agentId: string) => {
-      setPlanLoading(true)
-      setPlanError(null)
-      try {
-        await refreshAgentPlan(agentId)
-      } catch (error) {
-        setPlanError(formatApiError(error))
-      } finally {
-        setPlanLoading(false)
-      }
-    },
-    [refreshAgentPlan],
-  )
+  const {
+    agentRuns, inspectedAgent, activeInspectedRun, inspectedPlan, planLoading, planError,
+    loadInspectedPlan, openAgentPanel: inspectAgent, openRunPanel: inspectRun, closeRunPanel,
+    stopRun, handleStopRun, workRuns,
+  } = useAgentRunPanel({ projectId, topicId, currentUserId: user?.id, isProjectAdmin: isAdmin, agentNames })
 
   const closeMembers = useCallback(() => {
     setMembersOpen(false)
     requestAnimationFrame(() => membersButtonRef.current?.focus())
   }, [])
 
-  const closeRunPanel = useCallback(() => {
-    setInspectedAgent(null)
-    setPlanError(null)
-  }, [])
-
   const toggleMembers = useCallback(() => {
     if (membersOpen) {
       closeMembers()
     } else {
-      setInspectedAgent(null)
+      closeRunPanel()
       setMembersOpen(true)
     }
-  }, [closeMembers, membersOpen])
+  }, [closeMembers, closeRunPanel, membersOpen])
 
   const openAgentPanel = useCallback(
     (target: AgentPlanTarget) => {
       setMembersOpen(false)
-      setInspectedAgent(target)
-      void refreshRuns()
-      void loadInspectedPlan(target.agentId)
+      inspectAgent(target)
     },
-    [refreshRuns, loadInspectedPlan],
+    [inspectAgent],
   )
 
-  const openRunPanel = useCallback(
-    (run: AgentRun) => {
-      openAgentPanel({
-        agentId: run.agentId,
-        agentName: run.agentName || agentNames.get(run.agentId) || 'Agent',
-        agentAvatarUrl: run.agentAvatarUrl,
-      })
-    },
-    [agentNames, openAgentPanel],
-  )
-
-  const stopRun = useMutation({
-    mutationFn: (run: AgentRun) => cancelAgentRun(projectId, run.runId),
-    onSuccess: (result) =>
-      void message.success(result.cancelledRuns ? '已请求停止执行' : '当前运行已结束'),
-    onError: (error) => void message.error(formatApiError(error)),
-  })
-  const stopAgent = useMutation({
-    mutationFn: (member: ChatMember) => chatApi.cancelAgent(projectId, topicId, member.id),
-    onSuccess: (result, member) => {
-      if (result.cancelledRuns > 0) {
-        void message.success(`已请求停止 ${member.displayName}`)
-      } else {
-        void message.info(`${member.displayName} 当前运行已结束`)
-      }
-    },
-    onError: (error) => void message.error(formatApiError(error)),
-  })
+  const openRunPanel = useCallback((run: Parameters<typeof inspectRun>[0]) => {
+    setMembersOpen(false)
+    inspectRun(run)
+  }, [inspectRun])
 
   const locate = useCallback(
     async (id: string) => {
@@ -197,46 +146,16 @@ export function ChatPanel({
     if (linkedMessageId && chat.query.isSuccess) void locate(linkedMessageId)
   }, [linkedMessageId, chat.query.isSuccess, locate])
 
-  const inspectedAgentId = inspectedAgent?.agentId ?? null
-  useEffect(() => {
-    if (!inspectedAgentId) return
-    return subscribeRealtimeReconnect(() => {
-      void loadInspectedPlan(inspectedAgentId)
-    })
-  }, [inspectedAgentId, loadInspectedPlan])
-
   const handleSend = useCallback((body: SendChatMessage) => sendAsync(body), [sendAsync])
-  const handleStopRun = useCallback(
-    (run: AgentRun) => {
-      if (!stopRun.isPending && canStopRun(run, user?.id, isAdmin)) stopRun.mutate(run)
-    },
-    [stopRun, user?.id, isAdmin],
-  )
-  const handleStopAgent = useCallback(
-    (member: ChatMember) => {
-      if (!stopAgent.isPending) stopAgent.mutate(member)
-    },
-    [stopAgent],
-  )
+  const handleStopAgent = useCallback((member: ChatMember) => {
+    const row = workRuns.find((row) => row.run.agentId === member.id && row.canStop)
+    if (row) handleStopRun(row.run)
+  }, [workRuns, handleStopRun])
 
-  const workRuns = useMemo(
-    () =>
-      buildWorkBarRuns(agentRuns.runs, {
-        currentUserId: user?.id,
-        isProjectAdmin: isAdmin,
-        agentNames,
-      }),
-    [agentRuns.runs, user?.id, isAdmin, agentNames],
+  const memberAgentStates = useMemo(
+    () => agentRunStates(agentRuns.runs, user?.id, isAdmin),
+    [agentRuns.runs, user?.id, isAdmin],
   )
-  const memberAgentStates = useMemo(() => agentRunStates(agentRuns.runs), [agentRuns.runs])
-  const activeInspectedRun = useMemo(
-    () =>
-      inspectedAgent
-        ? (agentRuns.runs.find((run) => run.agentId === inspectedAgent.agentId) ?? null)
-        : null,
-    [agentRuns.runs, inspectedAgent],
-  )
-  const inspectedPlan = inspectedAgent ? (agentRuns.plans[inspectedAgent.agentId] ?? null) : null
   const sidePanelOpen = membersOpen || Boolean(inspectedAgent)
 
   if (chat.query.isPending) {
@@ -396,7 +315,7 @@ export function ChatPanel({
           onInvite={() => setInviteOpen(true)}
           inviteDisabled={archived}
           agentStates={memberAgentStates}
-          stoppingAgentId={stopAgent.isPending ? stopAgent.variables?.id ?? null : null}
+          stoppingAgentId={stopRun.isPending ? stopRun.variables?.agentId ?? null : null}
           onStopAgent={handleStopAgent}
           onOpenAgentPlan={(member) =>
             openAgentPanel({

@@ -35,6 +35,7 @@ export interface WorkBarRun {
 export interface AgentMemberRunState {
   status: 'RUNNING' | 'CANCELLING'
   activity: string
+  canStop: boolean
 }
 
 /**
@@ -92,7 +93,9 @@ export function buildWorkBarRuns(
 }
 
 /** 汇总当前会话中仍在运行的 Agent 状态，供成员侧栏展示与操作使用。 */
-export function agentRunStates(runs: AgentRun[]): Map<string, AgentMemberRunState> {
+export function agentRunStates(
+  runs: AgentRun[], currentUserId?: string, isProjectAdmin = false,
+): Map<string, AgentMemberRunState> {
   const states = new Map<string, AgentMemberRunState>()
   for (const run of runs) {
     if (isTerminalStatus(run.status)) continue
@@ -102,6 +105,7 @@ export function agentRunStates(runs: AgentRun[]): Map<string, AgentMemberRunStat
       states.set(run.agentId, {
         status: cancelling ? 'CANCELLING' : 'RUNNING',
         activity: workSummary(run),
+        canStop: !cancelling && canStopRun(run, currentUserId, isProjectAdmin),
       })
     }
   }

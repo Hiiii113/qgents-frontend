@@ -76,6 +76,7 @@ export function MembersPanel({
   const menuTargetRunning =
     Boolean(menuTargetId) &&
     agentStates?.get(menuTargetId!)?.status === 'RUNNING' &&
+    agentStates?.get(menuTargetId!)?.canStop &&
     stoppingAgentId !== menuTargetId
   useEffect(() => {
     if (menu && !menuTargetRunning) setMenu(null)
@@ -296,7 +297,7 @@ function MemberGroup({
               : agent && runState?.status === 'RUNNING'
                 ? 'RUNNING'
                 : 'IDLE'
-          const stoppable = Boolean(agent && canStopAgent && status === 'RUNNING')
+          const stoppable = Boolean(agent && canStopAgent && runState?.canStop && status === 'RUNNING')
           const menuOpen = Boolean(agent && menuAgentId === member.id)
           const secondaryText = agent
             ? status === 'CANCELLING'

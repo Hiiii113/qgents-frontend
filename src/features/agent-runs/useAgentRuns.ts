@@ -87,19 +87,20 @@ export function useAgentRuns({ projectId, topicId }: UseAgentRunsOptions): UseAg
       const knownRunIds = Object.keys(stateRef.current.runs)
       const knownAgentIds = Object.keys(stateRef.current.plans)
       try {
-        const [snapshots, plans] = await Promise.all([
+        const [runs, plans] = await Promise.allSettled([
           fetchAgentRunSnapshots(projectId, topicId, snapshotAbort.signal),
-          fetchAgentPlans(projectId, topicId, snapshotAbort.signal).catch(() => null),
+          fetchAgentPlans(projectId, topicId, snapshotAbort.signal),
         ])
-        if (stopped) return
-        setSnapshotError(null)
-        dispatch({ type: 'snapshots', snapshots, activeOnly: true, knownRunIds })
-        if (plans !== null) {
-          dispatch({ type: 'plans', plans, knownAgentIds })
-        }
-      } catch (cause) {
         if (stopped || snapshotAbort.signal.aborted) return
-        setSnapshotError(snapshotFailureMessage(cause))
+        if (runs.status === 'fulfilled') {
+          dispatch({ type: 'snapshots', snapshots: runs.value, activeOnly: true, knownRunIds })
+        }
+        if (plans.status === 'fulfilled') {
+          dispatch({ type: 'plans', plans: plans.value, knownAgentIds })
+        }
+        if (runs.status === 'rejected') setSnapshotError(snapshotFailureMessage(runs.reason))
+        else if (plans.status === 'rejected') setSnapshotError('获取 Agent 计划失败，请重试')
+        else setSnapshotError(null)
       } finally {
         snapshotInFlight = false
       }

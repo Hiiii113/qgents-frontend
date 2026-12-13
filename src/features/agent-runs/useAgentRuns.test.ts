@@ -214,6 +214,15 @@ describe('useAgentRuns 会话运行与计划同步（#61）', () => {
     expect(fetchAgentPlans).toHaveBeenCalledTimes(2)
   })
 
+  it('计划拉取失败时仍显示运行并提示重试', async () => {
+    vi.mocked(fetchAgentRunSnapshots).mockResolvedValue([snapshot('123')])
+    vi.mocked(fetchAgentPlans).mockRejectedValueOnce(new Error('network'))
+    const { result } = renderAgentRuns()
+    await waitFor(() => expect(result.current.runs.map((run) => run.runId)).toEqual(['123']))
+    expect(result.current.error).toContain('计划')
+    act(() => result.current.retry())
+    await waitFor(() => expect(result.current.error).toBeNull())
+  })
   it('快照失败展示可见错误，重试后恢复；WS 断开期间按 1s 轮询兜底', async () => {
     vi.mocked(fetchAgentRunSnapshots).mockRejectedValueOnce(new Error('network'))
     const { result, rerender } = renderAgentRuns()

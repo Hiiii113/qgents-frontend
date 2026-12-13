@@ -266,6 +266,15 @@ describe('ChatWorkspace Topic 与私聊运行可视化与计划面板（#61）',
     fireEvent.click(stopA2)
     await waitFor(() => expect(cancelAgentRun).toHaveBeenCalledWith('p1', '9002'))
 
+    // 成员侧栏也必须按每条运行的停止权限显示入口。
+    fireEvent.click(screen.getByRole('button', { name: '成员' }));
+    const membersPanel = screen.getByRole('complementary', { name: '话题成员' });
+    expect(within(membersPanel).queryByRole('button', { name: '前端助手 运行中' })).toBeNull();
+    fireEvent.click(within(membersPanel).getByRole('button', { name: '后端助手 运行中' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '停止运行' }));
+    await waitFor(() => expect(cancelAgentRun).toHaveBeenCalledWith('p1', '9002'));
+    fireEvent.click(within(membersPanel).getByRole('button', { name: '收起成员列表' }));
+
     // 点击 9001 打开右侧面板（含工作区、计划、执行步骤）
     fireEvent.click(screen.getByRole('button', { name: /查看 前端助手 运行详情/ }))
     const panel = await screen.findByRole('complementary', { name: '前端助手 运行详情' })
@@ -312,6 +321,47 @@ describe('ChatWorkspace Topic 与私聊运行可视化与计划面板（#61）',
     expect(within(endedPanel).queryByText('执行步骤')).toBeNull()
     expect(within(endedPanel).getByText('梳理需求')).toBeInTheDocument()
     expect(within(endedPanel).getByText('重构状态栏')).toBeInTheDocument()
+  })
+
+  it('私聊同一 Agent 的并发根运行可分别打开，选中运行结束后保留计划视图', async () => {
+    const runs = [
+      makeRun('9101', { topicId: 'dm1', workspace: { workspaceId: 'w1', name: '工作区一', isDefault: true } }),
+      makeRun('9102', { topicId: 'dm1', workspace: { workspaceId: 'w2', name: '工作区二', isDefault: false } }),
+    ]
+    vi.mocked(fetchAgentRunSnapshots).mockResolvedValue(runs)
+    renderWorkspace(
+      <AuthContext.Provider value={authed as never}><ChatWorkspace /></AuthContext.Provider>,
+      '/app/projects/p1/chat?dm=dm1',
+      '/app/projects/:projectId/chat',
+      (client) => {
+        client.setQueryData(['projects', 'p1'], { id: 'p1', teamId: 't1', role: 'PROJECT_MEMBER', status: 'ACTIVE' })
+        client.setQueryData(chatKeys.topics('p1'), [])
+        client.setQueryData(chatKeys.conversations('p1'), [{
+          id: 'dm1', projectId: 'p1',
+          peer: { id: 'a1', type: 'AGENT', displayName: '前端助手' },
+        }])
+        client.setQueryData(chatKeys.conversationMessages('p1', 'dm1'), {
+          pageParams: [undefined], pages: [{ data: [], page: { hasMore: false, nextCursor: null } }],
+        })
+      },
+    )
+    fireEvent.click(await screen.findByRole('button', { name: /2 个 Agent 正在工作/ }))
+    const rows = screen.getAllByRole('button', { name: '查看 前端助手 运行详情' })
+    fireEvent.click(rows[1])
+    let panel = await screen.findByRole('complementary', { name: '前端助手 运行详情' })
+    expect(within(panel).getByText('工作区二')).toBeInTheDocument()
+    expect(rows[1]).toHaveAttribute('aria-current', 'true')
+    fireEvent.click(rows[0])
+    panel = screen.getByRole('complementary', { name: '前端助手 运行详情' })
+    expect(within(panel).getByText('工作区一')).toBeInTheDocument()
+    fireEvent.click(rows[1])
+    act(() => dispatchRealtimeFrame({
+      type: 'agent-run.updated', scope: 'project', projectId: 'p1', topicId: 'dm1',
+      payload: { ...runs[1], status: 'SUCCEEDED', revision: 2, workspace: null, steps: [] },
+    }))
+    panel = await screen.findByRole('complementary', { name: '前端助手 的计划' })
+    expect(within(panel).queryByText('工作区一')).toBeNull()
+    expect(within(panel).queryByText('执行步骤')).toBeNull()
   })
 
   it('私聊运行结束后可从头部入口重新打开 Agent 计划面板，空计划展示空态并在覆盖后展示新清单', async () => {
