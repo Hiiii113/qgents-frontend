@@ -1,18 +1,19 @@
-import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { App } from 'antd'
 import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query'
-import { chatApi } from '@/api/chat'
 import { directMessageApi } from '@/api/directMessage'
 import { useAuth } from '@/context/AuthContext'
-import { useAgentRuns } from '@/features/agent-runs'
+import { cancelAgentRun, useAgentRuns, type AgentRun } from '@/features/agent-runs'
+import { subscribeRealtimeReconnect } from '@/realtime/realtimeClient'
 import type { Page } from '@/types/api'
 import { messageField, type ChatMember, type ChatMessage, type SendChatMessage } from '@/types/chat'
 import type { DirectConversation } from '@/types/directMessage'
 import { formatApiError } from '@/utils/formatApiError'
 import { Avatar, Button, Icon, Tag } from '@/components/ui'
+import { AgentRunPanel } from './AgentRunPanel'
 import { ChatComposer } from './ChatComposer'
 import { ChatMessageList } from './ChatMessageList'
-import { groupRunsByRoot, stoppableRuns } from './agentRunRows'
+import { buildWorkBarRuns, canStopRun, type AgentPlanTarget } from './agentRunRows'
 import { RunStopBar } from './RunStopBar'
 import { chatKeys, mergeChatMessages, useDirectMessages } from './useChatMessages'
 import './chat.css'
@@ -22,9 +23,7 @@ const AttachmentPreviewLazy = lazy(async () => ({
 }))
 
 /**
- * 一对一私聊画布：和话题共用消息列表、输入器、动态状态与停止执行，去掉成员、邀请与置顶。
- * 动态状态和流式回复都渲染在 Agent 消息行里，私聊没有触发消息以外的列可以挂。
- * 会话按 id 单独缓存，切换会话或切换项目时不会把上一个会话的消息带过来。
+ * 一对一私聊画布：与 Topic 共用整条消息列表、工作状态条和右侧 Agent 运行/计划面板。
  */
 export function DirectMessagePanel({
   projectId,
@@ -46,9 +45,14 @@ export function DirectMessagePanel({
   const [preview, setPreview] = useState<ChatMessage | null>(null)
   const [targetId, setTargetId] = useState<string | null>(null)
   const [readingLatest, setReadingLatest] = useState(true)
+  const [inspectedAgent, setInspectedAgent] = useState<AgentPlanTarget | null>(null)
+  const [planLoading, setPlanLoading] = useState(false)
+  const [planError, setPlanError] = useState<string | null>(null)
   const chat = useDirectMessages(projectId, conversation.id, readingLatest)
-  const agentRuns = useAgentRuns({ projectId, topicId: conversation.id, messages: chat.messages })
+  const agentRuns = useAgentRuns({ projectId, topicId: conversation.id })
+  const { refresh: refreshRuns, refreshAgentPlan } = agentRuns
   const peer = conversation.peer
+  const isAgentPeer = peer.type === 'AGENT'
 
   const participants = useMemo<ChatMember[]>(
     () => [
@@ -61,6 +65,57 @@ export function DirectMessagePanel({
     ],
     [peer],
   )
+  const agentNames = useMemo(
+    () => new Map<string, string>(isAgentPeer ? [[peer.id, peer.displayName]] : []),
+    [isAgentPeer, peer.id, peer.displayName],
+  )
+
+  const loadInspectedPlan = useCallback(
+    async (agentId: string) => {
+      setPlanLoading(true)
+      setPlanError(null)
+      try {
+        await refreshAgentPlan(agentId)
+      } catch (error) {
+        setPlanError(formatApiError(error))
+      } finally {
+        setPlanLoading(false)
+      }
+    },
+    [refreshAgentPlan],
+  )
+
+  const openAgentPanel = useCallback(
+    (target: AgentPlanTarget) => {
+      setInspectedAgent(target)
+      void refreshRuns()
+      void loadInspectedPlan(target.agentId)
+    },
+    [refreshRuns, loadInspectedPlan],
+  )
+
+  const togglePeerPlanPanel = useCallback(() => {
+    if (!isAgentPeer) return
+    if (inspectedAgent) {
+      setInspectedAgent(null)
+      setPlanError(null)
+    } else {
+      openAgentPanel({
+        agentId: peer.id,
+        agentName: peer.displayName,
+        agentAvatarUrl: peer.avatarUrl ?? null,
+      })
+    }
+  }, [inspectedAgent, isAgentPeer, openAgentPanel, peer.avatarUrl, peer.displayName, peer.id])
+
+  const inspectedAgentId = inspectedAgent?.agentId ?? null
+  useEffect(() => {
+    if (!inspectedAgentId) return
+    return subscribeRealtimeReconnect(() => {
+      void loadInspectedPlan(inspectedAgentId)
+    })
+  }, [inspectedAgentId, loadInspectedPlan])
+
   const locate = useCallback(
     async (id: string) => {
       if (!id) return
@@ -79,25 +134,37 @@ export function DirectMessagePanel({
     [client, projectId, conversation.id, message],
   )
 
-  // 停止执行复用话题的取消接口：私聊把会话 id 当 topicId 传，按会话参与者鉴权。
-  const stop = useMutation({
-    mutationFn: (item: ChatMessage) => chatApi.cancel(projectId, conversation.id, item.id),
+  const stopRun = useMutation({
+    mutationFn: (run: AgentRun) => cancelAgentRun(projectId, run.runId),
     onSuccess: (result) =>
-      void message.success(result.cancelledRuns ? '已请求停止执行' : '这条消息的执行已结束'),
+      void message.success(result.cancelledRuns ? '已请求停止执行' : '当前运行已结束'),
     onError: (error) => void message.error(formatApiError(error)),
   })
-  const canStop = useCallback((item: ChatMessage) => item.senderId === user?.id, [user?.id])
+  const handleStopRun = useCallback(
+    (run: AgentRun) => {
+      if (!stopRun.isPending && canStopRun(run, user?.id, false)) stopRun.mutate(run)
+    },
+    [stopRun, user?.id],
+  )
   const send = useCallback((body: SendChatMessage) => chat.send.mutateAsync(body), [chat.send])
-  // 私聊只有对端一个 Agent，停止条同样钉在输入坞，不跟对话流走。
-  const agentNames = useMemo(
-    () => new Map<string, string>(peer.type === 'AGENT' ? [[peer.id, peer.displayName]] : []),
-    [peer],
+
+  const workRuns = useMemo(
+    () =>
+      buildWorkBarRuns(agentRuns.runs, {
+        currentUserId: user?.id,
+        isProjectAdmin: false,
+        agentNames,
+      }),
+    [agentRuns.runs, user?.id, agentNames],
   )
-  const runGroups = useMemo(() => groupRunsByRoot(agentRuns.runs), [agentRuns.runs])
-  const stoppable = useMemo(
-    () => stoppableRuns(chat.messages, runGroups, canStop, agentNames),
-    [chat.messages, runGroups, canStop, agentNames],
+  const activeInspectedRun = useMemo(
+    () =>
+      inspectedAgent
+        ? (agentRuns.runs.find((run) => run.agentId === inspectedAgent.agentId) ?? null)
+        : null,
+    [agentRuns.runs, inspectedAgent],
   )
+  const inspectedPlan = inspectedAgent ? (agentRuns.plans[inspectedAgent.agentId] ?? null) : null
 
   if (chat.query.isPending) {
     return (
@@ -139,12 +206,26 @@ export function DirectMessagePanel({
         <section className="view view--chat">
           <header className="chathead">
             <div className="chathead__main">
-              <Avatar name={peer.displayName} src={peer.avatarUrl} type={peer.type === 'AGENT' ? 'agent' : 'user'} />
+              <Avatar name={peer.displayName} src={peer.avatarUrl} type={isAgentPeer ? 'agent' : 'user'} />
               <div className="chathead__peer">
                 <h1 className="h2 chathead__title">{peer.displayName}</h1>
-                {peer.type === 'AGENT' ? <Tag tone="agent">Agent</Tag> : null}
+                {isAgentPeer ? <Tag tone="agent">Agent</Tag> : null}
               </div>
             </div>
+            {isAgentPeer ? (
+              <div className="chathead__actions">
+                <Button
+                  className="chathead__members"
+                  variant="ghost"
+                  aria-label="计划"
+                  aria-expanded={Boolean(inspectedAgent)}
+                  onClick={togglePeerPlanPanel}
+                >
+                  <Icon name="panel" size={18} />
+                  计划
+                </Button>
+              </div>
+            ) : null}
           </header>
 
           {chat.syncError ? (
@@ -174,7 +255,6 @@ export function DirectMessagePanel({
             projectId={projectId}
             currentUserId={user?.id}
             participants={participants}
-            runs={agentRuns.runs}
             loading={false}
             hasMore={Boolean(chat.query.hasNextPage)}
             loadingOlder={chat.query.isFetchingNextPage}
@@ -184,9 +264,10 @@ export function DirectMessagePanel({
             onReply={setReply}
             onPreview={setPreview}
             onLocate={(id) => void locate(id)}
+            onOpenAgentPlan={isAgentPeer ? openAgentPanel : undefined}
             emptyTitle="还没有消息"
             emptyDescription={
-              peer.type === 'AGENT'
+              isAgentPeer
                 ? `给 ${peer.displayName} 发消息就会开始处理，回复会出现在这里。`
                 : `这里只有你和 ${peer.displayName} 能看到，说点什么开始吧。`
             }
@@ -200,7 +281,7 @@ export function DirectMessagePanel({
             recipients={[]}
             allowMentions={false}
             placeholder={
-              peer.type === 'AGENT'
+              isAgentPeer
                 ? `给 ${peer.displayName} 发消息，它会直接开始处理`
                 : `给 ${peer.displayName} 发消息`
             }
@@ -210,16 +291,59 @@ export function DirectMessagePanel({
             disabledHint={archived ? '项目已归档，恢复后可继续发送消息。' : undefined}
             dock={
               <RunStopBar
-                runs={stoppable}
-                stoppingTriggerId={stop.isPending ? stop.variables?.id : undefined}
-                onStop={(item) => {
-                  if (canStop(item)) stop.mutate(item)
-                }}
+                runs={workRuns}
+                selectedRunId={activeInspectedRun?.runId ?? null}
+                stoppingRunId={stopRun.isPending ? stopRun.variables?.runId ?? null : null}
+                onSelect={(run) =>
+                  openAgentPanel({
+                    agentId: run.agentId,
+                    agentName: run.agentName || peer.displayName,
+                    agentAvatarUrl: run.agentAvatarUrl ?? peer.avatarUrl ?? null,
+                  })
+                }
+                onStop={handleStopRun}
               />
             }
           />
         </section>
       </main>
+
+      {inspectedAgent ? (
+        <>
+          <button
+            type="button"
+            className="scrim scrim--panel"
+            aria-label="关闭侧栏"
+            onClick={() => {
+              setInspectedAgent(null)
+              setPlanError(null)
+            }}
+          />
+          <AgentRunPanel
+            agent={inspectedAgent}
+            activeRun={activeInspectedRun}
+            plan={inspectedPlan}
+            planLoading={planLoading}
+            planError={planError}
+            onRetryPlan={() => void loadInspectedPlan(inspectedAgent.agentId)}
+            canStop={
+              activeInspectedRun ? canStopRun(activeInspectedRun, user?.id, false) : false
+            }
+            stopping={
+              Boolean(
+                activeInspectedRun &&
+                  stopRun.isPending &&
+                  stopRun.variables?.runId === activeInspectedRun.runId,
+              )
+            }
+            onStop={handleStopRun}
+            onClose={() => {
+              setInspectedAgent(null)
+              setPlanError(null)
+            }}
+          />
+        </>
+      ) : null}
 
       {preview ? (
         <Suspense fallback={null}>

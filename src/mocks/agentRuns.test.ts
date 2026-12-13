@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { setupServer } from 'msw/node'
+import type { AgentPlan, AgentRun } from '@/features/agent-runs'
 import { agentRunHandlers, resetAgentRunDemo } from './agentRuns'
 
 const server = setupServer(...agentRunHandlers)
@@ -15,26 +16,24 @@ const wait = (ms: number) =>
     setTimeout(resolve, ms)
   })
 
-interface DemoRun {
-  runId: string
-  status: string
-  activity: string | null
-  seq: number
-  result: string | null
-  segments: { round: number; text: string }[]
-}
-
-async function fetchDemo(): Promise<DemoRun[]> {
-  const response = await fetch(`${base}/api/projects/2/agent-runs?topicId=901`)
-  const body = (await response.json()) as { data: DemoRun[] }
+async function fetchDemo(activeOnly = false): Promise<AgentRun[]> {
+  const response = await fetch(
+    `${base}/api/projects/2/agent-runs?topicId=901${activeOnly ? '&activeOnly=true' : ''}`,
+  )
+  const body = (await response.json()) as { data: AgentRun[] }
   return body.data
 }
 
-/** mock 没有 WS：前端靠 1s 轮询快照推进，这里用更密的轮询等待目标状态。 */
+async function fetchDemoPlans(): Promise<AgentPlan[]> {
+  const response = await fetch(`${base}/api/projects/2/agent-plans?topicId=901`)
+  const body = (await response.json()) as { data: AgentPlan[] }
+  return body.data
+}
+
 async function waitForDemo(
-  predicate: (runs: DemoRun[]) => boolean,
+  predicate: (runs: AgentRun[]) => boolean,
   timeoutMs = 8000,
-): Promise<DemoRun[]> {
+): Promise<AgentRun[]> {
   const deadline = Date.now() + timeoutMs
   let runs = await fetchDemo()
   while (!predicate(runs)) {
@@ -46,69 +45,53 @@ async function waitForDemo(
   return runs
 }
 
-describe('Agent 运行 mock', () => {
-  it('演示群返回根+子运行快照，只带 activity 不带工具明细', async () => {
-    const demo = await fetch(`${base}/api/projects/2/agent-runs?topicId=901`)
-    const demoBody = (await demo.json()) as { data: Record<string, unknown>[] }
-    expect(demoBody.data).toHaveLength(2)
-    expect(demoBody.data[0]).toMatchObject({
+describe('Agent 运行与计划 mock（#61）', () => {
+  it('演示群只返回根运行快照，不含 segments/seq，并逐步展示工作区、计划与含子 Agent 的执行步骤', async () => {
+    const initial = await fetchDemo(true)
+    expect(initial).toHaveLength(1)
+    expect(initial[0]).toMatchObject({
       runId: '9001',
+      parentRunId: null,
       rootRunId: '9001',
-      triggerMessageId: '9011',
       status: 'RUNNING',
-      activity: '正在思考…',
+      canCancel: true,
     })
-    expect(demoBody.data[0]).not.toHaveProperty('tools')
-    expect(demoBody.data[1]).not.toHaveProperty('tools')
+    expect(initial[0]).not.toHaveProperty('segments')
+    expect(initial[0]).not.toHaveProperty('seq')
 
-    const empty = await fetch(`${base}/api/projects/1/agent-runs?topicId=1`)
-    expect(((await empty.json()) as { data: unknown[] }).data).toEqual([])
-  })
-
-  it('演示群快照随轮询推进：活动文案切换、清空过渡正文，终态清空 activity', async () => {
-    const initial = await fetchDemo()
-    expect(initial.every((run) => run.segments.length === 0)).toBe(true)
-
-    const toolBusy = await waitForDemo((list) =>
-      list.some((run) => run.runId === '9001' && run.activity === 'running command…'),
+    const withSubagent = await waitForDemo((list) =>
+      list.some((run) => run.steps.some((step) => step.fromSubagent)),
     )
-    const busyRoot = toolBusy.find((run) => run.runId === '9001')
-    // 与后端 toolStarted 一致：调工具前吐出的过渡文字被作废，不残留成最终正文。
-    expect(busyRoot?.segments).toEqual([])
+    expect(withSubagent[0].workspace?.name).toBe('默认工作区')
+    expect(withSubagent[0].planAdopted).toBe(true)
 
-    const runs = await waitForDemo((list) => list.every((run) => run.status === 'SUCCEEDED'))
-    const root = runs.find((run) => run.runId === '9001')
-    const child = runs.find((run) => run.runId === '9002')
-    expect(root?.activity).toBeNull()
-    expect(root?.segments.length).toBeGreaterThan(0)
-    expect(root?.segments.every((segment) => segment.round >= 2)).toBe(true)
-    expect(root?.result).toContain('clientMessageId')
-    expect(child?.activity).toBeNull()
-    expect(child?.segments.length).toBeGreaterThan(0)
+    const finished = await waitForDemo((list) => list[0]?.status === 'SUCCEEDED')
+    expect(finished[0].activity).toBeNull()
+    expect(finished[0].workspace).toBeNull()
+    expect(finished[0].steps).toEqual([])
+    expect(await fetchDemo(true)).toEqual([])
+
+    // 运行结束后计划仍保留
+    const plans = await fetchDemoPlans()
+    expect(plans).toHaveLength(1)
+    expect(plans[0].steps).toHaveLength(2)
   }, 15_000)
 
-  it('演示流响应停止：取消后 root/child 置 CANCELLED、activity 清空且不再产生新 delta', async () => {
-    await waitForDemo((list) => list.some((run) => run.segments.length > 0))
-    const before = await fetchDemo()
-
-    const cancel = await fetch(`${base}/api/projects/2/topics/901/messages/9011/cancel-agent`, {
+  it('按 runId 取消运行后置为 CANCELLED 且保留已有计划，不再推进', async () => {
+    await waitForDemo((list) => list[0]?.planAdopted === true)
+    const cancel = await fetch(`${base}/api/projects/2/agent-runs/9001/cancel`, {
       method: 'POST',
     })
     const cancelled = (await cancel.json()) as { data: { cancelledRuns: number } }
     expect(cancelled.data.cancelledRuns).toBe(1)
 
     const stopped = await fetchDemo()
-    expect(stopped.every((run) => run.status === 'CANCELLED')).toBe(true)
-    expect(stopped.every((run) => run.activity === null)).toBe(true)
+    expect(stopped[0].status).toBe('CANCELLED')
+    expect(stopped[0].workspace).toBeNull()
+    expect(stopped[0].steps).toEqual([])
 
-    // 取消后再观察约 1.2s：足够覆盖演示流下一步，若仍在播放 seq 会继续增长。
-    await wait(1200)
-    const after = await fetchDemo()
-    expect(after.map((run) => [run.status, run.seq])).toEqual(
-      stopped.map((run) => [run.status, run.seq]),
-    )
-    expect(Math.max(...after.map((run) => run.seq))).toBeGreaterThanOrEqual(
-      Math.max(...before.map((run) => run.seq)),
-    )
+    const plans = await fetchDemoPlans()
+    expect(plans).toHaveLength(1)
+    expect(plans[0].steps.some((step) => step.status === 'IN_PROGRESS')).toBe(true)
   }, 15_000)
 })

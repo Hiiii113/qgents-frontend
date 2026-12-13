@@ -42,9 +42,11 @@ function renderPanel(options?: {
   agentStates?: Map<string, AgentMemberRunState>
   stoppingAgentId?: string | null
   onStopAgent?: (member: ChatMember) => void
+  onOpenAgentPlan?: (member: ChatMember) => void
   onClose?: () => void
 }) {
   const onStopAgent = options?.onStopAgent ?? vi.fn()
+  const onOpenAgentPlan = options?.onOpenAgentPlan ?? vi.fn()
   const onClose = options?.onClose ?? vi.fn()
   const authValue = {
     user: { id: 'u-2', username: 'fe', displayName: '前端同事', email: 'fe@example.com' },
@@ -69,10 +71,11 @@ function renderPanel(options?: {
         agentStates={options?.agentStates}
         stoppingAgentId={options?.stoppingAgentId}
         onStopAgent={onStopAgent}
+        onOpenAgentPlan={onOpenAgentPlan}
       />
     </AuthContext.Provider>,
   )
-  return { ...result, onStopAgent, onClose }
+  return { ...result, onStopAgent, onOpenAgentPlan, onClose }
 }
 
 describe('MembersPanel', () => {
@@ -176,5 +179,15 @@ describe('MembersPanel', () => {
       left: 8,
       top: 8,
     })
+  })
+
+  it('opens agent plan panel when clicking an idle or running agent entry', () => {
+    const { onOpenAgentPlan } = renderPanel({
+      agentStates: new Map([['a-fe', { status: 'RUNNING', activity: '正在编写登录表单…' }]]),
+    })
+    fireEvent.click(screen.getByRole('button', { name: '查看 测试 Agent 的计划' }))
+    expect(onOpenAgentPlan).toHaveBeenCalledWith(expect.objectContaining({ id: 'a-qa' }))
+    fireEvent.click(screen.getByRole('button', { name: '查看 前端 Agent 的计划' }))
+    expect(onOpenAgentPlan).toHaveBeenCalledWith(expect.objectContaining({ id: 'a-fe' }))
   })
 })

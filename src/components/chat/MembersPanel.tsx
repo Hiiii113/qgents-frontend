@@ -34,6 +34,7 @@ export function MembersPanel({
   agentStates,
   stoppingAgentId,
   onStopAgent,
+  onOpenAgentPlan,
 }: {
   groupTitle: string
   members: ChatMember[] | undefined
@@ -46,6 +47,7 @@ export function MembersPanel({
   agentStates?: Map<string, AgentMemberRunState>
   stoppingAgentId?: string | null
   onStopAgent?: (member: ChatMember) => void
+  onOpenAgentPlan?: (member: ChatMember) => void
 }) {
   const { user } = useAuth()
   const users = (members ?? []).filter((member) => member.memberType === 'USER')
@@ -201,6 +203,7 @@ export function MembersPanel({
                   menuAgentId={menu?.member.id ?? null}
                   canStopAgent={Boolean(onStopAgent)}
                   onOpenAgentMenu={openAgentMenu}
+                  onOpenAgentPlan={onOpenAgentPlan}
                 />
               ) : null}
             </>
@@ -260,6 +263,7 @@ function MemberGroup({
   menuAgentId,
   canStopAgent,
   onOpenAgentMenu,
+  onOpenAgentPlan,
 }: {
   label: string
   members: ChatMember[]
@@ -275,6 +279,7 @@ function MemberGroup({
     anchorY: number,
     triggerEl: HTMLElement | null,
   ) => void
+  onOpenAgentPlan?: (member: ChatMember) => void
 }) {
   return (
     <section className="members-panel__group" aria-label={label}>
@@ -333,22 +338,50 @@ function MemberGroup({
               onContextMenu={stoppable ? handleContextMenu : undefined}
               onKeyDown={stoppable ? handleKeyDown : undefined}
             >
-              <Avatar
-                name={member.displayName}
-                src={member.avatarUrl}
-                type={agent ? 'agent' : 'user'}
-                size="sm"
-              />
-              <span className="od-fill member-row__body">
-                <span className="member-row__name">{member.displayName}</span>
-                {secondaryText ? (
-                  <span
-                    className={`meta od-truncate${status === 'RUNNING' ? ' member-row__activity' : ''}`}
-                  >
-                    {secondaryText}
+              {agent && onOpenAgentPlan ? (
+                <button
+                  type="button"
+                  className="member-row__plan-trigger"
+                  aria-label={`查看 ${member.displayName} 的计划`}
+                  onClick={() => onOpenAgentPlan(member)}
+                >
+                  <Avatar
+                    name={member.displayName}
+                    src={member.avatarUrl}
+                    type="agent"
+                    size="sm"
+                  />
+                  <span className="od-fill member-row__body">
+                    <span className="member-row__name">{member.displayName}</span>
+                    {secondaryText ? (
+                      <span
+                        className={`meta od-truncate${status === 'RUNNING' ? ' member-row__activity' : ''}`}
+                      >
+                        {secondaryText}
+                      </span>
+                    ) : null}
                   </span>
-                ) : null}
-              </span>
+                </button>
+              ) : (
+                <>
+                  <Avatar
+                    name={member.displayName}
+                    src={member.avatarUrl}
+                    type={agent ? 'agent' : 'user'}
+                    size="sm"
+                  />
+                  <span className="od-fill member-row__body">
+                    <span className="member-row__name">{member.displayName}</span>
+                    {secondaryText ? (
+                      <span
+                        className={`meta od-truncate${status === 'RUNNING' ? ' member-row__activity' : ''}`}
+                      >
+                        {secondaryText}
+                      </span>
+                    ) : null}
+                  </span>
+                </>
+              )}
               {stoppable && onOpenAgentMenu ? (
                 <button
                   type="button"

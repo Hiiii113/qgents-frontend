@@ -1,97 +1,72 @@
 import {
   isTerminalStatus,
+  isTerminalStepStatus,
+  type AgentPlan,
   type AgentRun,
-  type AgentRunSegment,
   type AgentRunStatus,
+  type ExecutionStep,
+  type ExecutionStepStatus,
+  type PlanStep,
+  type PlanStepStatus,
+  type RunWorkspace,
 } from './types'
 
-/** REST 快照 / agent-run.snapshot 帧里 run 的原样字段。 */
-export interface AgentRunSnapshot {
-  runId: string
-  parentRunId: string | null
-  rootRunId: string
-  projectId: string
-  topicId: string
-  agentId: string
-  triggerMessageId: string
-  status: AgentRunStatus
-  round: number
-  seq: number
-  revision: number
-  segments: AgentRunSegment[]
-  /** 后端映射的动态状态文案；终态为 null。 */
-  activity: string | null
-  result: string | null
-  createdAt: string | null
-}
-
-interface AgentRunEventBase {
-  runId: string
-  parentRunId: string | null
-  rootRunId: string
-  projectId: string
-  topicId: string
-  agentId: string
-  triggerMessageId: string
-  status: AgentRunStatus
-  round: number
-}
+export type AgentRunSnapshot = AgentRun
 
 export type AgentRunStreamEvent =
-  | { kind: 'snapshot'; run: AgentRunSnapshot }
-  | {
-      kind: 'updated'
-      run: AgentRunEventBase
-      revision: number
-      /** 最新动态状态文案；终态为 null。 */
-      activity: string | null
-      /** 工具开始等场景：当前轮已流出的过渡文字作废，前端同步清掉。 */
-      clearText: boolean
-    }
-  | {
-      kind: 'delta'
-      run: AgentRunEventBase
-      /** 每次 delta flush 也 +1；revision <= 本地即丢弃重复/迟到增量。 */
-      revision: number
-      seq: number
-      text: string
-    }
+  | { kind: 'run.updated'; run: AgentRun }
+  | { kind: 'plan.updated'; plan: AgentPlan }
 
 export interface AgentRunsState {
   runs: Record<string, AgentRun>
-  /** 已收到最终消息的根运行：迟到事件不再复活临时气泡。 */
-  finalizedRoots: Record<string, true>
-  /** 已加载的消息 ID：只给触发消息在场的终态运行建气泡，避免历史气泡刷屏。 */
-  visibleTriggers: Record<string, true>
-  /** delta 跳号计数，hook 监听它拉一次快照。 */
-  resyncToken: number
+  /** 按 agentId 存当前会话内各 Agent 的最新计划（整份替换，无历史版本）。 */
+  plans: Record<string, AgentPlan>
 }
 
 export type AgentRunsAction =
   | { type: 'stream'; event: AgentRunStreamEvent }
-  | { type: 'snapshots'; snapshots: AgentRunSnapshot[] }
-  | { type: 'finalize'; rootIds: string[] }
-  | { type: 'messages'; triggerMessageIds: string[] }
+  | {
+      type: 'snapshots'
+      snapshots: AgentRunSnapshot[]
+      /** activeOnly 快照：在请求发起前已存在但未出现在结果中的活跃运行，视为已结束。 */
+      activeOnly?: boolean
+      knownRunIds?: string[]
+    }
+  | {
+      type: 'plans'
+      plans: AgentPlan[]
+      /** 拉取会话全部非空计划时，请求前存在但结果缺失的 Agent 计划可能已被清空。 */
+      knownAgentIds?: string[]
+    }
+  | { type: 'plan'; plan: AgentPlan }
   | { type: 'reset' }
 
 const EMPTY_STATE: AgentRunsState = {
   runs: {},
-  finalizedRoots: {},
-  visibleTriggers: {},
-  resyncToken: 0,
+  plans: {},
 }
 
 export function initialAgentRunsState(): AgentRunsState {
   return EMPTY_STATE
 }
 
-const STATUSES: readonly AgentRunStatus[] = [
+const RUN_STATUSES: readonly AgentRunStatus[] = [
   'RUNNING',
   'CANCELLING',
   'CANCELLED',
   'SUCCEEDED',
   'FAILED',
 ]
+
+const STEP_STATUSES: readonly ExecutionStepStatus[] = [
+  'RUNNING',
+  'SUCCEEDED',
+  'FAILED',
+  'CANCELLED',
+  'UNKNOWN',
+]
+
+const PLAN_STEP_STATUSES: readonly PlanStepStatus[] = ['PENDING', 'IN_PROGRESS', 'COMPLETED']
 
 type Json = Record<string, unknown>
 
@@ -101,414 +76,372 @@ function asRecord(value: unknown): Json | null {
     : null
 }
 
-function text(record: Json, key: string): string | null {
+function requiredText(record: Json, key: string): string | null {
   const value = record[key]
   return typeof value === 'string' && value ? value : null
 }
 
 function optionalText(record: Json, key: string): string | null {
   const value = record[key]
-  return typeof value === 'string' ? value : null
+  return typeof value === 'string' && value ? value : null
 }
 
-/** 契约要求的整数必须真的存在、是整数且非负；坏值整条事件丢弃，不默认成 0。 */
 function readInteger(record: Json, key: string): number | null {
   const value = record[key]
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null
 }
 
-function status(record: Json): AgentRunStatus | null {
-  const value = record.status
-  return STATUSES.find((item) => item === value) ?? null
+function readNumberOrZero(record: Json, key: string): number {
+  const value = record[key]
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0
 }
 
-/** 事件字段按契约校验一次；缺必要字段的事件直接丢弃，不让残缺数据进状态。 */
-function readEventBase(value: unknown): AgentRunEventBase | null {
+function readRunStatus(record: Json): AgentRunStatus | null {
+  const value = record.status
+  return RUN_STATUSES.find((item) => item === value) ?? null
+}
+
+function readStepStatus(record: Json): ExecutionStepStatus | null {
+  const value = record.status
+  return STEP_STATUSES.find((item) => item === value) ?? null
+}
+
+function readPlanStepStatus(record: Json): PlanStepStatus | null {
+  const value = record.status
+  return PLAN_STEP_STATUSES.find((item) => item === value) ?? null
+}
+
+function readWorkspace(value: unknown): RunWorkspace | null {
   const record = asRecord(value)
   if (!record) return null
-  const runId = text(record, 'runId')
-  const rootRunId = text(record, 'rootRunId')
-  const projectId = text(record, 'projectId')
-  const topicId = text(record, 'topicId')
-  const agentId = text(record, 'agentId')
-  const triggerMessageId = text(record, 'triggerMessageId')
-  const runStatus = status(record)
-  const round = readInteger(record, 'round')
-  if (
-    !runId ||
-    !rootRunId ||
-    !projectId ||
-    !topicId ||
-    !agentId ||
-    !triggerMessageId ||
-    !runStatus ||
-    round === null
-  )
+  const workspaceId = requiredText(record, 'workspaceId')
+  const name = requiredText(record, 'name')
+  if (!workspaceId || !name) return null
+  return {
+    workspaceId,
+    name,
+    isDefault: record.isDefault === true,
+  }
+}
+
+function readExecutionSteps(value: unknown): ExecutionStep[] {
+  if (!Array.isArray(value)) return []
+  const steps: ExecutionStep[] = []
+  for (const item of value) {
+    const record = asRecord(item)
+    if (!record) continue
+    const stepId = requiredText(record, 'stepId')
+    const sequence = readInteger(record, 'sequence')
+    const summary = requiredText(record, 'summary')
+    const status = readStepStatus(record)
+    const startedAt = requiredText(record, 'startedAt')
+    if (!stepId || sequence === null || !summary || !status || !startedAt) continue
+    steps.push({
+      stepId,
+      sequence,
+      summary,
+      status,
+      fromSubagent: record.fromSubagent === true,
+      startedAt,
+      finishedAt: optionalText(record, 'finishedAt'),
+    })
+  }
+  return steps.sort((left, right) => left.sequence - right.sequence)
+}
+
+function readPlanSteps(value: unknown): PlanStep[] {
+  if (!Array.isArray(value)) return []
+  const steps: PlanStep[] = []
+  for (const item of value) {
+    const record = asRecord(item)
+    if (!record) continue
+    const content = requiredText(record, 'content')
+    const status = readPlanStepStatus(record)
+    if (!content || !status) continue
+    steps.push({ content, status })
+  }
+  return steps
+}
+
+function readRun(value: unknown): AgentRun | null {
+  const record = asRecord(value)
+  if (!record) return null
+  // 只接受根运行（parentRunId == null）；子 Agent 不单独占工作条。
+  if (record.parentRunId !== null && record.parentRunId !== undefined) return null
+  const runId = requiredText(record, 'runId')
+  const rootRunId = requiredText(record, 'rootRunId')
+  const projectId = requiredText(record, 'projectId')
+  const topicId = requiredText(record, 'topicId')
+  const agentId = requiredText(record, 'agentId')
+  const status = readRunStatus(record)
+  const revision = readInteger(record, 'revision')
+  const createdAt = requiredText(record, 'createdAt')
+  if (!runId || !rootRunId || !projectId || !topicId || !agentId || !status || revision === null || !createdAt)
     return null
+
+  const terminal = isTerminalStatus(status)
+  const planAdopted = !terminal && record.planAdopted === true
+  const canCancel = typeof record.canCancel === 'boolean' ? record.canCancel : undefined
+
   return {
     runId,
-    parentRunId: optionalText(record, 'parentRunId'),
+    parentRunId: null,
     rootRunId,
     projectId,
     topicId,
     agentId,
-    triggerMessageId,
-    status: runStatus,
-    round,
-  }
-}
-
-function readSegments(value: unknown): AgentRunSegment[] {
-  if (!Array.isArray(value)) return []
-  const segments: AgentRunSegment[] = []
-  for (const item of value) {
-    const record = asRecord(item)
-    if (!record) continue
-    const segmentText = optionalText(record, 'text')
-    const round = readInteger(record, 'round')
-    if (segmentText === null || round === null) continue
-    segments.push({ round, text: segmentText })
-  }
-  return segments
-}
-
-function readSnapshot(value: unknown): AgentRunSnapshot | null {
-  const base = readEventBase(value)
-  const record = asRecord(value)
-  if (!base || !record) return null
-  const seq = readInteger(record, 'seq')
-  const revision = readInteger(record, 'revision')
-  if (seq === null || revision === null) return null
-  return {
-    ...base,
-    seq,
+    agentName: optionalText(record, 'agentName') ?? 'Agent',
+    agentAvatarUrl: optionalText(record, 'agentAvatarUrl'),
+    triggerMessageId: optionalText(record, 'triggerMessageId'),
+    createdBy: optionalText(record, 'createdBy') ?? '',
+    canCancel,
+    status,
+    failureCode: optionalText(record, 'failureCode'),
+    round: readInteger(record, 'round') ?? 0,
+    rounds: readInteger(record, 'rounds') ?? 0,
+    promptTokens: readNumberOrZero(record, 'promptTokens'),
+    cachedTokens: readNumberOrZero(record, 'cachedTokens'),
+    cacheHitRate: readNumberOrZero(record, 'cacheHitRate'),
     revision,
-    segments: readSegments(record.segments),
-    activity: optionalText(record, 'activity'),
+    activity: terminal ? null : optionalText(record, 'activity'),
+    planAdopted,
+    currentPlanStep: planAdopted ? optionalText(record, 'currentPlanStep') : null,
+    planCompletedCount: planAdopted ? (readInteger(record, 'planCompletedCount') ?? 0) : 0,
+    planTotalCount: planAdopted ? (readInteger(record, 'planTotalCount') ?? 0) : 0,
+    workspace: terminal ? null : readWorkspace(record.workspace),
+    steps: terminal ? [] : readExecutionSteps(record.steps),
     result: optionalText(record, 'result'),
-    createdAt: optionalText(record, 'createdAt'),
+    createdAt,
+    finishedAt: optionalText(record, 'finishedAt'),
   }
 }
 
-/** REST 快照入口：整体形状不对就报错（可见的失败），个别坏条目跳过。 */
+function readPlan(value: unknown): AgentPlan | null {
+  const record = asRecord(value)
+  if (!record) return null
+  const projectId = requiredText(record, 'projectId')
+  const topicId = requiredText(record, 'topicId')
+  const agentId = requiredText(record, 'agentId')
+  const revision = readInteger(record, 'revision')
+  if (!projectId || !topicId || !agentId || revision === null) return null
+  const steps = readPlanSteps(record.steps)
+  const completedCount =
+    readInteger(record, 'completedCount') ?? steps.filter((step) => step.status === 'COMPLETED').length
+  const totalCount = readInteger(record, 'totalCount') ?? steps.length
+  return {
+    projectId,
+    topicId,
+    agentId,
+    agentName: optionalText(record, 'agentName') ?? 'Agent',
+    agentAvatarUrl: optionalText(record, 'agentAvatarUrl'),
+    steps,
+    completedCount,
+    totalCount,
+    revision,
+    updatedAt: optionalText(record, 'updatedAt'),
+  }
+}
+
+/** REST 运行快照入口：整体形状不对抛错，个别坏条目跳过。 */
 export function parseAgentRunSnapshots(value: unknown): AgentRunSnapshot[] {
   if (!Array.isArray(value)) throw new Error('Agent 运行快照格式不正确')
-  return value.map(readSnapshot).filter((item): item is AgentRunSnapshot => item !== null)
+  return value.map(readRun).filter((item): item is AgentRunSnapshot => item !== null)
+}
+
+/** REST 会话计划列表入口。 */
+export function parseAgentPlans(value: unknown): AgentPlan[] {
+  if (!Array.isArray(value)) throw new Error('Agent 计划列表格式不正确')
+  return value.map(readPlan).filter((item): item is AgentPlan => item !== null)
+}
+
+/** REST 单个 Agent 计划入口。 */
+export function parseAgentPlan(value: unknown): AgentPlan {
+  const plan = readPlan(value)
+  if (!plan) throw new Error('Agent 计划格式不正确')
+  return plan
 }
 
 /**
- * WS 帧入口：type 为帧类型，payload 为已解析的 JSON 对象。
- * 返回 null 表示这条帧无法使用，调用方忽略即可。
+ * WS 帧入口：只处理 agent-run.updated 与 agent-plan.updated。
+ * 已移除的 agent-run.delta 与其它未知帧一律忽略。
  */
 export function parseAgentRunFrame(type: string, payload: unknown): AgentRunStreamEvent | null {
-  const record = asRecord(payload)
-  if (!record) return null
-  // 可选：服务端在连接建立后补推完整快照。
-  if (type === 'agent-run.snapshot') {
-    const run = readSnapshot(asRecord(record.run))
-    return run ? { kind: 'snapshot', run } : null
-  }
-  const run = readEventBase(record)
-  if (!run) return null
   if (type === 'agent-run.updated') {
-    const revision = readInteger(record, 'revision')
-    if (revision === null) return null
-    return {
-      kind: 'updated',
-      run,
-      revision,
-      activity: optionalText(record, 'activity'),
-      clearText: record.clearText === true,
-    }
+    const run = readRun(payload)
+    return run ? { kind: 'run.updated', run } : null
   }
-  if (type === 'agent-run.delta') {
-    const deltaText = optionalText(record, 'text')
-    const seq = readInteger(record, 'seq')
-    const revision = readInteger(record, 'revision')
-    if (deltaText === null || seq === null || revision === null) return null
-    return { kind: 'delta', run, revision, seq, text: deltaText }
+  if (type === 'agent-plan.updated') {
+    const plan = readPlan(payload)
+    return plan ? { kind: 'plan.updated', plan } : null
   }
-  // 工具明细不再下发：tool-* 等未知帧一律忽略。
   return null
 }
 
-function fromSnapshot(snapshot: AgentRunSnapshot, overrides: Partial<AgentRun> = {}): AgentRun {
-  return {
-    runId: snapshot.runId,
-    parentRunId: snapshot.parentRunId,
-    rootRunId: snapshot.rootRunId,
-    projectId: snapshot.projectId,
-    topicId: snapshot.topicId,
-    agentId: snapshot.agentId,
-    triggerMessageId: snapshot.triggerMessageId,
-    status: snapshot.status,
-    round: snapshot.round,
-    segments: snapshot.segments,
-    activity: snapshot.activity,
-    result: snapshot.result,
-    lastSeq: snapshot.seq,
-    revision: snapshot.revision,
-    createdAt: snapshot.createdAt,
-    ...overrides,
-  }
-}
-
-function fromEvent(
-  run: AgentRunEventBase,
-  revision: number,
-  activity: string | null = null,
-): AgentRun {
-  return {
-    runId: run.runId,
-    parentRunId: run.parentRunId,
-    rootRunId: run.rootRunId,
-    projectId: run.projectId,
-    topicId: run.topicId,
-    agentId: run.agentId,
-    triggerMessageId: run.triggerMessageId,
-    status: run.status,
-    round: run.round,
-    segments: [],
-    activity,
-    result: null,
-    lastSeq: 0,
-    revision,
-    createdAt: null,
-  }
-}
-
-function withRun(state: AgentRunsState, run: AgentRun): AgentRunsState {
-  return { ...state, runs: { ...state.runs, [run.runId]: run } }
-}
-
-/** 只有服务端新版本才能改状态/动态文案；正文由 delta.seq 单独排序。 */
-function isStale(existing: AgentRun, revision: number | null): boolean {
-  return revision !== null && revision < existing.revision
-}
-
-/** 子运行续接：只有 child 能以更高 round 从终态恢复，恢复时旧临时段作废。 */
-function resumes(existing: AgentRun, status: AgentRunStatus, round: number): boolean {
-  return status === 'RUNNING' && existing.parentRunId !== null && round > existing.round
-}
-
-/** clearText：服务端在工具开始前作废当轮过渡文字，前端同步丢弃该轮分段。 */
-function clearRound(segments: AgentRunSegment[], round: number): AgentRunSegment[] {
-  return segments.filter((segment) => segment.round !== round)
-}
-
-function applyUpdated(
-  state: AgentRunsState,
-  event: AgentRunStreamEvent & { kind: 'updated' },
-): AgentRunsState {
-  const { run: source, revision, activity, clearText } = event
-  if (state.finalizedRoots[source.rootRunId]) return state
-  const existing = state.runs[source.runId]
-  if (!existing) {
-    // 未知的终态运行不建气泡：刷新后由数据库里的最终消息 / 快照结果呈现。
-    if (isTerminalStatus(source.status)) return state
-    return withRun(state, fromEvent(source, revision, activity))
-  }
-  // root 结束后服务端清空进程内计数器，DB 终态的 revision 可能比本地更小；
-  // root 终态是最终状态，必须接受（child 仍按 revision 防旧终态盖续接）。
-  const acceptingTerminalRoot = existing.parentRunId === null && isTerminalStatus(source.status)
-  if (!acceptingTerminalRoot && isStale(existing, revision)) return state
-  const nextRevision = Math.max(existing.revision, revision)
-  if (isTerminalStatus(existing.status)) {
-    // 终态粘滞：迟到的 RUNNING 不能复活（包括 round=0 的旧快照/事件）。
-    if (!resumes(existing, source.status, source.round)) return state
-    return withRun(state, {
-      ...existing,
-      status: 'RUNNING',
-      round: source.round,
-      segments: [],
-      activity,
-      result: null,
-      revision: nextRevision,
-    })
-  }
-  const round = Math.max(existing.round, source.round)
-  const segments = clearText ? clearRound(existing.segments, source.round) : existing.segments
-  if (source.status === 'CANCELLING')
-    return withRun(state, {
-      ...existing,
-      status: 'CANCELLING',
-      round,
-      segments,
-      activity,
-      revision: nextRevision,
-    })
-  if (!isTerminalStatus(source.status))
-    return withRun(state, {
-      ...existing,
-      status: 'RUNNING',
-      round,
-      segments,
-      activity,
-      revision: nextRevision,
-    })
-  return withRun(state, {
-    ...existing,
-    status: source.status,
-    round,
-    segments,
-    // 终态不再有动态状态文案。
-    activity: null,
-    revision: nextRevision,
-  })
-}
-
-function applySnapshot(state: AgentRunsState, snapshot: AgentRunSnapshot): AgentRunsState {
-  const existing = state.runs[snapshot.runId]
-  if (!existing) {
-    if (isTerminalStatus(snapshot.status)) {
-      // 刷新/服务重启：后端只把残留运行标 FAILED，不一定补最终消息。
-      // 只给触发消息在当前消息列表里、又没有最终消息的终态运行建气泡。
-      if (!state.visibleTriggers[snapshot.triggerMessageId]) return state
-      if (!snapshot.result && !snapshot.segments.length) return state
-      if (snapshot.parentRunId && !state.runs[snapshot.parentRunId]) return state
+/** 合并执行步骤：按 stepId 去重，已结束步骤不得被迟到事件回退回 RUNNING。 */
+function mergeSteps(existing: ExecutionStep[], incoming: ExecutionStep[]): ExecutionStep[] {
+  const merged = new Map<string, ExecutionStep>()
+  for (const step of existing) merged.set(step.stepId, step)
+  for (const step of incoming) {
+    const prev = merged.get(step.stepId)
+    if (!prev) {
+      merged.set(step.stepId, step)
+      continue
     }
-    return withRun(state, fromSnapshot(snapshot))
-  }
-  // root 的 DB 终态不受本地 revision 限制（结束后进程内 revision 归 0），只用来收尾：
-  // 保留已流式收到的正文，动态状态文案随终态清空。
-  const acceptingTerminalRoot = existing.parentRunId === null && isTerminalStatus(snapshot.status)
-  if (!acceptingTerminalRoot && isStale(existing, snapshot.revision)) return state
-  const revision = Math.max(existing.revision, snapshot.revision)
-  if (isTerminalStatus(existing.status)) {
-    if (resumes(existing, snapshot.status, snapshot.round))
-      return withRun(
-        state,
-        fromSnapshot(snapshot, {
-          status: 'RUNNING',
-          segments: [],
-          result: null,
-          lastSeq: Math.max(existing.lastSeq, snapshot.seq),
-          revision,
-        }),
-      )
-    // 终态快照的 segments 通常已被服务端清理；保留已流式收到的正文并补结果。
-    return withRun(state, {
-      ...existing,
-      result: snapshot.result ?? existing.result,
-      segments: existing.segments.length ? existing.segments : snapshot.segments,
-      activity: null,
-      lastSeq: Math.max(existing.lastSeq, snapshot.seq),
-      revision,
+    if (isTerminalStepStatus(prev.status) && step.status === 'RUNNING') {
+      continue
+    }
+    merged.set(step.stepId, {
+      ...prev,
+      ...step,
+      finishedAt: step.finishedAt ?? prev.finishedAt,
     })
   }
-  if (isTerminalStatus(snapshot.status))
-    return withRun(
-      state,
-      fromSnapshot(snapshot, {
-        round: Math.max(existing.round, snapshot.round),
-        segments: snapshot.segments.length ? snapshot.segments : existing.segments,
-        activity: null,
-        lastSeq: Math.max(existing.lastSeq, snapshot.seq),
-        result: snapshot.result ?? existing.result,
-        revision,
-      }),
-    )
-  // 旧 REST 快照可能晚于更新的 delta 到达：seq 不前进就只合状态，不覆盖正文。
-  const fresher = snapshot.seq >= existing.lastSeq
-  return withRun(
-    state,
-    fromSnapshot(snapshot, {
-      round: Math.max(existing.round, snapshot.round),
-      segments: fresher ? snapshot.segments : existing.segments,
-      // 旧 seq 只限制正文覆盖；动态文案随 revision 合并，和旧实现的工具历史一致。
-      activity: snapshot.activity,
-      lastSeq: fresher ? snapshot.seq : existing.lastSeq,
-      revision,
-    }),
+  return [...merged.values()].sort(
+    (left, right) => left.sequence - right.sequence || left.stepId.localeCompare(right.stepId),
   )
 }
 
-function appendText(run: AgentRun, round: number, text: string): AgentRunSegment[] {
-  const index = run.segments.findIndex((segment) => segment.round === round)
-  if (index < 0) return [...run.segments, { round, text }]
-  return run.segments.map((segment, at) =>
-    at === index ? { ...segment, text: segment.text + text } : segment,
-  )
-}
-
-function applyDelta(state: AgentRunsState, event: AgentRunStreamEvent & { kind: 'delta' }) {
-  if (state.finalizedRoots[event.run.rootRunId]) return state
-  const existing = state.runs[event.run.runId]
-  if (existing) {
-    if (isTerminalStatus(existing.status)) return state
-    // 每次 delta flush 都推进 revision；不大于本地就是重复/迟到投递，直接丢。
-    if (event.revision <= existing.revision) return state
+function applyRun(state: AgentRunsState, incoming: AgentRun): AgentRunsState {
+  const existing = state.runs[incoming.runId]
+  if (!existing) {
+    return { ...state, runs: { ...state.runs, [incoming.runId]: incoming } }
   }
-  const run = existing ?? fromEvent(event.run, event.revision)
-  if (event.seq <= run.lastSeq) return state
-  if (event.seq > run.lastSeq + 1)
-    // 跳号：不拼接，等快照整体替换；lastSeq 保持不动。
-    return { ...state, resyncToken: state.resyncToken + 1 }
-  // delta 里的 RUNNING 不能把已经开始的停止覆盖回去；CANCELLING 要保留到终态。
-  const nextStatus: AgentRunStatus = isTerminalStatus(event.run.status)
-    ? event.run.status
-    : event.run.status === 'CANCELLING' || run.status === 'CANCELLING'
-      ? 'CANCELLING'
-      : 'RUNNING'
-  return withRun(state, {
-    ...run,
-    status: nextStatus,
-    round: Math.max(run.round, event.run.round),
-    segments: event.text ? appendText(run, event.run.round, event.text) : run.segments,
-    lastSeq: event.seq,
-    revision: event.revision,
-  })
+  // 已终态运行不得被迟到事件回退为 RUNNING / CANCELLING。
+  if (isTerminalStatus(existing.status) && !isTerminalStatus(incoming.status)) {
+    return state
+  }
+  const acceptingTerminal = !isTerminalStatus(existing.status) && isTerminalStatus(incoming.status)
+  if (!acceptingTerminal && incoming.revision < existing.revision) {
+    return state
+  }
+  if (!acceptingTerminal && incoming.revision === existing.revision) {
+    // 相同版本仅在 REST 补全 canCancel 时更新，避免重复事件抖动。
+    if (incoming.canCancel !== undefined && existing.canCancel === undefined) {
+      return {
+        ...state,
+        runs: { ...state.runs, [incoming.runId]: { ...existing, canCancel: incoming.canCancel } },
+      }
+    }
+    return state
+  }
+
+  const terminal = isTerminalStatus(incoming.status)
+  const next: AgentRun = {
+    ...incoming,
+    canCancel: incoming.canCancel ?? existing.canCancel,
+    revision: Math.max(existing.revision, incoming.revision),
+    activity: terminal ? null : incoming.activity,
+    workspace: terminal ? null : incoming.workspace,
+    steps: terminal ? [] : mergeSteps(existing.steps, incoming.steps),
+    planAdopted: terminal ? false : incoming.planAdopted,
+    currentPlanStep: terminal ? null : incoming.currentPlanStep,
+    planCompletedCount: terminal ? 0 : incoming.planCompletedCount,
+    planTotalCount: terminal ? 0 : incoming.planTotalCount,
+  }
+  return { ...state, runs: { ...state.runs, [incoming.runId]: next } }
 }
 
-/**
- * 最终消息到达：只封存根运行，丢弃后续迟到事件。
- * 运行记录本身保留到列表刷新，避免同一根运行在交接瞬间重复出现。
- */
-function finalize(state: AgentRunsState, rootIds: string[]): AgentRunsState {
-  const pending = rootIds.filter((rootId) => !state.finalizedRoots[rootId])
-  if (!pending.length) return state
-  const finalizedRoots = { ...state.finalizedRoots }
-  for (const rootId of pending) finalizedRoots[rootId] = true
-  return { ...state, finalizedRoots }
+function applySnapshots(
+  state: AgentRunsState,
+  snapshots: AgentRunSnapshot[],
+  activeOnly?: boolean,
+  knownRunIds?: string[],
+): AgentRunsState {
+  let next = snapshots.reduce(applyRun, state)
+  if (!activeOnly) return next
+
+  const activeIds = new Set(snapshots.map((item) => item.runId))
+  const candidates = knownRunIds ? new Set(knownRunIds) : null
+  let changed = false
+  const runs = { ...next.runs }
+  for (const run of Object.values(runs)) {
+    if (isTerminalStatus(run.status)) continue
+    if (activeIds.has(run.runId)) continue
+    if (candidates && !candidates.has(run.runId)) continue
+    changed = true
+    runs[run.runId] = {
+      ...run,
+      status: 'SUCCEEDED',
+      activity: null,
+      workspace: null,
+      steps: [],
+      planAdopted: false,
+      currentPlanStep: null,
+      planCompletedCount: 0,
+      planTotalCount: 0,
+    }
+  }
+  return changed ? { ...next, runs } : next
 }
 
-function setVisibleTriggers(state: AgentRunsState, triggerMessageIds: string[]): AgentRunsState {
-  const next: Record<string, true> = {}
-  for (const id of triggerMessageIds) next[id] = true
-  const known = Object.keys(state.visibleTriggers)
-  if (known.length === triggerMessageIds.length && known.every((id) => next[id])) return state
-  return { ...state, visibleTriggers: next }
+function applyPlan(state: AgentRunsState, incoming: AgentPlan): AgentRunsState {
+  const existing = state.plans[incoming.agentId]
+  if (existing && existing.revision > 0 && incoming.revision < existing.revision) {
+    return state
+  }
+  return {
+    ...state,
+    plans: {
+      ...state.plans,
+      [incoming.agentId]: incoming,
+    },
+  }
+}
+
+function applyPlans(
+  state: AgentRunsState,
+  plans: AgentPlan[],
+  knownAgentIds?: string[],
+): AgentRunsState {
+  let next = plans.reduce(applyPlan, state)
+  if (!knownAgentIds?.length) return next
+  const present = new Set(plans.map((plan) => plan.agentId))
+  let changed = false
+  const updatedPlans = { ...next.plans }
+  for (const agentId of knownAgentIds) {
+    if (present.has(agentId)) continue
+    const existing = updatedPlans[agentId]
+    if (!existing || existing.steps.length === 0) continue
+    changed = true
+    updatedPlans[agentId] = {
+      ...existing,
+      steps: [],
+      completedCount: 0,
+      totalCount: 0,
+    }
+  }
+  return changed ? { ...next, plans: updatedPlans } : next
 }
 
 export function agentRunsReducer(state: AgentRunsState, action: AgentRunsAction): AgentRunsState {
   switch (action.type) {
-    case 'stream': {
-      const { event } = action
-      if (event.kind === 'snapshot') return applySnapshot(state, event.run)
-      if (event.kind === 'updated') return applyUpdated(state, event)
-      return applyDelta(state, event)
-    }
+    case 'stream':
+      return action.event.kind === 'run.updated'
+        ? applyRun(state, action.event.run)
+        : applyPlan(state, action.event.plan)
     case 'snapshots':
-      // 先处理根运行，子运行才可能挂到刚恢复的父运行下。
-      return [...action.snapshots]
-        .sort(
-          (left, right) => Number(Boolean(left.parentRunId)) - Number(Boolean(right.parentRunId)),
-        )
-        .reduce(applySnapshot, state)
-    case 'finalize':
-      return finalize(state, action.rootIds)
-    case 'messages':
-      return setVisibleTriggers(state, action.triggerMessageIds)
+      return applySnapshots(state, action.snapshots, action.activeOnly, action.knownRunIds)
+    case 'plans':
+      return applyPlans(state, action.plans, action.knownAgentIds)
+    case 'plan':
+      return applyPlan(state, action.plan)
     case 'reset':
       return EMPTY_STATE
   }
 }
 
-/** 稳定顺序：runId 是自增数字字符串；child 由调用方按 parentRunId 嵌套。 */
+function compareRunOrder(left: AgentRun, right: AgentRun): number {
+  const a = Number(left.runId)
+  const b = Number(right.runId)
+  return Number.isFinite(a) && Number.isFinite(b) ? a - b : left.runId.localeCompare(right.runId)
+}
+
+/** 所有已知根运行，按 runId 升序稳定输出。 */
 export function listAgentRuns(state: AgentRunsState): AgentRun[] {
-  return Object.values(state.runs).sort((left, right) => {
-    const a = Number(left.runId)
-    const b = Number(right.runId)
-    return Number.isFinite(a) && Number.isFinite(b) ? a - b : left.runId.localeCompare(right.runId)
-  })
+  return Object.values(state.runs).sort(compareRunOrder)
+}
+
+/** 仅返回仍在工作中的根运行（RUNNING / CANCELLING），供工作状态条和成员状态展示。 */
+export function listActiveRuns(state: AgentRunsState): AgentRun[] {
+  return listAgentRuns(state).filter((run) => !isTerminalStatus(run.status))
 }

@@ -1,4 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  cancelAgentRun,
+  fetchAgentPlan,
+  fetchAgentPlans,
+  fetchAgentRunSnapshots,
+} from '@/features/agent-runs'
 import { agentApi } from './agent'
 import { chatApi } from './chat'
 import { repositoriesApi } from './repositories'
@@ -69,5 +75,41 @@ describe('current backend contracts', () => {
         body: JSON.stringify({ installationId: 'i1', repositoryId: 123 }),
       }),
     )
+  })
+
+  it('aligns #61 agent-runs activeOnly, run cancel, and agent-plans endpoints', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/agent-runs/9001/cancel')) return response({ cancelledRuns: 1 })
+      if (url.includes('/agent-plans/7')) {
+        return response({
+          projectId: 'p1',
+          topicId: 'g1',
+          agentId: '7',
+          agentName: '小助手',
+          agentAvatarUrl: null,
+          steps: [],
+          completedCount: 0,
+          totalCount: 0,
+          revision: 0,
+          updatedAt: null,
+        })
+      }
+      return response([])
+    })
+
+    await fetchAgentRunSnapshots('p1', 'g1')
+    expect(spy.mock.calls[0]?.[0]).toBe('/api/projects/p1/agent-runs?topicId=g1&activeOnly=true')
+
+    expect(await cancelAgentRun('p1', '9001')).toEqual({ cancelledRuns: 1 })
+    expect(spy.mock.calls[1]?.[0]).toBe('/api/projects/p1/agent-runs/9001/cancel')
+    expect(spy.mock.calls[1]?.[1]).toEqual(expect.objectContaining({ method: 'POST' }))
+
+    await fetchAgentPlans('p1', 'g1')
+    expect(spy.mock.calls[2]?.[0]).toBe('/api/projects/p1/agent-plans?topicId=g1')
+
+    const single = await fetchAgentPlan('p1', 'g1', '7')
+    expect(spy.mock.calls[3]?.[0]).toBe('/api/projects/p1/agent-plans/7?topicId=g1')
+    expect(single.steps).toEqual([])
   })
 })

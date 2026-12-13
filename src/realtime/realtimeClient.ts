@@ -120,8 +120,8 @@ export function dispatchRealtimeFrame(frame: RealtimeFrame): void {
   if (!projectId) return
   const topicId =
     frame.topicId || (typeof frame.payload.topicId === 'string' ? frame.payload.topicId : null)
-  if (type.startsWith('agent-run.')) {
-    // Agent 运行帧按群分发：只有同一 projectId + topicId 的订阅者收得到。
+  if (type.startsWith('agent-run.') || type.startsWith('agent-plan.')) {
+    // Agent 运行与计划帧按会话分发：只有同一 projectId + topicId 的订阅者收得到，不产生消息或通知刷新。
     if (topicId) for (const listener of agentRunFrameListeners) listener(frame, { projectId, topicId })
     return
   }

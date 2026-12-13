@@ -5,7 +5,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { chatApi } from '@/api/chat'
 import { projectApi } from '@/api/project'
 import { useAuth } from '@/context/AuthContext'
-import { useAgentRuns } from '@/features/agent-runs'
+import { cancelAgentRun, useAgentRuns, type AgentRun } from '@/features/agent-runs'
+import { subscribeRealtimeReconnect } from '@/realtime/realtimeClient'
 import { formatApiError } from '@/utils/formatApiError'
 import type { Page } from '@/types/api'
 import {
@@ -19,7 +20,13 @@ import type { InfiniteData } from '@tanstack/react-query'
 import { chatKeys, mergeChatMessages, useChatMessages } from './useChatMessages'
 import { ChatComposer, type ChatComposerHandle } from './ChatComposer'
 import { ChatMessageList } from './ChatMessageList'
-import { agentRunStates, groupRunsByRoot, stoppableRuns } from './agentRunRows'
+import {
+  agentRunStates,
+  buildWorkBarRuns,
+  canStopRun,
+  type AgentPlanTarget,
+} from './agentRunRows'
+import { AgentRunPanel } from './AgentRunPanel'
 import { RunStopBar } from './RunStopBar'
 import { TopicMembersDialog } from './TopicMembersDialog'
 import { MembersPanel } from './MembersPanel'
@@ -31,10 +38,7 @@ const AttachmentPreviewLazy = lazy(async () => ({
 }))
 
 /**
- * 聊天工作区：话题列（由页面传入）+ 消息画布 + 话题成员侧栏。
- * Agent 的动态状态与流式回复都落在 Agent 消息行里，不再挂在触发消息下方。
- * 停止按钮钉在输入坞上方（RunStopBar），不跟着对话流滚动。
- * 输入、历史消息、运行状态各自独立，打字不会重渲染消息列表。
+ * Topic 聊天工作区：左侧话题列 + 整条交付的消息画布 + 输入框上方工作状态条 + 右侧成员/运行计划面板。
  */
 export function ChatPanel({
   projectId,
@@ -52,22 +56,15 @@ export function ChatPanel({
   const [reply, setReply] = useState<ChatMessage | null>(null)
   const [preview, setPreview] = useState<ChatMessage | null>(null)
   const [membersOpen, setMembersOpen] = useState(false)
+  const [inspectedAgent, setInspectedAgent] = useState<AgentPlanTarget | null>(null)
+  const [planLoading, setPlanLoading] = useState(false)
+  const [planError, setPlanError] = useState<string | null>(null)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [targetId, setTargetId] = useState<string | null>(params.get('messageId'))
   const [readingLatest, setReadingLatest] = useState(true)
   const composerRef = useRef<ChatComposerHandle>(null)
   const membersButtonRef = useRef<HTMLButtonElement>(null)
   const topicId = group.id
-
-  const closeMembers = useCallback(() => {
-    setMembersOpen(false)
-    requestAnimationFrame(() => membersButtonRef.current?.focus())
-  }, [])
-
-  const toggleMembers = useCallback(() => {
-    if (membersOpen) closeMembers()
-    else setMembersOpen(true)
-  }, [closeMembers, membersOpen])
 
   const project = useQuery({
     queryKey: ['projects', projectId],
@@ -80,7 +77,8 @@ export function ChatPanel({
     enabled: Boolean(topicId),
   })
   const chat = useChatMessages(projectId, topicId, readingLatest)
-  const agentRuns = useAgentRuns({ projectId, topicId, messages: chat.messages })
+  const agentRuns = useAgentRuns({ projectId, topicId })
+  const { refresh: refreshRuns, refreshAgentPlan } = agentRuns
   const sendAsync = chat.send.mutateAsync
   const isAdmin = project.data?.role === 'PROJECT_ADMIN'
   const archived = project.data?.status === 'ARCHIVED'
@@ -103,10 +101,65 @@ export function ChatPanel({
   )
   const membersCount = members.data?.length ?? group.memberCount ?? 0
 
-  const stop = useMutation({
-    mutationFn: (item: ChatMessage) => chatApi.cancel(projectId, topicId, item.id),
+  const loadInspectedPlan = useCallback(
+    async (agentId: string) => {
+      setPlanLoading(true)
+      setPlanError(null)
+      try {
+        await refreshAgentPlan(agentId)
+      } catch (error) {
+        setPlanError(formatApiError(error))
+      } finally {
+        setPlanLoading(false)
+      }
+    },
+    [refreshAgentPlan],
+  )
+
+  const closeMembers = useCallback(() => {
+    setMembersOpen(false)
+    requestAnimationFrame(() => membersButtonRef.current?.focus())
+  }, [])
+
+  const closeRunPanel = useCallback(() => {
+    setInspectedAgent(null)
+    setPlanError(null)
+  }, [])
+
+  const toggleMembers = useCallback(() => {
+    if (membersOpen) {
+      closeMembers()
+    } else {
+      setInspectedAgent(null)
+      setMembersOpen(true)
+    }
+  }, [closeMembers, membersOpen])
+
+  const openAgentPanel = useCallback(
+    (target: AgentPlanTarget) => {
+      setMembersOpen(false)
+      setInspectedAgent(target)
+      void refreshRuns()
+      void loadInspectedPlan(target.agentId)
+    },
+    [refreshRuns, loadInspectedPlan],
+  )
+
+  const openRunPanel = useCallback(
+    (run: AgentRun) => {
+      openAgentPanel({
+        agentId: run.agentId,
+        agentName: run.agentName || agentNames.get(run.agentId) || 'Agent',
+        agentAvatarUrl: run.agentAvatarUrl,
+      })
+    },
+    [agentNames, openAgentPanel],
+  )
+
+  const stopRun = useMutation({
+    mutationFn: (run: AgentRun) => cancelAgentRun(projectId, run.runId),
     onSuccess: (result) =>
-      void message.success(result.cancelledRuns ? '已请求停止执行' : '这条消息的执行已结束'),
+      void message.success(result.cancelledRuns ? '已请求停止执行' : '当前运行已结束'),
     onError: (error) => void message.error(formatApiError(error)),
   })
   const stopAgent = useMutation({
@@ -144,26 +197,20 @@ export function ChatPanel({
     if (linkedMessageId && chat.query.isSuccess) void locate(linkedMessageId)
   }, [linkedMessageId, chat.query.isSuccess, locate])
 
+  const inspectedAgentId = inspectedAgent?.agentId ?? null
+  useEffect(() => {
+    if (!inspectedAgentId) return
+    return subscribeRealtimeReconnect(() => {
+      void loadInspectedPlan(inspectedAgentId)
+    })
+  }, [inspectedAgentId, loadInspectedPlan])
+
   const handleSend = useCallback((body: SendChatMessage) => sendAsync(body), [sendAsync])
-  const canStop = useCallback(
-    (item: ChatMessage) => item.senderId === user?.id || isAdmin,
-    [user?.id, isAdmin],
-  )
-  const handleStop = useCallback(
-    (item: ChatMessage) => {
-      if (canStop(item)) stop.mutate(item)
+  const handleStopRun = useCallback(
+    (run: AgentRun) => {
+      if (!stopRun.isPending && canStopRun(run, user?.id, isAdmin)) stopRun.mutate(run)
     },
-    [canStop, stop],
-  )
-  // 停止条只列还在跑、且自己有权停止的根运行；按钮钉在输入坞，不跟对话流走。
-  const runGroups = useMemo(() => groupRunsByRoot(agentRuns.runs), [agentRuns.runs])
-  const stoppable = useMemo(
-    () => stoppableRuns(chat.messages, runGroups, canStop, agentNames),
-    [chat.messages, runGroups, canStop, agentNames],
-  )
-  const memberAgentStates = useMemo(
-    () => agentRunStates(chat.messages, runGroups),
-    [chat.messages, runGroups],
+    [stopRun, user?.id, isAdmin],
   )
   const handleStopAgent = useCallback(
     (member: ChatMember) => {
@@ -171,6 +218,26 @@ export function ChatPanel({
     },
     [stopAgent],
   )
+
+  const workRuns = useMemo(
+    () =>
+      buildWorkBarRuns(agentRuns.runs, {
+        currentUserId: user?.id,
+        isProjectAdmin: isAdmin,
+        agentNames,
+      }),
+    [agentRuns.runs, user?.id, isAdmin, agentNames],
+  )
+  const memberAgentStates = useMemo(() => agentRunStates(agentRuns.runs), [agentRuns.runs])
+  const activeInspectedRun = useMemo(
+    () =>
+      inspectedAgent
+        ? (agentRuns.runs.find((run) => run.agentId === inspectedAgent.agentId) ?? null)
+        : null,
+    [agentRuns.runs, inspectedAgent],
+  )
+  const inspectedPlan = inspectedAgent ? (agentRuns.plans[inspectedAgent.agentId] ?? null) : null
+  const sidePanelOpen = membersOpen || Boolean(inspectedAgent)
 
   if (chat.query.isPending) {
     return (
@@ -269,8 +336,6 @@ export function ChatPanel({
             projectId={projectId}
             currentUserId={user?.id}
             participants={members.data}
-            runs={agentRuns.runs}
-            agentNames={agentNames}
             loading={false}
             hasMore={Boolean(chat.query.hasNextPage)}
             loadingOlder={chat.query.isFetchingNextPage}
@@ -281,6 +346,7 @@ export function ChatPanel({
             onPreview={setPreview}
             onLocate={(id) => void locate(id)}
             onMention={archived ? undefined : (member) => composerRef.current?.mention(member)}
+            onOpenAgentPlan={openAgentPanel}
           />
 
           <ChatComposer
@@ -296,21 +362,26 @@ export function ChatPanel({
             disabledHint={archived ? '项目已归档，恢复后可继续发送消息。' : undefined}
             dock={
               <RunStopBar
-                runs={stoppable}
-                stoppingTriggerId={stop.isPending ? stop.variables?.id : undefined}
-                onStop={handleStop}
+                runs={workRuns}
+                selectedRunId={activeInspectedRun?.runId ?? null}
+                stoppingRunId={stopRun.isPending ? stopRun.variables?.runId ?? null : null}
+                onSelect={openRunPanel}
+                onStop={handleStopRun}
               />
             }
           />
         </section>
       </main>
 
-      {membersOpen && (
+      {sidePanelOpen && (
         <button
           type="button"
           className="scrim scrim--panel"
           aria-label="关闭侧栏"
-          onClick={closeMembers}
+          onClick={() => {
+            if (membersOpen) closeMembers()
+            if (inspectedAgent) closeRunPanel()
+          }}
         />
       )}
 
@@ -327,6 +398,32 @@ export function ChatPanel({
           agentStates={memberAgentStates}
           stoppingAgentId={stopAgent.isPending ? stopAgent.variables?.id ?? null : null}
           onStopAgent={handleStopAgent}
+          onOpenAgentPlan={(member) =>
+            openAgentPanel({
+              agentId: member.id,
+              agentName: member.displayName,
+              agentAvatarUrl: member.avatarUrl ?? null,
+            })
+          }
+        />
+      ) : null}
+
+      {inspectedAgent ? (
+        <AgentRunPanel
+          agent={inspectedAgent}
+          activeRun={activeInspectedRun}
+          plan={inspectedPlan}
+          planLoading={planLoading}
+          planError={planError}
+          onRetryPlan={() => void loadInspectedPlan(inspectedAgent.agentId)}
+          canStop={
+            activeInspectedRun ? canStopRun(activeInspectedRun, user?.id, isAdmin) : false
+          }
+          stopping={
+            Boolean(activeInspectedRun && stopRun.isPending && stopRun.variables?.runId === activeInspectedRun.runId)
+          }
+          onStop={handleStopRun}
+          onClose={closeRunPanel}
         />
       ) : null}
 

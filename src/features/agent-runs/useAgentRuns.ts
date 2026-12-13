@@ -6,15 +6,14 @@ import {
   useRealtimeConnectionStatus,
   type RealtimeConnectionStatus,
 } from '@/realtime/realtimeClient'
-import type { ChatMessage } from '@/types/chat'
-import { fetchAgentRunSnapshots } from './agentRunsApi'
+import { fetchAgentPlan, fetchAgentPlans, fetchAgentRunSnapshots } from './agentRunsApi'
 import {
   agentRunsReducer,
   initialAgentRunsState,
-  listAgentRuns,
+  listActiveRuns,
   parseAgentRunFrame,
 } from './agentRunState'
-import { rootRunIdFromReply, type AgentRun, type AgentRunConnectionStatus } from './types'
+import type { AgentPlan, AgentRun, AgentRunConnectionStatus } from './types'
 
 /** WS 断开期间的快照兜底间隔；连接恢复后立即停止轮询。 */
 export const AGENT_RUN_POLL_INTERVAL_MS = 1000
@@ -22,30 +21,32 @@ export const AGENT_RUN_POLL_INTERVAL_MS = 1000
 export interface UseAgentRunsOptions {
   projectId: string
   topicId: string
-  /** 当前消息列表（含增量补齐）；只用于最终消息去重与触发消息可见性。 */
-  messages: ChatMessage[]
 }
 
 export interface UseAgentRunsResult {
-  /** 该群 root + child 运行的最新快照，按 runId 升序。 */
+  /** 当前会话仍在工作中的根运行（RUNNING / CANCELLING），按 runId 升序。 */
   runs: AgentRun[]
+  /** 当前会话内已知的 Agent 计划（按 agentId 索引）。 */
+  plans: Record<string, AgentPlan>
   connectionStatus: AgentRunConnectionStatus
   error: string | null
   retry: () => void
+  /** 重新同步活跃运行与当前会话计划（打开面板/手动刷新时调用）。 */
+  refresh: () => Promise<void>
+  /** 拉取单个 Agent 在当前会话的最新计划（空计划时返回空 steps）。 */
+  refreshAgentPlan: (agentId: string) => Promise<AgentPlan | null>
 }
 
-/** 快照拉取失败也要可见：delta 缺口后一直等不到快照时，界面不能假装正常。 */
 function snapshotFailureMessage(cause: unknown): string {
   if (cause instanceof ApiError) {
     if (cause.status === 401) return '登录已过期，请重新登录'
-    if (cause.status === 403) return '没有查看该群 Agent 运行的权限'
-    if (cause.status === 404) return '该群不存在或已不可访问'
+    if (cause.status === 403) return '没有查看该会话 Agent 运行的权限'
+    if (cause.status === 404) return '该会话不存在或已不可访问'
     return `获取 Agent 运行状态失败（HTTP ${cause.status}），正在自动重试`
   }
   return '获取 Agent 运行状态失败，正在自动重试'
 }
 
-/** 全局 WS 状态 → 运行流的连接状态（运行流与全局连接同生共死）。 */
 function connectionStatusOf(status: RealtimeConnectionStatus): AgentRunConnectionStatus {
   if (status === 'connected') return 'connected'
   if (status === 'connecting') return 'connecting'
@@ -54,61 +55,48 @@ function connectionStatusOf(status: RealtimeConnectionStatus): AgentRunConnectio
 }
 
 /**
- * 群级 Agent 运行流：挂载即拉一次快照，增量事件从全局 WebSocket 的
- * agent-run.* 帧来（按 projectId + topicId 过滤），快照与 delta 按 seq 合并。
- * WS 重连时重查快照补齐缺口；仅在 WS 断开期间每 1s 拉快照兜底。
+ * 会话级 Agent 运行与计划同步（Topic 与私聊共用）：
+ * - 挂载、重连或刷新时拉取 activeOnly 活跃根运行与当前会话计划；
+ * - 增量更新经全局 WebSocket 的 agent-run.updated / agent-plan.updated 推送；
+ * - 仅在 WS 断开期间以 1s 轮询兜底。
  */
-export function useAgentRuns({
-  projectId,
-  topicId,
-  messages,
-}: UseAgentRunsOptions): UseAgentRunsResult {
+export function useAgentRuns({ projectId, topicId }: UseAgentRunsOptions): UseAgentRunsResult {
   const [state, dispatch] = useReducer(agentRunsReducer, undefined, initialAgentRunsState)
   const [snapshotError, setSnapshotError] = useState<string | null>(null)
   const [retryNonce, setRetryNonce] = useState(0)
+  const stateRef = useRef(state)
+  stateRef.current = state
   const loadSnapshotRef = useRef<() => Promise<void>>(async () => {})
+  const abortRef = useRef<AbortController | null>(null)
   const realtimeStatus = useRealtimeConnectionStatus()
-
-  const triggerMessageIds = useMemo(() => messages.map((message) => message.id), [messages])
-  const completedRootIds = useMemo(
-    () =>
-      messages
-        .map((message) => rootRunIdFromReply(message.clientMessageId))
-        .filter((runId): runId is string => runId !== null),
-    [messages],
-  )
 
   useEffect(() => {
     dispatch({ type: 'reset' })
   }, [projectId, topicId])
 
   useEffect(() => {
-    dispatch({ type: 'messages', triggerMessageIds })
-  }, [triggerMessageIds])
-
-  useEffect(() => {
-    if (completedRootIds.length) dispatch({ type: 'finalize', rootIds: completedRootIds })
-  }, [completedRootIds])
-
-  // 增量跳号：由 reducer 计数通知，整体换成一次快照后继续。
-  useEffect(() => {
-    if (state.resyncToken) void loadSnapshotRef.current()
-  }, [state.resyncToken])
-
-  useEffect(() => {
     if (!projectId || !topicId) return
     let stopped = false
     let snapshotInFlight = false
     const snapshotAbort = new AbortController()
+    abortRef.current = snapshotAbort
 
     async function loadSnapshot(): Promise<void> {
       if (stopped || snapshotInFlight) return
       snapshotInFlight = true
+      const knownRunIds = Object.keys(stateRef.current.runs)
+      const knownAgentIds = Object.keys(stateRef.current.plans)
       try {
-        const snapshots = await fetchAgentRunSnapshots(projectId, topicId, snapshotAbort.signal)
+        const [snapshots, plans] = await Promise.all([
+          fetchAgentRunSnapshots(projectId, topicId, snapshotAbort.signal),
+          fetchAgentPlans(projectId, topicId, snapshotAbort.signal).catch(() => null),
+        ])
         if (stopped) return
         setSnapshotError(null)
-        dispatch({ type: 'snapshots', snapshots })
+        dispatch({ type: 'snapshots', snapshots, activeOnly: true, knownRunIds })
+        if (plans !== null) {
+          dispatch({ type: 'plans', plans, knownAgentIds })
+        }
       } catch (cause) {
         if (stopped || snapshotAbort.signal.aborted) return
         setSnapshotError(snapshotFailureMessage(cause))
@@ -118,14 +106,12 @@ export function useAgentRuns({
     }
     loadSnapshotRef.current = loadSnapshot
 
-    // 全局 WS 的群级运行帧：越界数据（别的项目/群）在入口丢一次。
     const unsubscribeFrames = subscribeAgentRunFrames((frame, target) => {
       if (stopped) return
       if (target.projectId !== projectId || target.topicId !== topicId) return
       const event = parseAgentRunFrame(frame.type, frame.payload)
       if (event) dispatch({ type: 'stream', event })
     })
-    // 重连后事件可能已丢：补一次快照，再继续吃增量帧。
     const unsubscribeReconnect = subscribeRealtimeReconnect(() => void loadSnapshot())
 
     setSnapshotError(null)
@@ -136,10 +122,10 @@ export function useAgentRuns({
       unsubscribeFrames()
       unsubscribeReconnect()
       snapshotAbort.abort()
+      if (abortRef.current === snapshotAbort) abortRef.current = null
     }
   }, [projectId, topicId, retryNonce])
 
-  // 兜底：只有 WS 未连接时轮询快照（mock 模式下没有 WS，也走这条路）。
   useEffect(() => {
     if (!projectId || !topicId || realtimeStatus === 'connected') return
     const timer = setInterval(() => void loadSnapshotRef.current(), AGENT_RUN_POLL_INTERVAL_MS)
@@ -151,12 +137,31 @@ export function useAgentRuns({
     setRetryNonce((value) => value + 1)
   }, [])
 
-  const runs = useMemo(() => listAgentRuns(state), [state])
+  const refresh = useCallback(async () => {
+    await loadSnapshotRef.current()
+  }, [])
+
+  const refreshAgentPlan = useCallback(
+    async (agentId: string): Promise<AgentPlan | null> => {
+      if (!projectId || !topicId || !agentId) return null
+      const signal = abortRef.current?.signal
+      const plan = await fetchAgentPlan(projectId, topicId, agentId, signal)
+      if (signal?.aborted) return null
+      dispatch({ type: 'plan', plan })
+      return plan
+    },
+    [projectId, topicId],
+  )
+
+  const runs = useMemo(() => listActiveRuns(state), [state])
 
   return {
     runs,
+    plans: state.plans,
     connectionStatus: connectionStatusOf(realtimeStatus),
     error: snapshotError,
     retry,
+    refresh,
+    refreshAgentPlan,
   }
 }

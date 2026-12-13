@@ -2,13 +2,11 @@ import { memo } from 'react'
 import { attachmentApi } from '@/api/attachment'
 import { AuthedImage } from '@/components/AuthedImage'
 import { chatMessageText, messageField, type ChatMember, type ChatMessage } from '@/types/chat'
-import { isTerminalStatus } from '@/features/agent-runs'
 import { Avatar, Icon, Tag } from '@/components/ui'
 import { formatSize } from '@/utils/formatSize'
 import { ChatCodeBlock } from './ChatMarkdown'
 import { LazyChatMarkdown } from './LazyChatMarkdown'
-import { RunStatusLine } from './RunCard'
-import { streamingText, type RunGroup } from './agentRunRows'
+import type { AgentPlanTarget } from './agentRunRows'
 
 interface Props {
   item: ChatMessage
@@ -19,6 +17,7 @@ interface Props {
   onReply: (item: ChatMessage) => void
   onPreview: (item: ChatMessage) => void
   onLocate: (id: string) => void
+  onOpenAgentPlan?: (agent: AgentPlanTarget) => void
   located?: boolean
 }
 
@@ -51,7 +50,6 @@ function MessageBody({
   onPreview: (item: ChatMessage) => void
 }) {
   const attachmentId = messageField(item, 'attachmentId')
-  // 不信任消息内容里的 url：用当前项目与附件 ID 重建内容地址。
   const imageUrl =
     projectId && attachmentId ? attachmentApi.contentUrl(projectId, attachmentId) : null
   if (item.type === 'CODE')
@@ -136,6 +134,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   onReply,
   onPreview,
   onLocate,
+  onOpenAgentPlan,
   located,
 }: Props) {
   if (item.senderType === 'SYSTEM')
@@ -148,6 +147,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   const time = validTime
     ? timestamp.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
     : ''
+  const canOpenPlan = Boolean(agent && item.senderId && onOpenAgentPlan)
 
   return (
     <article
@@ -160,7 +160,25 @@ export const ChatMessageRow = memo(function ChatMessageRow({
       </div>
       <div className="msg__body">
         <div className="msg__head">
-          <span className="msg__name">{name}</span>
+          {canOpenPlan ? (
+            <button
+              type="button"
+              className="msg__name msg__name--link"
+              aria-label={`查看 ${name} 的计划`}
+              title={`查看 ${name} 的计划`}
+              onClick={() =>
+                onOpenAgentPlan?.({
+                  agentId: item.senderId!,
+                  agentName: name,
+                  agentAvatarUrl: sender?.avatarUrl ?? null,
+                })
+              }
+            >
+              {name}
+            </button>
+          ) : (
+            <span className="msg__name">{name}</span>
+          )}
           {agent ? <Tag tone="agent">Agent</Tag> : null}
           {isSelf ? <span className="msg__self">我</span> : null}
           <time
@@ -194,65 +212,3 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     </article>
   )
 })
-
-/**
- * 进行中的 Agent 行：最终消息还没入库时，动态状态或流式正文落在这里。
- * 整组根/子运行只共用一行状态；一旦有正文，状态占位藏起来，只留正文。
- * 停止放在输入坞的停止条里（RunStopBar），不占消息行。
- */
-export function AgentRunRow({
-  group,
-  agentName,
-}: {
-  group: RunGroup
-  agentName?: string
-}) {
-  const root = group.runs[0]
-  const name = agentName || 'Agent'
-  const text = streamingText(group)
-  const active = group.runs.some((run) => !isTerminalStatus(run.status))
-  const failure = group.runs.find((run) => run.status === 'FAILED')
-  const cancelled = group.runs.some((run) => run.status === 'CANCELLED')
-  const timestamp = root?.createdAt ? new Date(root.createdAt) : null
-  const validTime = timestamp !== null && !Number.isNaN(timestamp.getTime())
-  return (
-    <article className="msg msg--agent" aria-label={active ? `${name}正在回复` : `${name}的运行`}>
-      <div className="msg__avatar">
-        <Avatar name={name} type="agent" size="md" />
-      </div>
-      <div className="msg__body">
-        <div className="msg__head">
-          <span className="msg__name">{name}</span>
-          <Tag tone="agent">Agent</Tag>
-          {validTime ? (
-            <time className="msg__time" dateTime={root.createdAt ?? undefined}>
-              {timestamp.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
-            </time>
-          ) : null}
-        </div>
-        {!text ? <RunStatusLine group={group} /> : null}
-        {text ? (
-          <div className="msg__content-row">
-            <LazyChatMarkdown text={text} />
-          </div>
-        ) : null}
-        {!active && failure ? (
-          <p className="run-status run-status--fail">
-            <span className="run-status__beacon" aria-hidden>
-              <span className="run-status__core" />
-            </span>
-            <span className="run-status__text">{failure.result || '运行失败'}</span>
-          </p>
-        ) : null}
-        {!active && !failure && cancelled ? (
-          <p className="run-status run-status--stopped">
-            <span className="run-status__beacon" aria-hidden>
-              <span className="run-status__core" />
-            </span>
-            <span className="run-status__text">已停止</span>
-          </p>
-        ) : null}
-      </div>
-    </article>
-  )
-}

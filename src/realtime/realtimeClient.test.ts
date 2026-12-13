@@ -128,6 +128,27 @@ describe('dispatchRealtimeFrame', () => {
     )
   })
 
+  it('agent-plan.updated 帧分发给本群订阅者，不触发消息查询或通知失效', () => {
+    const spy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined)
+    const listener = vi.fn()
+    const unsubscribe = subscribeAgentRunFrames(listener)
+
+    const frame: RealtimeFrame = {
+      type: 'agent-plan.updated',
+      scope: 'project',
+      projectId: '1',
+      topicId: '2',
+      resourceId: '7',
+      payload: { agentId: '7', steps: [] },
+    }
+    dispatchRealtimeFrame(frame)
+    unsubscribe()
+
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(listener).toHaveBeenCalledWith(frame, { projectId: '1', topicId: '2' })
+    expect(spy).not.toHaveBeenCalled()
+  })
+
   it('ignores removed task event types', () => {
     const spy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined)
     dispatchRealtimeFrame({
