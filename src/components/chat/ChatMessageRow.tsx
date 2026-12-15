@@ -1,4 +1,13 @@
-import { memo } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from 'react'
+import { createPortal } from 'react-dom'
 import { attachmentApi } from '@/api/attachment'
 import { AuthedImage } from '@/components/AuthedImage'
 import { chatMessageText, messageField, type ChatMember, type ChatMessage } from '@/types/chat'
@@ -7,6 +16,7 @@ import { formatSize } from '@/utils/formatSize'
 import { ChatCodeBlock } from './ChatMarkdown'
 import { LazyChatMarkdown } from './LazyChatMarkdown'
 import type { AgentPlanTarget } from './agentRunRows'
+import { clampContextMenuPosition } from './agentRunRows'
 
 interface Props {
   item: ChatMessage
@@ -18,7 +28,148 @@ interface Props {
   onPreview: (item: ChatMessage) => void
   onLocate: (id: string) => void
   onOpenAgentPlan?: (agent: AgentPlanTarget) => void
+  onMention?: (member: ChatMember) => void
   located?: boolean
+}
+
+function MessageMemberAvatar({
+  member,
+  onMention,
+}: {
+  member: ChatMember
+  onMention: (member: ChatMember) => void
+}) {
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [position, setPosition] = useState({ left: 0, top: 0 })
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const mentionRef = useRef<HTMLButtonElement>(null)
+
+  const closeMenu = useCallback((restoreFocus = false) => {
+    setMenu(null)
+    if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus())
+  }, [])
+
+  const openMenu = useCallback((x: number, y: number) => {
+    setMenu((current) => current ? null : { x, y })
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!menu) return
+    const rect = menuRef.current?.getBoundingClientRect()
+    setPosition(
+      clampContextMenuPosition(
+        menu.x,
+        menu.y,
+        rect?.width ?? 0,
+        rect?.height ?? 0,
+        window.innerWidth,
+        window.innerHeight,
+      ),
+    )
+    mentionRef.current?.focus()
+  }, [menu])
+
+  useEffect(() => {
+    if (!menu) return
+    const onPointerDown = (event: MouseEvent) => {
+      if (menuRef.current?.contains(event.target as Node)) return
+      if (triggerRef.current?.contains(event.target as Node)) return
+      closeMenu()
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      closeMenu(true)
+    }
+    const onContextMenu = (event: MouseEvent) => {
+      if (menuRef.current?.contains(event.target as Node)) {
+        event.preventDefault()
+        return
+      }
+      if (!triggerRef.current?.contains(event.target as Node)) closeMenu()
+    }
+    const onWindowChange = () => closeMenu()
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('contextmenu', onContextMenu)
+    window.addEventListener('blur', onWindowChange)
+    window.addEventListener('resize', onWindowChange)
+    window.addEventListener('scroll', onWindowChange, true)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('contextmenu', onContextMenu)
+      window.removeEventListener('blur', onWindowChange)
+      window.removeEventListener('resize', onWindowChange)
+      window.removeEventListener('scroll', onWindowChange, true)
+    }
+  }, [menu, closeMenu])
+
+  const onContextMenu = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    event.preventDefault()
+    setMenu({ x: event.clientX, y: event.clientY })
+  }
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="msg__avatar-button"
+        aria-label={`成员操作：${member.displayName}`}
+        aria-haspopup="menu"
+        aria-expanded={Boolean(menu)}
+        title={`操作 ${member.displayName}`}
+        onClick={(event) => {
+          const rect = event.currentTarget.getBoundingClientRect()
+          openMenu(rect.left, rect.bottom)
+        }}
+        onContextMenu={onContextMenu}
+        onKeyDown={(event) => {
+          if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+            event.preventDefault()
+            const rect = event.currentTarget.getBoundingClientRect()
+            setMenu({ x: rect.left, y: rect.bottom })
+          }
+        }}
+      >
+        <Avatar
+          name={member.displayName}
+          src={member.avatarUrl}
+          type={member.memberType === 'AGENT' ? 'agent' : 'user'}
+          size="md"
+        />
+      </button>
+      {menu
+        ? createPortal(
+            <div
+              ref={menuRef}
+              className="member-menu"
+              role="menu"
+              aria-label={`${member.displayName} 操作`}
+              style={{ left: `${position.left}px`, top: `${position.top}px` }}
+            >
+              <div className="member-menu__head od-truncate">{member.displayName}</div>
+              <button
+                ref={mentionRef}
+                type="button"
+                role="menuitem"
+                className="member-menu__item"
+                onClick={() => {
+                  closeMenu()
+                  onMention(member)
+                }}
+              >
+                <Icon name="at" size={14} />
+                <span>提及{member.displayName}</span>
+              </button>
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
+  )
 }
 
 function LinkedText({ text }: { text: string }) {
@@ -135,6 +286,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   onPreview,
   onLocate,
   onOpenAgentPlan,
+  onMention,
   located,
 }: Props) {
   if (item.senderType === 'SYSTEM')
@@ -142,6 +294,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   const agent = item.senderType === 'AGENT'
   const isSelf = Boolean(currentUserId && item.senderType === 'USER' && item.senderId === currentUserId)
   const name = sender?.displayName || item.senderName || (agent ? 'Agent' : '成员')
+  const senderMember = sender && !isSelf ? sender : null
   const timestamp = new Date(item.createdAt)
   const validTime = !Number.isNaN(timestamp.getTime())
   const time = validTime
@@ -156,7 +309,11 @@ export const ChatMessageRow = memo(function ChatMessageRow({
       id={`message-${item.id}`}
     >
       <div className="msg__avatar">
-        <Avatar name={name} src={sender?.avatarUrl} type={agent ? 'agent' : 'user'} size="md" />
+        {senderMember && onMention ? (
+          <MessageMemberAvatar member={senderMember} onMention={onMention} />
+        ) : (
+          <Avatar name={name} src={sender?.avatarUrl} type={agent ? 'agent' : 'user'} size="md" />
+        )}
       </div>
       <div className="msg__body">
         <div className="msg__head">

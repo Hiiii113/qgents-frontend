@@ -175,8 +175,8 @@ export function ChatPanel({
         <main className="canvas">
           <div className="canvas-status">
             <div className="block">
-              <p className="h3">聊天加载失败</p>
-              <p className="sub">{formatApiError(chat.query.error)}</p>
+              <p className="h3">聊天暂时无法显示</p>
+              <p className="err" role="alert">{formatApiError(chat.query.error)}</p>
               <Button
                 variant="link"
                 onClick={() => void chat.query.refetch()}
@@ -195,7 +195,7 @@ export function ChatPanel({
     <div className="body">
       {contextPanel}
       <main className="canvas">
-        <section className="view view--chat">
+        <section className="view view--chat view--topic-chat" data-testid="topic-chat-view">
           <header className="chathead">
             <div className="chathead__main">
               <Icon name="hash" size={21} />
@@ -228,22 +228,20 @@ export function ChatPanel({
             </div>
           </header>
 
-          {chat.syncError ? (
-            <p className="chat-notice" role="status">
-              消息同步暂时中断，恢复连接后会自动补齐。
-            </p>
-          ) : null}
-          {agentRuns.error ? (
-            <p className="chat-notice" role="status">
-              {agentRuns.error}
-              <Button
-                variant="link"
-                size="sm"
-                onClick={agentRuns.retry}
-                icon={<Icon name="refresh" size={15} />}
-              >
-                重试
-              </Button>
+          {chat.syncError || agentRuns.error ? (
+            <p className="chat-notice chat-notice--error" role="alert">
+              <Icon name="alert" size={16} aria-hidden />
+              <span>聊天状态暂时不可用，连接恢复后会自动更新。</span>
+              {agentRuns.error ? (
+                <Button
+                  variant="link"
+                  size="sm"
+                  onClick={agentRuns.retry}
+                  icon={<Icon name="refresh" size={15} />}
+                >
+                  重试
+                </Button>
+              ) : null}
             </p>
           ) : null}
           {archived ? (
@@ -314,6 +312,7 @@ export function ChatPanel({
           onClose={closeMembers}
           onInvite={() => setInviteOpen(true)}
           inviteDisabled={archived}
+          onMention={archived ? undefined : (member) => composerRef.current?.mention(member)}
           agentStates={memberAgentStates}
           stoppingAgentId={stopRun.isPending ? stopRun.variables?.agentId ?? null : null}
           onStopAgent={handleStopAgent}

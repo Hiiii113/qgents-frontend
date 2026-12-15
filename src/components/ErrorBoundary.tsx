@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from 'react'
 import { Button, Icon } from '@/components/ui'
+import { formatApiError } from '@/utils/formatApiError'
 
 interface Props {
   /** 变化时自动复位错误态（如切换路由/话题/项目时），避免边界一直卡在错误态 */
@@ -25,12 +26,11 @@ export class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null }
 
   static getDerivedStateFromError(error: Error): State {
-    return { error }
+    return { error: new Error(formatApiError(error)) }
   }
 
-  componentDidCatch(error: Error): void {
-    // 此处可接监控上报；当前先打印便于排查
-    console.error('[ErrorBoundary] caught:', error)
+  componentDidCatch(): void {
+    // 此处可接监控上报，避免当前页面把异常详情写入浏览器控制台。
   }
 
   componentDidUpdate(prevProps: Props): void {
@@ -53,7 +53,7 @@ export class ErrorBoundary extends Component<Props, State> {
       <div className="canvas-status">
         <div className="block">
           <p className="h3">页面渲染出错</p>
-          <p className="sub">{error.message || '发生未知错误，请重试或刷新页面。'}</p>
+          <p className="sub" role="alert">{formatApiError(error)}</p>
           <div className="row row--tight">
             <Button
               variant="link"

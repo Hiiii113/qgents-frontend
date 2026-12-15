@@ -468,3 +468,26 @@ describe('ChatWorkspace Topic 与私聊运行可视化与计划面板（#61）',
     expect(within(panel).queryByText('暂无计划')).toBeNull()
   })
 })
+
+it('constrains only the shared topic conversation column', async () => {
+  renderWorkspace(
+    <AuthProvider><ChatWorkspace /></AuthProvider>,
+    '/app/projects/p1/chat?topicId=g1',
+    '/app/projects/:projectId/chat',
+    (client) => {
+      client.setQueryData(['projects', 'p1'], { id: 'p1', teamId: 't1' })
+      client.setQueryData(chatKeys.topics('p1'), [{ id: 'g1', title: '设计评审' }])
+      client.setQueryData(chatKeys.conversations('p1'), [])
+      client.setQueryData(chatKeys.members('p1', 'g1'), [])
+      useAppUiStore.getState().setChatContextOpen(true)
+      client.setQueryData(chatKeys.messages('p1', 'g1'), {
+        pages: [{ data: [{ id: 'm1', topicId: 'g1', type: 'TEXT', content: { text: '你好' }, senderType: 'USER', createdAt: '2026-12-13T00:00:00Z' }], page: { hasMore: false, nextCursor: null } }],
+        pageParams: [undefined],
+      })
+    },
+  )
+
+  expect(screen.getByTestId('topic-chat-view')).toBeInTheDocument()
+  expect(screen.getByTestId('topic-chat-view')).toHaveClass('view--topic-chat')
+  expect(screen.getByTestId('topic-chat-view').querySelector('.chatlog')).toBeInTheDocument()
+})

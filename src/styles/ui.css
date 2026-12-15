@@ -359,8 +359,33 @@ input[readonly] {
   color: var(--ink-500);
 }
 .err {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid color-mix(in srgb, var(--danger) 18%, transparent);
+  border-radius: var(--r-sm);
+  background: var(--danger-soft);
   font-size: var(--t-xs);
   color: var(--danger);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.err::before {
+  content: '!';
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--danger);
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
 }
 .form__foot {
   display: flex;
@@ -1428,6 +1453,12 @@ input[readonly] {
   display: grid;
   gap: var(--s-2);
   justify-items: start;
+}
+.member-menu__empty {
+  display: block;
+  padding: 8px 11px;
+  color: var(--ink-400);
+  font-size: var(--t-xs);
 }
 
 /* ---------- 状态页 403 / 404 ---------- */

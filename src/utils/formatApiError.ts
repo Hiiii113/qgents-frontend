@@ -1,24 +1,22 @@
 import { ApiError } from '@/api/client'
 
-/**
- * 前端请求错误格式化工具函数
- * 把 ApiError / 普通 Error 转成可读文案，方便联调看 403/401 等
- * TODO[后端联调] 可按 error.code 映射中文（如 PROJECT_ADMIN_REQUIRED）
- *
- * 约定错误体（接口信封）：
- * { error?: { code?: string; message?: string } }
- */
+const STATUS_MESSAGES: Record<number, string> = {
+  400: '提交内容暂时无法处理，请检查后重试。',
+  401: '账号或密码不正确，或登录状态已过期。',
+  403: '当前账号没有权限执行此操作。',
+  404: '请求的内容暂时不可用，请刷新后重试。',
+  409: '内容已发生变化，请刷新后重试。',
+  413: '文件超出允许的大小，请选择较小的文件。',
+  415: '暂不支持此类文件，请检查后重试。',
+  422: '提交内容暂时无法处理，请检查后重试。',
+  429: '操作过于频繁，请稍后重试。',
+}
+
+const GENERIC_ERROR = '操作未能完成，请稍后重试。'
+
+/** 面向用户的错误只按 HTTP 状态归类，不展示服务端详情、异常文本或请求标识。 */
 export function formatApiError(error: unknown): string {
-  // 这个 error 对象是不是由 ApiError new 出来的实例，返回 boolean true / false。
-  if (error instanceof ApiError) {
-    const body = error.body as
-      { error?: { code?: string; message?: string }; requestId?: string } | undefined
-    const code = body?.error?.code
-    const msg = body?.error?.message
-    const text =
-      code && msg ? `[${code}] ${msg}` : msg || error.message || `请求失败 (HTTP ${error.status})`
-    return error.status >= 500 && body?.requestId ? `${text}（请求 ID：${body.requestId}）` : text
-  }
-  if (error instanceof Error) return error.message // http 笼统报错
-  return '未知错误'
+  if (!(error instanceof ApiError)) return GENERIC_ERROR
+  if (error.status >= 500) return '服务暂时不可用，请稍后重试。'
+  return STATUS_MESSAGES[error.status] ?? GENERIC_ERROR
 }

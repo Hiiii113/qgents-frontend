@@ -19,6 +19,7 @@ interface AgentContextMenuState {
   anchorX: number
   anchorY: number
   triggerEl: HTMLElement | null
+  stopAvailable: boolean
 }
 
 /** 话题成员侧栏：展示当前 Topic 的人与 Agent 实时运行状态，点按状态或右键可打开运行菜单。 */
@@ -35,6 +36,7 @@ export function MembersPanel({
   stoppingAgentId,
   onStopAgent,
   onOpenAgentPlan,
+  onMention,
 }: {
   groupTitle: string
   members: ChatMember[] | undefined
@@ -48,6 +50,7 @@ export function MembersPanel({
   stoppingAgentId?: string | null
   onStopAgent?: (member: ChatMember) => void
   onOpenAgentPlan?: (member: ChatMember) => void
+  onMention?: (member: ChatMember) => void
 }) {
   const { user } = useAuth()
   const users = (members ?? []).filter((member) => member.memberType === 'USER')
@@ -61,6 +64,7 @@ export function MembersPanel({
   const [menuPos, setMenuPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 })
   const menuRef = useRef<HTMLDivElement>(null)
   const stopButtonRef = useRef<HTMLButtonElement>(null)
+  const firstActionRef = useRef<HTMLButtonElement>(null)
 
   const closeMenu = useCallback((restoreFocus = false) => {
     setMenu((current) => {
@@ -73,14 +77,16 @@ export function MembersPanel({
 
   // 目标 Agent 结束或进入停止中时自动关闭右键菜单。
   const menuTargetId = menu?.member.id
-  const menuTargetRunning =
-    Boolean(menuTargetId) &&
-    agentStates?.get(menuTargetId!)?.status === 'RUNNING' &&
-    agentStates?.get(menuTargetId!)?.canStop &&
-    stoppingAgentId !== menuTargetId
+  const menuAgentRunning = Boolean(
+    menu?.member.memberType === 'AGENT' &&
+      menuTargetId &&
+      agentStates?.get(menuTargetId)?.status === 'RUNNING' &&
+      agentStates?.get(menuTargetId)?.canStop &&
+      stoppingAgentId !== menuTargetId,
+  )
   useEffect(() => {
-    if (menu && !menuTargetRunning) setMenu(null)
-  }, [menu, menuTargetRunning])
+    if (menu?.stopAvailable && !menuAgentRunning) setMenu(null)
+  }, [menu, menuAgentRunning])
 
   useLayoutEffect(() => {
     if (!menu) return
@@ -95,7 +101,7 @@ export function MembersPanel({
         window.innerHeight,
       ),
     )
-    stopButtonRef.current?.focus()
+    ;(stopButtonRef.current ?? firstActionRef.current)?.focus()
   }, [menu])
 
   useEffect(() => {
@@ -143,11 +149,16 @@ export function MembersPanel({
 
   const openAgentMenu = useCallback(
     (member: ChatMember, anchorX: number, anchorY: number, triggerEl: HTMLElement | null) => {
+      const stopAvailable =
+        member.memberType === 'AGENT' &&
+        agentStates?.get(member.id)?.status === 'RUNNING' &&
+        agentStates?.get(member.id)?.canStop === true &&
+        stoppingAgentId !== member.id
       setMenu((current) => current?.triggerEl === triggerEl && triggerEl instanceof HTMLButtonElement
         ? null
-        : { member, anchorX, anchorY, triggerEl })
+        : { member, anchorX, anchorY, triggerEl, stopAvailable })
     },
-    [],
+    [agentStates, stoppingAgentId],
   )
 
   const handleStopClick = useCallback(() => {
@@ -156,6 +167,13 @@ export function MembersPanel({
     closeMenu(true)
     onStopAgent(target)
   }, [menu, onStopAgent, closeMenu])
+
+  const handleMentionClick = useCallback(() => {
+    if (!menu || !onMention) return
+    const member = menu.member
+    closeMenu(false)
+    onMention(member)
+  }, [menu, onMention, closeMenu])
 
   return (
     <aside id="group-members-panel" className="sidepanel members-panel is-open" aria-label="话题成员">
@@ -192,7 +210,14 @@ export function MembersPanel({
           users.length || agents.length ? (
             <>
               {users.length ? (
-                <MemberGroup label="成员" members={users} selfId={user?.id} />
+                <MemberGroup
+                  label="成员"
+                  members={users}
+                  selfId={user?.id}
+                  onMention={onMention}
+                  onOpenAgentMenu={openAgentMenu}
+                  menuMemberId={menu?.member.id ?? null}
+                />
               ) : null}
               {agents.length ? (
                 <MemberGroup
@@ -205,6 +230,7 @@ export function MembersPanel({
                   canStopAgent={Boolean(onStopAgent)}
                   onOpenAgentMenu={openAgentMenu}
                   onOpenAgentPlan={onOpenAgentPlan}
+                  onMention={onMention}
                 />
               ) : null}
             </>
@@ -226,7 +252,7 @@ export function MembersPanel({
         </Button>
       </footer>
 
-      {menu && onStopAgent
+      {menu && (onStopAgent || onMention)
         ? createPortal(
             <div
               ref={menuRef}
@@ -236,16 +262,33 @@ export function MembersPanel({
               style={{ left: `${menuPos.left}px`, top: `${menuPos.top}px` }}
             >
               <div className="member-menu__head od-truncate">{menu.member.displayName}</div>
-              <button
-                ref={stopButtonRef}
-                type="button"
-                role="menuitem"
-                className="member-menu__item member-menu__item--danger"
-                onClick={handleStopClick}
-              >
-                <Icon name="stop" size={13} />
-                <span>停止运行</span>
-              </button>
+              {onMention && menu.member.id !== user?.id ? (
+                <button
+                  ref={firstActionRef}
+                  type="button"
+                  role="menuitem"
+                  className="member-menu__item"
+                  onClick={handleMentionClick}
+                >
+                  <Icon name="at" size={14} />
+                  <span>提及{menu.member.displayName}</span>
+                </button>
+              ) : null}
+              {menu.stopAvailable && onStopAgent && menuAgentRunning ? (
+                <button
+                  ref={stopButtonRef}
+                  type="button"
+                  role="menuitem"
+                  className="member-menu__item member-menu__item--danger"
+                  onClick={handleStopClick}
+                >
+                  <Icon name="stop" size={13} />
+                  <span>停止运行</span>
+                </button>
+              ) : null}
+              {!onMention && !menu.stopAvailable ? (
+                <span className="member-menu__empty">暂无可用操作</span>
+              ) : null}
             </div>,
             document.body,
           )
@@ -262,9 +305,11 @@ function MemberGroup({
   agentStates,
   stoppingAgentId,
   menuAgentId,
+  menuMemberId,
   canStopAgent,
   onOpenAgentMenu,
   onOpenAgentPlan,
+  onMention,
 }: {
   label: string
   members: ChatMember[]
@@ -273,7 +318,9 @@ function MemberGroup({
   agentStates?: Map<string, AgentMemberRunState>
   stoppingAgentId?: string | null
   menuAgentId?: string | null
+  menuMemberId?: string | null
   canStopAgent?: boolean
+  onMention?: (member: ChatMember) => void
   onOpenAgentMenu?: (
     member: ChatMember,
     anchorX: number,
@@ -298,7 +345,7 @@ function MemberGroup({
                 ? 'RUNNING'
                 : 'IDLE'
           const stoppable = Boolean(agent && canStopAgent && runState?.canStop && status === 'RUNNING')
-          const menuOpen = Boolean(agent && menuAgentId === member.id)
+          const menuOpen = menuMemberId === member.id || Boolean(agent && menuAgentId === member.id)
           const secondaryText = agent
             ? status === 'CANCELLING'
               ? '正在停止…'
@@ -307,14 +354,18 @@ function MemberGroup({
                 : member.description || null
             : member.email || null
 
-          const handleContextMenu = (event: ReactMouseEvent<HTMLLIElement>) => {
-            if (!stoppable || !onOpenAgentMenu) return
+          const canMention = Boolean(onMention && member.id !== selfId)
+          const hasMemberActions = canMention || stoppable
+
+          const handleContextMenu = (event: ReactMouseEvent<HTMLElement>) => {
+            if (!hasMemberActions || !onOpenAgentMenu) return
             event.preventDefault()
-            onOpenAgentMenu(member, event.clientX, event.clientY, event.currentTarget)
+            const trigger = event.currentTarget
+            onOpenAgentMenu(member, event.clientX, event.clientY, trigger)
           }
 
-          const handleKeyDown = (event: ReactKeyboardEvent<HTMLLIElement>) => {
-            if (!stoppable || !onOpenAgentMenu) return
+          const handleKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+            if (!hasMemberActions || !onOpenAgentMenu) return
             if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
               event.preventDefault()
               const rect = event.currentTarget.getBoundingClientRect()
@@ -334,11 +385,30 @@ function MemberGroup({
               data-member-id={member.id}
               data-member-type={member.memberType}
               data-agent-status={agent ? status : undefined}
-              tabIndex={stoppable ? -1 : undefined}
-              title={stoppable ? '右键可停止运行' : undefined}
-              onContextMenu={stoppable ? handleContextMenu : undefined}
-              onKeyDown={stoppable ? handleKeyDown : undefined}
             >
+              <button
+                type="button"
+                className="member-row__avatar-button"
+                aria-label={`成员操作：${member.displayName}`}
+                aria-haspopup={hasMemberActions ? 'menu' : undefined}
+                aria-expanded={menuOpen}
+                disabled={!hasMemberActions}
+                title={hasMemberActions ? `操作 ${member.displayName}` : member.displayName}
+                onClick={(event) => {
+                  if (!hasMemberActions || !onOpenAgentMenu) return
+                  const rect = event.currentTarget.getBoundingClientRect()
+                  onOpenAgentMenu(member, rect.left, rect.bottom, event.currentTarget)
+                }}
+                onContextMenu={canMention || stoppable ? handleContextMenu : undefined}
+                onKeyDown={handleKeyDown}
+              >
+                <Avatar
+                  name={member.displayName}
+                  src={member.avatarUrl}
+                  type={agent ? 'agent' : 'user'}
+                  size="sm"
+                />
+              </button>
               {agent && onOpenAgentPlan ? (
                 <button
                   type="button"
@@ -346,12 +416,6 @@ function MemberGroup({
                   aria-label={`查看 ${member.displayName} 的计划`}
                   onClick={() => onOpenAgentPlan(member)}
                 >
-                  <Avatar
-                    name={member.displayName}
-                    src={member.avatarUrl}
-                    type="agent"
-                    size="sm"
-                  />
                   <span className="od-fill member-row__body">
                     <span className="member-row__name">{member.displayName}</span>
                     {secondaryText ? (
@@ -365,13 +429,7 @@ function MemberGroup({
                 </button>
               ) : (
                 <>
-                  <Avatar
-                    name={member.displayName}
-                    src={member.avatarUrl}
-                    type={agent ? 'agent' : 'user'}
-                    size="sm"
-                  />
-                  <span className="od-fill member-row__body">
+                                    <span className="od-fill member-row__body">
                     <span className="member-row__name">{member.displayName}</span>
                     {secondaryText ? (
                       <span

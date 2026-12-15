@@ -243,6 +243,7 @@ export const ChatMessageList = memo(function ChatMessageList(props: Props) {
                       onPreview={props.onPreview}
                       onLocate={props.onLocate}
                       onOpenAgentPlan={props.onOpenAgentPlan}
+                      onMention={props.onMention}
                       located={props.targetId === entry.message.id}
                     />
                   )}

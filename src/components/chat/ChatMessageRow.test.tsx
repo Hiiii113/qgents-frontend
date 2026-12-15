@@ -82,4 +82,25 @@ describe('ChatMessageRow 整条交付消息（#61）', () => {
     expect(view.container.querySelector('.msg--agent')).toBeNull()
     expect(screen.queryByRole('button', { name: /计划/ })).toBeNull()
   })
+
+  it('opens an accessible member action menu from the message avatar and mentions them', () => {
+    const onMention = vi.fn()
+    const member = { id: 'u-2', displayName: '陈同学', memberType: 'USER' as const }
+    render(
+      <ChatMessageRow
+        {...rowProps(message('m1'), { sender: member, onMention })}
+      />,
+    )
+
+    fireEvent.contextMenu(screen.getByRole('button', { name: '成员操作：陈同学' }), {
+      clientX: 200,
+      clientY: 180,
+    })
+
+    const mention = screen.getByRole('menuitem', { name: '提及陈同学' })
+    expect(mention).toHaveFocus()
+    fireEvent.click(mention)
+    expect(onMention).toHaveBeenCalledWith(member)
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
 })

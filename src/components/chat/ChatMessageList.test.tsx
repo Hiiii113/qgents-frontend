@@ -94,6 +94,16 @@ it('只有系统消息时保留原文并提供提及入口，第一条讨论出�
   expect(screen.getByText('welcome 的正文')).toBeInTheDocument()
 })
 
+it('group message avatars open member actions and send an @ mention to the composer', () => {
+  const onMention = vi.fn()
+  renderList({ messages: [trigger], onMention })
+
+  fireEvent.click(screen.getByRole('button', { name: '成员操作：陈同学' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: '提及陈同学' }))
+
+  expect(onMention).toHaveBeenCalledWith(participants.find((member) => member.id === '2'))
+})
+
 describe('完整消息整条交付（#61）', () => {
   it('开始概述与最终回复各自独立渲染，消息流不插入临时过渡气泡或运行状态行', () => {
     const overview = message('m2', {
