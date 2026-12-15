@@ -226,7 +226,7 @@ describe('useAgentRuns 会话运行与计划同步（#61）', () => {
   it('快照失败展示可见错误，重试后恢复；WS 断开期间按 1s 轮询兜底', async () => {
     vi.mocked(fetchAgentRunSnapshots).mockRejectedValueOnce(new Error('network'))
     const { result, rerender } = renderAgentRuns()
-    await waitFor(() => expect(result.current.error).toContain('获取 Agent 运行状态失败'))
+    await waitFor(() => expect(result.current.error).toBe('运行状态暂时不可用，正在自动重试。'))
 
     vi.mocked(fetchAgentRunSnapshots).mockResolvedValue([snapshot('123')])
     act(() => result.current.retry())

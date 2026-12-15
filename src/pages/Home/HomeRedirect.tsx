@@ -7,6 +7,7 @@ import { useAppUiStore, useCurrentTeamId } from '@/store/appUiStore'
 import { PageLoader } from '@/components/PageLoader'
 import { PATHS } from '@/routes/paths'
 import { Button, EmptyState, Icon } from '@/components/ui'
+import { formatApiError } from '@/utils/formatApiError'
 
 /** 首页直接进入最近团队，无团队时进入欢迎页。 */
 export function HomeRedirect() {
@@ -33,7 +34,7 @@ export function HomeRedirect() {
         <div className="sk">
           <EmptyState
             title="首页加载失败"
-            description={me.error instanceof Error ? me.error.message : undefined}
+            description={formatApiError(me.error)}
             action={
               <Button
                 variant="link"

@@ -87,10 +87,8 @@ async function removeStaleMockWorker(): Promise<boolean> {
   return false
 }
 
-function startupErrorMessage(error: unknown): string {
-  return error instanceof Error && error.message.trim().length > 0
-    ? error.message
-    : 'Mock 服务无法启动，请检查浏览器控制台或重试。'
+function startupErrorMessage(): string {
+  return '应用服务暂时无法启动，请重试。'
 }
 
 async function bootstrap(root: Root): Promise<void> {
@@ -111,8 +109,8 @@ async function bootstrap(root: Root): Promise<void> {
 
     try {
       await startMockWorker()
-    } catch (error: unknown) {
-      startupState = { status: 'error', message: startupErrorMessage(error) }
+    } catch {
+      startupState = { status: 'error', message: startupErrorMessage() }
       renderStartup()
       return
     }

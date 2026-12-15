@@ -39,12 +39,10 @@ export interface UseAgentRunsResult {
 
 function snapshotFailureMessage(cause: unknown): string {
   if (cause instanceof ApiError) {
-    if (cause.status === 401) return '登录已过期，请重新登录'
-    if (cause.status === 403) return '没有查看该会话 Agent 运行的权限'
-    if (cause.status === 404) return '该会话不存在或已不可访问'
-    return `获取 Agent 运行状态失败（HTTP ${cause.status}），正在自动重试`
+    if (cause.status === 401) return '运行状态暂时不可用，请重新登录。'
+    if (cause.status === 403) return '当前账号没有权限查看运行状态。'
   }
-  return '获取 Agent 运行状态失败，正在自动重试'
+  return '运行状态暂时不可用，正在自动重试。'
 }
 
 function connectionStatusOf(status: RealtimeConnectionStatus): AgentRunConnectionStatus {

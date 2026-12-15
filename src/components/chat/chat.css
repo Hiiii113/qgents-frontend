@@ -78,6 +78,7 @@
 /* 聊天页占满画布：不留外壳的页边距与最大宽度。 */
 .view--chat {
   --chat-inset: max(var(--s-6), (100% - 960px) / 2);
+  --chat-log-inset: var(--chat-inset);
   container-type: inline-size;
   display: flex;
   flex-direction: column;
@@ -85,6 +86,10 @@
   min-height: 0;
   padding: 0;
   max-width: none;
+}
+.view--topic-chat {
+  --chat-inset: max(var(--s-6), (100% - 760px) / 2);
+  --chat-log-inset: var(--s-6);
 }
 .chathead,
 .chat-notice,
@@ -102,7 +107,7 @@
   background: var(--surface);
 }
 .chatlog {
-  padding: var(--s-4) var(--chat-inset);
+  padding: var(--s-4) var(--chat-log-inset);
   overflow-y: auto;
   overscroll-behavior: contain;
   min-height: 0;
@@ -155,6 +160,25 @@
 .msg__avatar .avatar {
   width: 34px;
   height: 34px;
+}
+.msg__avatar-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.msg__avatar-button:hover .avatar,
+.msg__avatar-button[aria-expanded='true'] .avatar {
+  box-shadow: 0 0 0 3px var(--mark-soft);
+}
+.msg__avatar-button:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 2px;
 }
 .msg__body {
   display: grid;
@@ -1579,6 +1603,24 @@
   gap: 1px;
   min-width: 0;
 }
+.member-row__avatar-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.member-row__avatar-button:hover .avatar,
+.member-row__avatar-button[aria-expanded='true'] .avatar {
+  box-shadow: 0 0 0 3px var(--mark-soft);
+}
+.member-row__avatar-button:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 2px;
+}
 .member-row__name {
   overflow: hidden;
   color: var(--ink-900);
@@ -1654,6 +1696,18 @@
   color: var(--ink-700);
   font-size: var(--t-sm);
 }
+.chat-notice--error {
+  background: var(--danger-soft);
+  color: var(--danger-strong);
+}
+.chat-notice--error > .od-icon {
+  flex: none;
+  color: var(--danger);
+}
+.chat-notice--error > span {
+  flex: 1;
+  min-width: 0;
+}
 .chat-notice .btn--link {
   margin-left: auto;
 }
@@ -1671,7 +1725,7 @@
     font-size: 16px;
   }
   .chatlog {
-    padding: var(--s-3) var(--s-4);
+    padding: var(--s-3) var(--chat-log-inset, var(--s-4));
   }
   .msg {
     gap: 9px;

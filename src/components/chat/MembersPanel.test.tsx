@@ -43,6 +43,7 @@ function renderPanel(options?: {
   stoppingAgentId?: string | null
   onStopAgent?: (member: ChatMember) => void
   onOpenAgentPlan?: (member: ChatMember) => void
+  onMention?: (member: ChatMember) => void
   onClose?: () => void
 }) {
   const onStopAgent = options?.onStopAgent ?? vi.fn()
@@ -70,8 +71,9 @@ function renderPanel(options?: {
         inviteDisabled={false}
         agentStates={options?.agentStates}
         stoppingAgentId={options?.stoppingAgentId}
-        onStopAgent={onStopAgent}
+        onStopAgent={options && 'onStopAgent' in options ? options.onStopAgent : onStopAgent}
         onOpenAgentPlan={onOpenAgentPlan}
+        onMention={options?.onMention}
       />
     </AuthContext.Provider>,
   )
@@ -120,8 +122,8 @@ describe('MembersPanel', () => {
     ])
     const { onStopAgent } = renderPanel({ agentStates })
 
-    const feRow = document.querySelector('[data-member-id="a-fe"]')!
-    fireEvent.contextMenu(feRow, { clientX: 920, clientY: 220 })
+    const avatar = screen.getByRole('button', { name: '成员操作：前端 Agent' })
+    fireEvent.contextMenu(avatar, { clientX: 920, clientY: 220 })
 
     const menu = screen.getByRole('menu', { name: '前端 Agent 操作' })
     const stopItem = screen.getByRole('menuitem', { name: '停止运行' })
@@ -134,15 +136,51 @@ describe('MembersPanel', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
+  it('opens member avatar actions and mentions a human member', () => {
+    const onMention = vi.fn()
+    renderPanel({ onMention, onStopAgent: undefined })
+
+    fireEvent.click(screen.getByRole('button', { name: '成员操作：产品同学' }))
+
+    expect(screen.getByRole('menu', { name: '产品同学 操作' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: '提及产品同学' }))
+    expect(onMention).toHaveBeenCalledWith(expect.objectContaining({ id: 'u-1' }))
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('opens an agent avatar menu with mention and stop actions', () => {
+    renderPanel({
+      agentStates: new Map([['a-fe', { status: 'RUNNING', canStop: true, activity: '正在思考…' }]]),
+      onMention: vi.fn(),
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: '成员操作：前端 Agent' }))
+
+    expect(screen.getByRole('menuitem', { name: '提及前端 Agent' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: '停止运行' })).toBeInTheDocument()
+  })
+
+  it('opens the mention menu by right-clicking a member avatar', () => {
+    renderPanel({ onMention: vi.fn() })
+
+    fireEvent.contextMenu(screen.getByRole('button', { name: '成员操作：产品同学' }), {
+      clientX: 260,
+      clientY: 180,
+    })
+
+    expect(screen.getByRole('menuitem', { name: '提及产品同学' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: '停止运行' })).not.toBeInTheDocument()
+  })
+
   it('does not offer stop menu for idle or stopping agents or human members', () => {
     const agentStates = new Map<string, AgentMemberRunState>([
       ['a-be', { status: 'CANCELLING', canStop: true, activity: '正在停止…' }],
     ])
     renderPanel({ agentStates })
 
-    fireEvent.contextMenu(document.querySelector('[data-member-id="a-qa"]')!)
-    fireEvent.contextMenu(document.querySelector('[data-member-id="a-be"]')!)
-    fireEvent.contextMenu(document.querySelector('[data-member-id="u-1"]')!)
+    fireEvent.contextMenu(screen.getByRole('button', { name: '成员操作：测试 Agent' }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: '成员操作：后端 Agent' }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: '成员操作：产品同学' }))
 
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
@@ -152,9 +190,9 @@ describe('MembersPanel', () => {
       ['a-fe', { status: 'RUNNING', canStop: true, activity: '正在思考…' }],
     ])
     const { onClose } = renderPanel({ agentStates })
-    const feRow = document.querySelector('[data-member-id="a-fe"]')!
+    const avatar = screen.getByRole('button', { name: '成员操作：前端 Agent' })
 
-    fireEvent.contextMenu(feRow, { clientX: 300, clientY: 200 })
+    fireEvent.contextMenu(avatar, { clientX: 300, clientY: 200 })
     expect(screen.getByRole('menu')).toBeInTheDocument()
 
     fireEvent.keyDown(document, { key: 'Escape' })
@@ -164,7 +202,7 @@ describe('MembersPanel', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(1)
 
-    fireEvent.contextMenu(feRow, { clientX: 300, clientY: 200 })
+    fireEvent.contextMenu(avatar, { clientX: 300, clientY: 200 })
     expect(screen.getByRole('menu')).toBeInTheDocument()
     fireEvent.mouseDown(document.body)
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()

@@ -20,7 +20,7 @@ function BootstrapGate({ children }: { children: ReactNode }) {
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <ConfigProvider theme={antdTheme}>
-      <AntdApp>
+      <AntdApp message={{ maxCount: 1, stack: false }}>
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
             <BootstrapGate>{children}</BootstrapGate>
