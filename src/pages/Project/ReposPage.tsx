@@ -364,7 +364,13 @@ export default function ReposPage() {
         )}
       </Page>
 
-      <Dialog open={importOpen} onClose={closeImport} title="导入仓库">
+      <Dialog
+        open={importOpen}
+        onClose={() => {
+          if (!importRepos.isPending) closeImport()
+        }}
+        title="导入仓库"
+      >
         {available.isError ? (
           <div className="repo-dialog-state">
             <span className="repo-dialog-state__icon" aria-hidden>
@@ -438,19 +444,31 @@ export default function ReposPage() {
           </>
         )}
         <div className="dlg__foot">
-          <Button variant="quiet" onClick={closeImport} icon={<Icon name="close" size={15} />}>
+          <Button
+            variant="quiet"
+            disabled={importRepos.isPending}
+            onClick={closeImport}
+            icon={<Icon name="close" size={15} />}
+          >
             取消
           </Button>
           <Button
             variant="primary"
-            icon={<Icon name="plus" size={15} />}
+            aria-busy={importRepos.isPending || undefined}
+            icon={
+              importRepos.isPending ? (
+                <span className="repo-import-spinner" aria-hidden />
+              ) : (
+                <Icon name="plus" size={15} />
+              )
+            }
             disabled={!selected.length || importRepos.isPending}
             onClick={() =>
               importRepos.mutate(options.filter((repo) => selected.includes(repoKey(repo))))
             }
           >
             {importRepos.isPending
-              ? '导入中…'
+              ? '正在导入仓库…'
               : selected.length
                 ? `导入所选仓库（${selected.length}）`
                 : '导入所选仓库'}

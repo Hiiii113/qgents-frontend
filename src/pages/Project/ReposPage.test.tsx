@@ -133,3 +133,43 @@ it('refetches pull requests when status and repository filters change', async ()
     }),
   )
 })
+
+it('shows a loading spinner and blocks closing while repositories are importing', async () => {
+  const user = userEvent.setup()
+  let resolveImport: ((value: typeof importedRepository) => void) | undefined
+  const importMock = vi
+    .spyOn(repositoriesApi, 'import')
+    .mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveImport = resolve
+        }),
+    )
+  vi.spyOn(repositoriesApi, 'available').mockResolvedValue([
+    {
+      installationId: 'i1',
+      repositoryId: 22,
+      fullName: 'qg/api',
+      defaultBranch: 'main',
+      htmlUrl: 'https://github.com/qg/api',
+      privateRepository: false,
+    },
+  ])
+  renderCodePage('/app/projects/p1/code')
+
+  await user.click(await screen.findByRole('button', { name: /导入仓库/ }))
+  await user.click(await screen.findByText('qg/api'))
+  await user.click(screen.getByRole('button', { name: /导入所选仓库（1）/ }))
+
+  const pending = screen.getByRole('button', { name: /正在导入仓库/ })
+  expect(pending).toBeDisabled()
+  expect(pending).toHaveAttribute('aria-busy', 'true')
+  expect(document.querySelector('.repo-import-spinner')).not.toBeNull()
+  expect(screen.getByRole('button', { name: /取消/ })).toBeDisabled()
+  expect(importMock).toHaveBeenCalledTimes(1)
+
+  resolveImport?.(importedRepository)
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: /正在导入仓库/ })).not.toBeInTheDocument(),
+  )
+})

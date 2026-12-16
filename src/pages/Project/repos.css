@@ -134,6 +134,22 @@
   width: 100%;
 }
 
+/* 导入请求等待期间的旋转指示；后端 30 秒超时前保持动画。 */
+.repo-import-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: repo-import-spin 0.8s linear infinite;
+}
+
+@keyframes repo-import-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* 可导入仓库：整行可点，选中态同时用底色与对勾表达。 */
 .repo-options {
   display: grid;
