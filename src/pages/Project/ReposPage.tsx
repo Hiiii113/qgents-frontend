@@ -118,6 +118,8 @@ export default function ReposPage() {
     },
   })
 
+  const importing = importRepos.isPending
+
   function closeImport() {
     setImportOpen(false)
     setSelected([])
@@ -367,7 +369,7 @@ export default function ReposPage() {
       <Dialog
         open={importOpen}
         onClose={() => {
-          if (!importRepos.isPending) closeImport()
+          if (!importing) closeImport()
         }}
         title="导入仓库"
       >
@@ -446,29 +448,31 @@ export default function ReposPage() {
         <div className="dlg__foot">
           <Button
             variant="quiet"
-            disabled={importRepos.isPending}
-            onClick={closeImport}
+            disabled={importing}
+            onClick={() => {
+              if (!importing) closeImport()
+            }}
             icon={<Icon name="close" size={15} />}
           >
             取消
           </Button>
           <Button
             variant="primary"
-            aria-busy={importRepos.isPending || undefined}
+            aria-busy={importing || undefined}
             icon={
-              importRepos.isPending ? (
+              importing ? (
                 <span className="repo-import-spinner" aria-hidden />
               ) : (
                 <Icon name="plus" size={15} />
               )
             }
-            disabled={!selected.length || importRepos.isPending}
+            disabled={!selected.length || importing}
             onClick={() =>
               importRepos.mutate(options.filter((repo) => selected.includes(repoKey(repo))))
             }
           >
-            {importRepos.isPending
-              ? '正在导入仓库…'
+            {importing
+              ? '导入中…'
               : selected.length
                 ? `导入所选仓库（${selected.length}）`
                 : '导入所选仓库'}
@@ -478,7 +482,9 @@ export default function ReposPage() {
 
       <Dialog
         open={Boolean(removal)}
-        onClose={() => (remove.isPending ? undefined : setRemoval(null))}
+        onClose={() => {
+          if (!remove.isPending) setRemoval(null)
+        }}
         title="从项目移除仓库"
       >
         {removal ? (

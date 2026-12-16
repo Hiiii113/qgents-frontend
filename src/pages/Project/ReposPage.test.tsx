@@ -161,15 +161,19 @@ it('shows a loading spinner and blocks closing while repositories are importing'
   await user.click(await screen.findByText('qg/api'))
   await user.click(screen.getByRole('button', { name: /导入所选仓库（1）/ }))
 
-  const pending = screen.getByRole('button', { name: /正在导入仓库/ })
+  const pending = screen.getByRole('button', { name: /导入中…/ })
   expect(pending).toBeDisabled()
   expect(pending).toHaveAttribute('aria-busy', 'true')
   expect(document.querySelector('.repo-import-spinner')).not.toBeNull()
   expect(screen.getByRole('button', { name: /取消/ })).toBeDisabled()
   expect(importMock).toHaveBeenCalledTimes(1)
 
+  const dialog = document.querySelector('dialog')!
+  dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+  expect(screen.getByRole('button', { name: /导入中…/ })).toBeInTheDocument()
+
   resolveImport?.(importedRepository)
   await waitFor(() =>
-    expect(screen.queryByRole('button', { name: /正在导入仓库/ })).not.toBeInTheDocument(),
+    expect(screen.queryByRole('button', { name: /导入中…/ })).not.toBeInTheDocument(),
   )
 })
