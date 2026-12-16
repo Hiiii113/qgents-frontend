@@ -118,6 +118,8 @@ export default function ReposPage() {
     },
   })
 
+  const importing = importRepos.isPending
+
   function closeImport() {
     setImportOpen(false)
     setSelected([])
@@ -364,7 +366,13 @@ export default function ReposPage() {
         )}
       </Page>
 
-      <Dialog open={importOpen} onClose={closeImport} title="导入仓库">
+      <Dialog
+        open={importOpen}
+        onClose={() => {
+          if (!importing) closeImport()
+        }}
+        title="导入仓库"
+      >
         {available.isError ? (
           <div className="repo-dialog-state">
             <span className="repo-dialog-state__icon" aria-hidden>
@@ -438,18 +446,32 @@ export default function ReposPage() {
           </>
         )}
         <div className="dlg__foot">
-          <Button variant="quiet" onClick={closeImport} icon={<Icon name="close" size={15} />}>
+          <Button
+            variant="quiet"
+            disabled={importing}
+            onClick={() => {
+              if (!importing) closeImport()
+            }}
+            icon={<Icon name="close" size={15} />}
+          >
             取消
           </Button>
           <Button
             variant="primary"
-            icon={<Icon name="plus" size={15} />}
-            disabled={!selected.length || importRepos.isPending}
+            aria-busy={importing || undefined}
+            icon={
+              importing ? (
+                <span className="repo-import-spinner" aria-hidden />
+              ) : (
+                <Icon name="plus" size={15} />
+              )
+            }
+            disabled={!selected.length || importing}
             onClick={() =>
               importRepos.mutate(options.filter((repo) => selected.includes(repoKey(repo))))
             }
           >
-            {importRepos.isPending
+            {importing
               ? '导入中…'
               : selected.length
                 ? `导入所选仓库（${selected.length}）`
@@ -460,7 +482,9 @@ export default function ReposPage() {
 
       <Dialog
         open={Boolean(removal)}
-        onClose={() => (remove.isPending ? undefined : setRemoval(null))}
+        onClose={() => {
+          if (!remove.isPending) setRemoval(null)
+        }}
         title="从项目移除仓库"
       >
         {removal ? (
