@@ -1,0 +1,89 @@
+import { Link, useNavigate } from '@tanstack/react-router'
+import { type FormEvent, useState } from 'react'
+import { useLoginMutation } from '@/entities/auth'
+import { Button, Field, Input } from '@/shared/ui'
+import { AuthLayout } from './AuthLayout'
+import { getRequestErrorMessage } from './errorMessage'
+
+export function LoginPage() {
+  const navigate = useNavigate()
+  const loginMutation = useLoginMutation()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const trimmedEmail = email.trim()
+    if (!trimmedEmail || !password) return
+    try {
+      await loginMutation.mutateAsync({ email: trimmedEmail, password })
+      await navigate({ to: '/projects' })
+    } catch {
+      // The error is rendered from mutation state below.
+    }
+  }
+
+  return (
+    <AuthLayout>
+      <div className="rounded-[14px] border border-line bg-surface p-6 shadow-card sm:p-7">
+        <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.02em] text-ink-900">
+          登录 Qgents
+        </h1>
+        <p className="mt-1.5 text-[13px] leading-relaxed text-ink-400">
+          进入团队项目与 AI 协作工作台。
+        </p>
+
+        <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4" noValidate>
+          <Field label="邮箱" htmlFor="login-email">
+            <Input
+              id="login-email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              placeholder="name@company.com"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+            />
+          </Field>
+
+          <Field label="密码" htmlFor="login-password">
+            <Input
+              id="login-password"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              placeholder="输入密码"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+          </Field>
+
+          {loginMutation.error ? (
+            <div
+              role="alert"
+              className="rounded-[8px] border border-danger/25 bg-danger-soft px-3 py-2 text-[13px] leading-snug text-danger"
+            >
+              {getRequestErrorMessage(loginMutation.error)}
+            </div>
+          ) : null}
+
+          <Button type="submit" className="mt-1 w-full" loading={loginMutation.isPending}>
+            登录
+          </Button>
+        </form>
+
+        <p className="mt-5 text-center text-[13px] text-ink-500">
+          还没有账号？{' '}
+          <Link
+            to="/register"
+            className="font-medium text-mark transition-colors hover:text-mark-strong"
+          >
+            注册
+          </Link>
+        </p>
+      </div>
+    </AuthLayout>
+  )
+}
