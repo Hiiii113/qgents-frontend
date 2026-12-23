@@ -20,6 +20,7 @@ export function useSignOut() {
       // Local sign-out still proceeds if the server session is already gone.
     } finally {
       clearSessionTokens()
+      await queryClient.cancelQueries()
       queryClient.clear()
       await navigate({ to: '/login', replace: true })
     }

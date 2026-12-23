@@ -26,14 +26,22 @@ export function App() {
 
   useEffect(() => {
     setOnSessionExpired(() => {
-      if (router.state.location.pathname !== '/login') {
-        void router.navigate({ to: '/login', replace: true })
-      }
+      void (async () => {
+        try {
+          await queryClient.cancelQueries()
+          queryClient.clear()
+          if (router.state.location.pathname !== '/login') {
+            await router.navigate({ to: '/login', replace: true })
+          }
+        } catch {
+          // Session-expiry cleanup failures must not surface as unhandled rejections.
+        }
+      })()
     })
     return () => {
       setOnSessionExpired(null)
     }
-  }, [router])
+  }, [queryClient, router])
 
   return (
     <QueryClientProvider client={queryClient}>

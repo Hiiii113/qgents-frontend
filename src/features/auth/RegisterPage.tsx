@@ -5,18 +5,44 @@ import { Button, Field, Input } from '@/shared/ui'
 import { AuthLayout } from './AuthLayout'
 import { getRequestErrorMessage } from './errorMessage'
 
+interface RegisterFieldErrors {
+  displayName?: string
+  email?: string
+  password?: string
+}
+
+function utf8ByteLength(value: string): number {
+  return new TextEncoder().encode(value).length
+}
+
 export function RegisterPage() {
   const navigate = useNavigate()
   const registerMutation = useRegisterMutation()
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<RegisterFieldErrors>({})
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const trimmedName = displayName.trim()
     const trimmedEmail = email.trim()
-    if (!trimmedName || !trimmedEmail || !password) return
+    const nextErrors: RegisterFieldErrors = {}
+    if (!trimmedName) nextErrors.displayName = '请输入昵称'
+    if (!trimmedEmail) nextErrors.email = '请输入邮箱'
+    if (!password) {
+      nextErrors.password = '请输入密码'
+    } else {
+      const bytes = utf8ByteLength(password)
+      if (bytes < 8 || bytes > 72) {
+        nextErrors.password = '密码长度需为 8-72 个 UTF-8 字节'
+      }
+    }
+    if (nextErrors.displayName || nextErrors.email || nextErrors.password) {
+      setFieldErrors(nextErrors)
+      return
+    }
+    setFieldErrors({})
     try {
       await registerMutation.mutateAsync({
         email: trimmedEmail,
@@ -40,7 +66,7 @@ export function RegisterPage() {
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4" noValidate>
-          <Field label="昵称" htmlFor="register-display-name">
+          <Field label="昵称" htmlFor="register-display-name" error={fieldErrors.displayName}>
             <Input
               id="register-display-name"
               name="display_name"
@@ -48,12 +74,18 @@ export function RegisterPage() {
               autoComplete="nickname"
               placeholder="团队成员看到的名字"
               value={displayName}
-              onChange={(event) => setDisplayName(event.target.value)}
+              onChange={(event) => {
+                setDisplayName(event.target.value)
+                if (fieldErrors.displayName) {
+                  setFieldErrors((current) => ({ ...current, displayName: undefined }))
+                }
+              }}
+              aria-invalid={fieldErrors.displayName ? true : undefined}
               required
             />
           </Field>
 
-          <Field label="邮箱" htmlFor="register-email">
+          <Field label="邮箱" htmlFor="register-email" error={fieldErrors.email}>
             <Input
               id="register-email"
               name="email"
@@ -61,20 +93,37 @@ export function RegisterPage() {
               autoComplete="email"
               placeholder="name@company.com"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value)
+                if (fieldErrors.email) {
+                  setFieldErrors((current) => ({ ...current, email: undefined }))
+                }
+              }}
+              aria-invalid={fieldErrors.email ? true : undefined}
               required
             />
           </Field>
 
-          <Field label="密码" htmlFor="register-password">
+          <Field
+            label="密码"
+            htmlFor="register-password"
+            error={fieldErrors.password}
+            hint="密码长度为 8-72 个 UTF-8 字节"
+          >
             <Input
               id="register-password"
               name="password"
               type="password"
               autoComplete="new-password"
-              placeholder="至少 8 位字符"
+              placeholder="8-72 个 UTF-8 字节"
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => {
+                setPassword(event.target.value)
+                if (fieldErrors.password) {
+                  setFieldErrors((current) => ({ ...current, password: undefined }))
+                }
+              }}
+              aria-invalid={fieldErrors.password ? true : undefined}
               required
             />
           </Field>

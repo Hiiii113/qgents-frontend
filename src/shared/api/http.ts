@@ -1,3 +1,5 @@
+import { z } from 'zod'
+
 export interface SessionTokens {
   accessToken: string
   refreshToken: string
@@ -23,11 +25,30 @@ export interface ApiRequestOptions {
   signal?: AbortSignal
 }
 
+interface RefreshFlight {
+  epoch: number
+  refreshToken: string
+  promise: Promise<SessionTokens>
+}
+
+interface RetryContext {
+  initiatingEpoch: number
+  initiatingTokens: SessionTokens
+}
+
 const SESSION_STORAGE_KEY = 'qgents.session'
 const REFRESH_PATH = '/api/v1/auth/refresh'
+const LOGOUT_PATH = '/api/v1/auth/logout'
+
+const refreshResponseSchema = z.object({
+  access_token: z.string().min(1),
+  refresh_token: z.string().min(1),
+  expires_in: z.number().int().positive(),
+})
 
 let onSessionExpiredListener: (() => void) | null = null
-let refreshInFlight: Promise<SessionTokens> | null = null
+let refreshInFlight: RefreshFlight | null = null
+let sessionEpoch = 0
 
 export function getSessionTokens(): SessionTokens | null {
   if (typeof localStorage === 'undefined') return null
@@ -46,18 +67,32 @@ export function getSessionTokens(): SessionTokens | null {
   }
 }
 
+export function getSessionEpoch(): number {
+  return sessionEpoch
+}
+
 export function setSessionTokens(tokens: SessionTokens): void {
-  if (typeof localStorage === 'undefined') return
-  localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(tokens))
+  sessionEpoch += 1
+  writeSessionTokens(tokens)
 }
 
 export function clearSessionTokens(): void {
-  if (typeof localStorage === 'undefined') return
-  localStorage.removeItem(SESSION_STORAGE_KEY)
+  sessionEpoch += 1
+  removeSessionTokens()
 }
 
 export function setOnSessionExpired(listener: (() => void) | null): void {
   onSessionExpiredListener = listener
+}
+
+function writeSessionTokens(tokens: SessionTokens): void {
+  if (typeof localStorage === 'undefined') return
+  localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(tokens))
+}
+
+function removeSessionTokens(): void {
+  if (typeof localStorage === 'undefined') return
+  localStorage.removeItem(SESSION_STORAGE_KEY)
 }
 
 function notifySessionExpired(): void {
@@ -71,6 +106,45 @@ function notifySessionExpired(): void {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    (typeof DOMException !== 'undefined' &&
+      error instanceof DOMException &&
+      error.name === 'AbortError') ||
+    (error instanceof Error && error.name === 'AbortError')
+  )
+}
+
+function createAbortError(): Error {
+  if (typeof DOMException !== 'undefined') {
+    return new DOMException('The operation was aborted.', 'AbortError')
+  }
+  const error = new Error('The operation was aborted.')
+  error.name = 'AbortError'
+  return error
+}
+
+function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise
+  if (signal.aborted) return Promise.reject(createAbortError())
+  return new Promise<T>((resolve, reject) => {
+    const handleAbort = () => {
+      reject(createAbortError())
+    }
+    signal.addEventListener('abort', handleAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', handleAbort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', handleAbort)
+        reject(error)
+      },
+    )
+  })
 }
 
 async function parseApiError(response: Response): Promise<ApiError> {
@@ -89,7 +163,8 @@ async function parseApiError(response: Response): Promise<ApiError> {
         message = payload.message
       }
     }
-  } catch {
+  } catch (error) {
+    if (isAbortError(error)) throw error
     // Keep the fallback error details when the body is not JSON.
   }
 
@@ -122,58 +197,122 @@ async function parseResponse<T>(response: Response): Promise<T> {
 }
 
 function parseRefreshTokens(payload: unknown): SessionTokens {
-  if (!isRecord(payload)) {
+  const parsed = refreshResponseSchema.safeParse(payload)
+  if (!parsed.success) {
     throw new ApiError(500, 'invalid_response', '刷新会话响应无效')
   }
-  const accessToken = payload.access_token
-  const refreshToken = payload.refresh_token
-  if (
-    typeof accessToken !== 'string' ||
-    !accessToken ||
-    typeof refreshToken !== 'string' ||
-    !refreshToken
-  ) {
-    throw new ApiError(500, 'invalid_response', '刷新会话响应无效')
+  return {
+    accessToken: parsed.data.access_token,
+    refreshToken: parsed.data.refresh_token,
   }
-  return { accessToken, refreshToken }
 }
 
-async function performRefresh(refreshToken: string): Promise<SessionTokens> {
+function revokeRotatedRefreshToken(refreshToken: string): void {
   try {
-    const response = await fetch(REFRESH_PATH, {
+    void fetch(LOGOUT_PATH, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token: refreshToken }),
+    }).catch(() => {
+      // Best-effort revocation of a token from a superseded session.
     })
-    if (!response.ok) {
-      throw await parseApiError(response)
-    }
-    const payload: unknown = await response.json()
-    const tokens = parseRefreshTokens(payload)
-    setSessionTokens(tokens)
-    return tokens
+  } catch {
+    // Best-effort revocation must never mask the auth error.
+  }
+}
+
+async function performRefresh(
+  initiatingEpoch: number,
+  initiatingRefreshToken: string,
+): Promise<SessionTokens> {
+  let response: Response
+  try {
+    response = await fetch(REFRESH_PATH, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: initiatingRefreshToken }),
+    })
   } catch (error) {
-    clearSessionTokens()
-    notifySessionExpired()
-    if (error instanceof ApiError) throw error
+    if (isAbortError(error)) throw error
     const message = error instanceof Error ? error.message : '刷新会话失败'
-    throw new ApiError(401, 'refresh_failed', message)
+    throw new ApiError(0, 'network_error', message)
   }
+
+  if (!response.ok) {
+    const error = await parseApiError(response)
+    if (error.status === 401) {
+      const currentTokens = getSessionTokens()
+      if (
+        sessionEpoch === initiatingEpoch &&
+        currentTokens !== null &&
+        currentTokens.refreshToken === initiatingRefreshToken
+      ) {
+        clearSessionTokens()
+        notifySessionExpired()
+      }
+    }
+    throw error
+  }
+
+  let payload: unknown
+  try {
+    payload = await response.json()
+  } catch (error) {
+    if (isAbortError(error)) throw error
+    throw new ApiError(500, 'invalid_response', '刷新会话响应无效')
+  }
+
+  const tokens = parseRefreshTokens(payload)
+  const currentTokens = getSessionTokens()
+  const stillCurrentSession =
+    sessionEpoch === initiatingEpoch &&
+    currentTokens !== null &&
+    currentTokens.refreshToken === initiatingRefreshToken
+  if (!stillCurrentSession) {
+    revokeRotatedRefreshToken(tokens.refreshToken)
+    throw new ApiError(401, 'session_changed', '会话已切换或已退出，请重新登录')
+  }
+
+  writeSessionTokens(tokens)
+  return tokens
 }
 
-function refreshSession(refreshToken: string): Promise<SessionTokens> {
-  if (!refreshInFlight) {
-    refreshInFlight = performRefresh(refreshToken).finally(() => {
+function refreshSession(
+  initiatingEpoch: number,
+  initiatingRefreshToken: string,
+): Promise<SessionTokens> {
+  if (
+    refreshInFlight &&
+    refreshInFlight.epoch === initiatingEpoch &&
+    refreshInFlight.refreshToken === initiatingRefreshToken
+  ) {
+    return refreshInFlight.promise
+  }
+  let promise: Promise<SessionTokens>
+  promise = performRefresh(initiatingEpoch, initiatingRefreshToken).finally(() => {
+    if (refreshInFlight?.promise === promise) {
       refreshInFlight = null
-    })
+    }
+  })
+  refreshInFlight = {
+    epoch: initiatingEpoch,
+    refreshToken: initiatingRefreshToken,
+    promise,
   }
-  return refreshInFlight
+  return promise
 }
 
-async function request<T>(path: string, options: ApiRequestOptions, isRetry: boolean): Promise<T> {
+async function request<T>(
+  path: string,
+  options: ApiRequestOptions,
+  retryContext?: RetryContext,
+): Promise<T> {
   const { method = 'GET', body, headers: inputHeaders, skipAuth = false, signal } = options
   const headers = new Headers(inputHeaders)
-  const requestTokens = skipAuth ? null : getSessionTokens()
+
+  const initiatingEpoch = retryContext?.initiatingEpoch ?? sessionEpoch
+  const initiatingTokens = skipAuth ? null : (retryContext?.initiatingTokens ?? getSessionTokens())
+  const requestTokens = skipAuth ? null : retryContext ? getSessionTokens() : initiatingTokens
 
   if (requestTokens && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${requestTokens.accessToken}`)
@@ -187,18 +326,40 @@ async function request<T>(path: string, options: ApiRequestOptions, isRetry: boo
     signal,
   })
 
-  if (response.status === 401 && !skipAuth && !isRetry) {
+  if (response.status === 401 && !skipAuth) {
+    if (!initiatingTokens) {
+      throw await parseApiError(response)
+    }
+    if (sessionEpoch !== initiatingEpoch) {
+      throw await parseApiError(response)
+    }
+    if (retryContext) {
+      const error = await parseApiError(response)
+      clearSessionTokens()
+      notifySessionExpired()
+      throw error
+    }
+
     const latestTokens = getSessionTokens()
-    const alreadyRefreshed =
-      requestTokens && latestTokens && latestTokens.accessToken !== requestTokens.accessToken
-    if (alreadyRefreshed) {
-      return request<T>(path, options, true)
+    if (
+      latestTokens &&
+      (latestTokens.accessToken !== initiatingTokens.accessToken ||
+        latestTokens.refreshToken !== initiatingTokens.refreshToken)
+    ) {
+      return request<T>(path, options, {
+        initiatingEpoch,
+        initiatingTokens,
+      })
     }
-    const refreshToken = latestTokens?.refreshToken ?? requestTokens?.refreshToken
-    if (refreshToken) {
-      await refreshSession(refreshToken)
-      return request<T>(path, options, true)
+
+    await raceWithAbort(refreshSession(initiatingEpoch, initiatingTokens.refreshToken), signal)
+    if (sessionEpoch !== initiatingEpoch) {
+      throw new ApiError(401, 'session_changed', '会话已切换或已退出，请重新登录')
     }
+    return request<T>(path, options, {
+      initiatingEpoch,
+      initiatingTokens,
+    })
   }
 
   if (!response.ok) {
@@ -209,5 +370,5 @@ async function request<T>(path: string, options: ApiRequestOptions, isRetry: boo
 }
 
 export function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  return request<T>(path, options, false)
+  return request<T>(path, options)
 }

@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { getSessionTokens, setSessionTokens } from '@/shared/api/http'
+import {
+  getSessionEpoch,
+  getSessionTokens,
+  type SessionTokens,
+  setSessionTokens,
+} from '@/shared/api/http'
 import { authApi } from './api'
 import type { SessionResponse, User } from './schemas'
 
@@ -28,7 +33,7 @@ function storeSession(session: SessionResponse): void {
 export function useMeQuery() {
   return useQuery<User>({
     queryKey: authKeys.me,
-    queryFn: authApi.me,
+    queryFn: ({ signal }) => authApi.me(signal),
     enabled: getSessionTokens() !== null,
     retry: false,
     staleTime: 30_000,
@@ -58,12 +63,31 @@ export function useRegisterMutation() {
   })
 }
 
+interface UpdateMeContext {
+  epoch: number
+  tokens: SessionTokens | null
+}
+
 export function useUpdateMeMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (displayName: string) => authApi.updateMe(displayName),
-    onSuccess: (user) => {
-      queryClient.setQueryData<User>(authKeys.me, user)
+    onMutate: (): UpdateMeContext => ({
+      epoch: getSessionEpoch(),
+      tokens: getSessionTokens(),
+    }),
+    onSuccess: (user, _displayName, context) => {
+      if (!context) return
+      const currentTokens = getSessionTokens()
+      const sameSession =
+        context.epoch === getSessionEpoch() &&
+        context.tokens !== null &&
+        currentTokens !== null &&
+        context.tokens.accessToken === currentTokens.accessToken &&
+        context.tokens.refreshToken === currentTokens.refreshToken
+      if (sameSession) {
+        queryClient.setQueryData<User>(authKeys.me, user)
+      }
     },
   })
 }

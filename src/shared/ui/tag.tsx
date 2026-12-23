@@ -8,7 +8,7 @@ const toneClasses: Record<TagTone, string> = {
   ok: 'border-transparent bg-ok-soft text-ok',
   wait: 'border-transparent bg-wait-soft text-wait',
   danger: 'border-transparent bg-danger-soft text-danger',
-  agent: 'border-mark-line bg-mark-soft text-mark',
+  agent: 'border-mark-line bg-mark-soft text-mark-strong',
 }
 
 export interface TagProps extends ComponentProps<'span'> {

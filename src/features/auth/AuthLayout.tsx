@@ -9,7 +9,7 @@ interface AuthLayoutProps {
 export function AuthLayout({ children }: AuthLayoutProps) {
   return (
     <div className="flex min-h-screen w-full bg-surface text-ink-700">
-      <aside className="hidden min-h-screen w-[46%] max-w-[620px] shrink-0 flex-col justify-between border-r border-line bg-surface-soft px-10 py-10 max-[900px]:hidden xl:px-14">
+      <aside className="hidden min-h-screen w-[46%] max-w-[620px] shrink-0 grid-cols-1 grid-rows-[auto_1fr_auto] border-r border-line bg-surface-soft px-10 py-10 lg:grid xl:px-14">
         <div className="flex items-center gap-2.5">
           <BrandMark className="h-7 w-7" />
           <span className="text-[15px] font-semibold tracking-[-0.01em] text-ink-900">Qgents</span>

@@ -5,16 +5,29 @@ import { Button, Field, Input } from '@/shared/ui'
 import { AuthLayout } from './AuthLayout'
 import { getRequestErrorMessage } from './errorMessage'
 
+interface LoginFieldErrors {
+  email?: string
+  password?: string
+}
+
 export function LoginPage() {
   const navigate = useNavigate()
   const loginMutation = useLoginMutation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({})
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const trimmedEmail = email.trim()
-    if (!trimmedEmail || !password) return
+    const nextErrors: LoginFieldErrors = {}
+    if (!trimmedEmail) nextErrors.email = '请输入邮箱'
+    if (!password) nextErrors.password = '请输入密码'
+    if (nextErrors.email || nextErrors.password) {
+      setFieldErrors(nextErrors)
+      return
+    }
+    setFieldErrors({})
     try {
       await loginMutation.mutateAsync({ email: trimmedEmail, password })
       await navigate({ to: '/projects' })
@@ -34,7 +47,7 @@ export function LoginPage() {
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4" noValidate>
-          <Field label="邮箱" htmlFor="login-email">
+          <Field label="邮箱" htmlFor="login-email" error={fieldErrors.email}>
             <Input
               id="login-email"
               name="email"
@@ -42,12 +55,18 @@ export function LoginPage() {
               autoComplete="email"
               placeholder="name@company.com"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value)
+                if (fieldErrors.email) {
+                  setFieldErrors((current) => ({ ...current, email: undefined }))
+                }
+              }}
+              aria-invalid={fieldErrors.email ? true : undefined}
               required
             />
           </Field>
 
-          <Field label="密码" htmlFor="login-password">
+          <Field label="密码" htmlFor="login-password" error={fieldErrors.password}>
             <Input
               id="login-password"
               name="password"
@@ -55,7 +74,13 @@ export function LoginPage() {
               autoComplete="current-password"
               placeholder="输入密码"
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => {
+                setPassword(event.target.value)
+                if (fieldErrors.password) {
+                  setFieldErrors((current) => ({ ...current, password: undefined }))
+                }
+              }}
+              aria-invalid={fieldErrors.password ? true : undefined}
               required
             />
           </Field>

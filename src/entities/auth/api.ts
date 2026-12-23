@@ -19,8 +19,8 @@ async function register(email: string, password: string, displayName: string) {
   return sessionResponseSchema.parse(payload)
 }
 
-async function me() {
-  const payload = await apiRequest<unknown>('/api/v1/me')
+async function me(signal?: AbortSignal) {
+  const payload = await apiRequest<unknown>('/api/v1/me', { signal })
   return userSchema.parse(payload)
 }
 
