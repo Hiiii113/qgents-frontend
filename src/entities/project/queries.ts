@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { memoryKeys } from '@/entities/memory'
 import { projectApi } from './api'
 import type { Project, ProjectAgent, ProjectMember, ProjectRole } from './schemas'
 
@@ -57,7 +58,17 @@ export function useDeleteProjectMutation() {
   return useMutation({
     mutationFn: (projectId: string) => projectApi.remove(projectId),
     onSuccess: (_data, projectId) => {
-      queryClient.removeQueries({ queryKey: projectKeys.detail(projectId) })
+      queryClient.removeQueries({ queryKey: projectKeys.detail(projectId), exact: true })
+      queryClient.removeQueries({ queryKey: projectKeys.members(projectId), exact: true })
+      queryClient.removeQueries({ queryKey: projectKeys.agents(projectId), exact: true })
+      queryClient.removeQueries({ queryKey: memoryKeys.project(projectId), exact: true })
+      queryClient.removeQueries({ queryKey: memoryKeys.topics(projectId), exact: true })
+      queryClient.removeQueries({
+        predicate: (query) =>
+          query.queryKey[0] === 'memory' &&
+          query.queryKey[1] === 'topic' &&
+          query.queryKey[2] === projectId,
+      })
       void queryClient.invalidateQueries({ queryKey: projectKeys.list })
     },
   })
@@ -91,6 +102,8 @@ export function useUpdateProjectMemberRoleMutation(projectId: string) {
       projectApi.updateMemberRole(projectId, input.userId, input.role),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: projectKeys.members(projectId) })
+      void queryClient.invalidateQueries({ queryKey: projectKeys.detail(projectId) })
+      void queryClient.invalidateQueries({ queryKey: projectKeys.list })
     },
   })
 }

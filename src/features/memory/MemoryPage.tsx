@@ -1,13 +1,16 @@
-import { useParams } from '@tanstack/react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { BookOpen, FileText, Lock } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import {
+  memoryKeys,
   useProjectMemoryQuery,
   useProjectTopicsQuery,
   useTopicMemoryQuery,
 } from '@/entities/memory'
 import { useProjectQuery } from '@/entities/project'
 import { getRequestErrorMessage } from '@/features/auth/errorMessage'
+import { ApiError } from '@/shared/api/http'
 import { cn } from '@/shared/lib/cn'
 import { Button, EmptyState, extractHeadings, Markdown, Skeleton, Tag } from '@/shared/ui'
 
@@ -28,33 +31,51 @@ function formatDateTime(value?: string | null): string {
 
 export function MemoryPage() {
   const params = useParams({ strict: false })
+  const search = useSearch({ strict: false })
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const projectId = typeof params.projectId === 'string' ? params.projectId : ''
-  const [scopeState, setScopeState] = useState<{ projectId: string; scope: MemoryScope }>({
-    projectId,
-    scope: { kind: 'project' },
-  })
-  const scope: MemoryScope =
-    scopeState.projectId === projectId ? scopeState.scope : { kind: 'project' }
+  const topicIdParam =
+    'topicId' in search && typeof search.topicId === 'string' && search.topicId
+      ? search.topicId
+      : undefined
+  const scope: MemoryScope = topicIdParam
+    ? { kind: 'topic', topicId: topicIdParam }
+    : { kind: 'project' }
+  const activeTopicId = scope.kind === 'topic' ? scope.topicId : ''
 
   function setScope(nextScope: MemoryScope) {
-    setScopeState({ projectId, scope: nextScope })
+    void navigate({
+      to: '/projects/$projectId/memory',
+      params: { projectId },
+      search: nextScope.kind === 'topic' ? { topicId: nextScope.topicId } : {},
+    })
   }
 
   const projectQuery = useProjectQuery(projectId)
   const topicsQuery = useProjectTopicsQuery(projectId)
   const projectMemoryQuery = useProjectMemoryQuery(projectId, scope.kind === 'project')
-  const topicMemoryQuery = useTopicMemoryQuery(
-    projectId,
-    scope.kind === 'topic' ? scope.topicId : '',
-    scope.kind === 'topic',
-  )
+  const topicMemoryQuery = useTopicMemoryQuery(projectId, activeTopicId, scope.kind === 'topic')
 
   const activeQuery = scope.kind === 'project' ? projectMemoryQuery : topicMemoryQuery
   const { data: document, isLoading, isError, error, refetch } = activeQuery
   const topics = topicsQuery.data
   const activeTopic =
     scope.kind === 'topic' ? topics?.find((topic) => topic.id === scope.topicId) : undefined
-  const content = document?.content ?? ''
+  const isForbidden = isError && error instanceof ApiError && error.status === 403
+
+  useEffect(() => {
+    if (!isForbidden) return
+    const queryKey = activeTopicId
+      ? memoryKeys.topic(projectId, activeTopicId)
+      : memoryKeys.project(projectId)
+    const cachedQuery = queryClient.getQueryCache().find({ queryKey, exact: true })
+    if (cachedQuery && cachedQuery.state.data !== undefined) {
+      cachedQuery.setState({ data: undefined, dataUpdatedAt: 0 })
+    }
+  }, [activeTopicId, isForbidden, projectId, queryClient])
+
+  const content = isError ? '' : (document?.content ?? '')
   const headings = useMemo(() => extractHeadings(content), [content])
 
   return (
@@ -176,7 +197,7 @@ export function MemoryPage() {
                     : `${activeTopic?.name ?? 'Topic'} · memory.md`}
                 </span>
               </div>
-              {document?.updated_at ? (
+              {!isError && document?.updated_at ? (
                 <span className="text-[12px] tabular-nums text-ink-400">
                   最近更新 {formatDateTime(document.updated_at)}
                 </span>

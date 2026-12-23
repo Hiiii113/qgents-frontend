@@ -37,6 +37,9 @@ const roleLabels: Record<ProjectRole, string> = {
   MEMBER: '成员',
 }
 
+const deleteProjectRecordsNotice =
+  '项目及其数据库记录（成员、Topic、消息与运行记录）会被永久删除，磁盘上的记忆文件不会被删除。'
+
 const textareaClassName =
   'min-h-[84px] w-full resize-y rounded-[8px] border border-line-strong bg-surface px-3 py-2 text-[14px] leading-relaxed text-ink-900 shadow-xs transition-colors placeholder:text-ink-400 hover:border-[rgba(21,28,41,0.24)] focus:border-mark focus:outline-none focus:ring-[3px] focus:ring-mark-soft disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-400'
 
@@ -397,7 +400,7 @@ function DangerZone({ project }: { project: Project }) {
         <div>
           <h2 className="text-[14px] font-semibold text-ink-900">危险操作</h2>
           <p className="mt-0.5 text-[12px] text-ink-400">
-            删除项目会同时移除其成员、Topic、Agent 与记忆文档，且无法恢复。
+            删除项目后，{deleteProjectRecordsNotice}
           </p>
         </div>
         <Button
@@ -417,7 +420,7 @@ function DangerZone({ project }: { project: Project }) {
           <DialogHeader>
             <DialogTitle>删除项目</DialogTitle>
             <DialogDescription>
-              确认删除「{project.name}」吗？该操作会永久移除项目及其全部成员、对话与记忆文档。
+              确认删除「{project.name}」吗？{deleteProjectRecordsNotice}
             </DialogDescription>
           </DialogHeader>
 

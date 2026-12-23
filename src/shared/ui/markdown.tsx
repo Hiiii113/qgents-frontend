@@ -1,4 +1,12 @@
-import { type ComponentProps, isValidElement, type ReactNode } from 'react'
+import {
+  type ComponentProps,
+  createContext,
+  isValidElement,
+  type ReactNode,
+  useContext,
+  useMemo,
+  useRef,
+} from 'react'
 import ReactMarkdown, { type Components, type ExtraProps } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { cn } from '@/shared/lib/cn'
@@ -23,10 +31,17 @@ function stripInlineMarkdown(value: string): string {
   return value
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/`([^`]*)`/g, '$1')
+    .replace(/\[([^\]]+)\]\[[^\]]*\]/g, '$1')
+    .replace(/`+([^`]*)`+/g, '$1')
     .replace(/(\*\*|__)(.*?)\1/g, '$2')
     .replace(/(\*|_)(.*?)\1/g, '$2')
     .replace(/~~(.*?)~~/g, '$1')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
     .trim()
 }
 
@@ -41,30 +56,68 @@ function toHeadingId(text: string): string {
   return normalized || 'section'
 }
 
+function createHeadingSlugger(): (text: string) => string {
+  const counts = new Map<string, number>()
+  const used = new Set<string>()
+
+  return (text) => {
+    const base = toHeadingId(text)
+    let count = counts.get(base) ?? 0
+    let id = base
+    do {
+      count += 1
+      id = count === 1 ? base : `${base}-${count}`
+    } while (used.has(id))
+    counts.set(base, count)
+    used.add(id)
+    return id
+  }
+}
+
 export function extractHeadings(markdown: string): MarkdownHeading[] {
   const headings: MarkdownHeading[] = []
-  let fenceChar: '`' | '~' | null = null
+  const slugger = createHeadingSlugger()
+  const lines = markdown.split(/\r?\n/)
+  let fence: { char: '`' | '~'; length: number } | null = null
 
-  for (const rawLine of markdown.split(/\r?\n/)) {
-    const line = rawLine.trimStart()
-    const fenceMatch = /^(`{3,}|~{3,})/.exec(line)
+  for (let index = 0; index < lines.length; index += 1) {
+    const rawLine = lines[index] ?? ''
+    const fenceMatch = /^ {0,3}(`{3,}|~{3,})/.exec(rawLine)
     if (fenceMatch?.[1]) {
-      const marker = fenceMatch[1][0]
-      if (fenceChar === null) {
-        fenceChar = marker as '`' | '~'
-      } else if (fenceChar === marker) {
-        fenceChar = null
+      const marker = fenceMatch[1]
+      const char = marker[0] as '`' | '~'
+      if (fence === null) {
+        fence = { char, length: marker.length }
+      } else if (fence.char === char && marker.length >= fence.length) {
+        fence = null
       }
       continue
     }
-    if (fenceChar !== null) continue
+    if (fence !== null) continue
 
-    const match = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line)
-    if (!match?.[1] || !match[2]) continue
-    const level = match[1].length
-    const text = stripInlineMarkdown(match[2])
-    if (!text) continue
-    headings.push({ id: toHeadingId(text), text, level })
+    const atxMatch = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/.exec(rawLine)
+    if (atxMatch?.[1]) {
+      const level = atxMatch[1].length as 1 | 2 | 3 | 4 | 5 | 6
+      const rawText = (atxMatch[2] ?? '').replace(/[ \t]+#+[ \t]*$/, '').trim()
+      const text = stripInlineMarkdown(rawText)
+      if (text) {
+        headings.push({ id: slugger(text), text, level })
+      }
+      continue
+    }
+
+    const nextLine = lines[index + 1]
+    if (nextLine !== undefined && rawLine.trim().length > 0) {
+      const setextMatch = /^ {0,3}(=+|-+)[ \t]*$/.exec(nextLine)
+      if (setextMatch?.[1] && !/^ {0,3}(?:>|[-+*][ \t]|\d+[.)][ \t]|`{3,}|~{3,})/.test(rawLine)) {
+        const level = setextMatch[1][0] === '=' ? 1 : 2
+        const text = stripInlineMarkdown(rawLine.trim())
+        if (text) {
+          headings.push({ id: slugger(text), text, level })
+        }
+        index += 1
+      }
+    }
   }
 
   return headings
@@ -79,11 +132,13 @@ const headingClasses: Record<1 | 2 | 3 | 4 | 5 | 6, string> = {
   6: 'mt-4 mb-1.5 scroll-mt-20 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-500',
 }
 
-function renderHeading(level: 1 | 2 | 3 | 4 | 5 | 6, props: ComponentProps<'h2'> & ExtraProps) {
+function renderHeading(
+  level: 1 | 2 | 3 | 4 | 5 | 6,
+  props: ComponentProps<'h2'> & ExtraProps,
+  id: string,
+) {
   const { children, node, ...rest } = props
   void node
-  const text = childrenToText(children)
-  const id = toHeadingId(text)
   const className = cn(headingClasses[level], rest.className)
 
   if (level === 1) {
@@ -128,30 +183,6 @@ function renderHeading(level: 1 | 2 | 3 | 4 | 5 | 6, props: ComponentProps<'h2'>
   )
 }
 
-function MarkdownH1(props: ComponentProps<'h2'> & ExtraProps) {
-  return renderHeading(1, props)
-}
-
-function MarkdownH2(props: ComponentProps<'h2'> & ExtraProps) {
-  return renderHeading(2, props)
-}
-
-function MarkdownH3(props: ComponentProps<'h2'> & ExtraProps) {
-  return renderHeading(3, props)
-}
-
-function MarkdownH4(props: ComponentProps<'h2'> & ExtraProps) {
-  return renderHeading(4, props)
-}
-
-function MarkdownH5(props: ComponentProps<'h2'> & ExtraProps) {
-  return renderHeading(5, props)
-}
-
-function MarkdownH6(props: ComponentProps<'h2'> & ExtraProps) {
-  return renderHeading(6, props)
-}
-
 function MarkdownTable({ children, ...props }: ComponentProps<'table'> & ExtraProps) {
   const { node, ...rest } = props
   void node
@@ -165,6 +196,52 @@ function MarkdownTable({ children, ...props }: ComponentProps<'table'> & ExtraPr
       </table>
     </div>
   )
+}
+
+type HeadingProps = ComponentProps<'h2'> & ExtraProps
+
+interface HeadingContextValue {
+  headings: MarkdownHeading[]
+  cursor: { current: number }
+}
+
+const HeadingContext = createContext<HeadingContextValue | null>(null)
+
+function MarkdownHeading({ level, ...props }: HeadingProps & { level: 1 | 2 | 3 | 4 | 5 | 6 }) {
+  const context = useContext(HeadingContext)
+  let id: string
+  if (context) {
+    const heading = context.headings[context.cursor.current]
+    context.cursor.current += 1
+    id = heading?.id ?? toHeadingId(childrenToText(props.children))
+  } else {
+    id = toHeadingId(childrenToText(props.children))
+  }
+  return renderHeading(level, props, id)
+}
+
+function MarkdownH1(props: HeadingProps) {
+  return <MarkdownHeading level={1} {...props} />
+}
+
+function MarkdownH2(props: HeadingProps) {
+  return <MarkdownHeading level={2} {...props} />
+}
+
+function MarkdownH3(props: HeadingProps) {
+  return <MarkdownHeading level={3} {...props} />
+}
+
+function MarkdownH4(props: HeadingProps) {
+  return <MarkdownHeading level={4} {...props} />
+}
+
+function MarkdownH5(props: HeadingProps) {
+  return <MarkdownHeading level={5} {...props} />
+}
+
+function MarkdownH6(props: HeadingProps) {
+  return <MarkdownHeading level={6} {...props} />
 }
 
 const markdownComponents: Components = {
@@ -183,6 +260,14 @@ export interface MarkdownProps {
 }
 
 export function Markdown({ content, className }: MarkdownProps) {
+  const headings = useMemo(() => extractHeadings(content), [content])
+  const headingCursor = useRef(0)
+  headingCursor.current = 0
+  const headingContext = useMemo<HeadingContextValue>(
+    () => ({ headings, cursor: headingCursor }),
+    [headings],
+  )
+
   return (
     <div
       className={cn(
@@ -206,9 +291,11 @@ export function Markdown({ content, className }: MarkdownProps) {
         className,
       )}
     >
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-        {content}
-      </ReactMarkdown>
+      <HeadingContext.Provider value={headingContext}>
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+          {content}
+        </ReactMarkdown>
+      </HeadingContext.Provider>
     </div>
   )
 }

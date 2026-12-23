@@ -1,4 +1,4 @@
-import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
+import { Link, Outlet, useNavigate, useParams, useRouterState } from '@tanstack/react-router'
 import {
   BookOpen,
   Bot,
@@ -161,15 +161,21 @@ function ProjectSwitcher({
 
 export function AppShell() {
   const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const params = useParams({ strict: false })
   const navigate = useNavigate()
   const { data: user } = useMeQuery()
   const { signOut } = useSignOut()
   const [commandOpen, setCommandOpen] = useState(false)
 
-  const projectMatch = /^\/projects\/([^/]+)(?:\/(.*))?$/.exec(pathname)
-  const rawProjectId = projectMatch?.[1]
-  const projectId = rawProjectId ? decodeURIComponent(rawProjectId) : undefined
-  const projectSection = projectMatch?.[2] ?? ''
+  const projectId =
+    typeof params.projectId === 'string' && params.projectId.length > 0
+      ? params.projectId
+      : undefined
+  const projectBasePath = projectId ? `/projects/${encodeURIComponent(projectId)}` : undefined
+  const projectSection =
+    projectBasePath && pathname.startsWith(`${projectBasePath}/`)
+      ? (pathname.slice(projectBasePath.length + 1).split('/')[0] ?? '')
+      : ''
   const isProjectPage = pathname === '/projects'
   const isPersonalSettings = pathname === '/settings'
 
@@ -191,6 +197,7 @@ export function AppShell() {
           <>
             <Link
               to="/projects"
+              activeOptions={{ exact: true }}
               aria-label="全部项目"
               aria-current={isProjectPage ? 'page' : undefined}
               className={cn(railItemBase, isProjectPage ? railItemActive : railItemInactive)}
@@ -230,6 +237,7 @@ export function AppShell() {
         ) : (
           <Link
             to="/projects"
+            activeOptions={{ exact: true }}
             aria-label="项目"
             aria-current={isProjectPage ? 'page' : undefined}
             className={cn(railItemBase, isProjectPage ? railItemActive : railItemInactive)}

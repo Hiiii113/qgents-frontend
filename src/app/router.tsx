@@ -25,6 +25,10 @@ interface ProjectsSearch {
   create?: boolean
 }
 
+interface MemorySearch {
+  topicId?: string
+}
+
 const rootRoute = createRootRoute({
   component: () => <Outlet />,
 })
@@ -105,6 +109,11 @@ const projectAgentsRoute = createRoute({
 const projectMemoryRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/projects/$projectId/memory',
+  validateSearch: (search: Record<string, unknown>): MemorySearch => {
+    const topicId =
+      typeof search.topicId === 'string' && search.topicId.trim() ? search.topicId : undefined
+    return topicId ? { topicId } : {}
+  },
   component: MemoryPage,
 })
 
