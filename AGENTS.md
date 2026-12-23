@@ -13,7 +13,7 @@
 
 ## 技术栈与架构边界
 
-- 框架与路由：React 19、TypeScript strict（禁止 `any`）、Vite 8、`pnpm`、TanStack Router（强类型路径与 URL search params）。
+- 框架与路由：React 19、TypeScript strict（禁止 `any`）、Vite 7、`pnpm`、TanStack Router（强类型路径与 URL search params）。
 - 样式与组件：Tailwind CSS v4（CSS-first `@theme` 单一 token 真源）+ Radix UI 无头原语（封装在 `src/shared/ui/`）+ `lucide-react` 线性图标；不使用 Ant Design 或第二套组件库。
 - 状态分层：URL 状态归 TanStack Router，服务端数据快照归 TanStack Query v5，高频流式推流归独立 Zustand `runStreamStore`（按 `runId` 隔离订阅，避免整表重渲染）。
 - 传输与校验：原生 `fetch` 统一封装（401 并发单飞 refresh、发消息自动附带 `client_message_id`）、单例 WS 状态机（`?access_token=` 鉴权、重连按 `after_seq` 补拉）、Zod 边界校验。
