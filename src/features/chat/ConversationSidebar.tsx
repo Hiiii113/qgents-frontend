@@ -1,5 +1,5 @@
 import { Lock, Pin, Plus, Search, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { DirectConversation, Topic } from '@/entities/chat'
 import { cn } from '@/shared/lib/cn'
 import { Avatar, Input, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui'
@@ -40,6 +40,50 @@ function timestampValue(value: string): number {
   return Number.isNaN(parsed) ? 0 : parsed
 }
 
+function ConversationPreview({ preview, active }: { preview: string; active: boolean }) {
+  if (active) {
+    return (
+      <span
+        title={preview}
+        data-preview={preview}
+        className="min-w-0 flex-1 truncate text-[12px] leading-snug text-ink-500 before:content-[attr(data-preview)]"
+      />
+    )
+  }
+  return (
+    <span className="min-w-0 flex-1 truncate text-[12px] leading-snug text-ink-500">{preview}</span>
+  )
+}
+
+function detectCompactViewport(): boolean {
+  if (typeof window === 'undefined') return false
+  if (typeof window.matchMedia === 'function') {
+    return window.matchMedia('(max-width: 1100px)').matches
+  }
+  return window.innerWidth <= 1100
+}
+
+function useCompactViewport(): boolean {
+  const [isCompact, setIsCompact] = useState(detectCompactViewport)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    if (typeof window.matchMedia === 'function') {
+      const mediaQuery = window.matchMedia('(max-width: 1100px)')
+      const handleChange = () => setIsCompact(mediaQuery.matches)
+      handleChange()
+      mediaQuery.addEventListener('change', handleChange)
+      return () => mediaQuery.removeEventListener('change', handleChange)
+    }
+    const handleResize = () => setIsCompact(window.innerWidth <= 1100)
+    handleResize()
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [])
+
+  return isCompact
+}
+
 export function ConversationSidebar({
   projectId,
   topics,
@@ -61,6 +105,8 @@ export function ConversationSidebar({
   onCloseMobile,
 }: ConversationSidebarProps) {
   const [dialogOpen, setDialogOpen] = useState(false)
+  const isCompact = useCompactViewport()
+  const isDrawerHidden = isCompact && !mobileOpen
   const normalizedQuery = searchValue.trim().toLowerCase()
 
   const sortedTopics = [...topics].sort((a, b) => {
@@ -96,10 +142,13 @@ export function ConversationSidebar({
   return (
     <aside
       aria-label="会话列表"
+      aria-hidden={isDrawerHidden ? true : undefined}
+      inert={isDrawerHidden ? true : undefined}
       className={cn(
         'flex h-full w-[288px] shrink-0 flex-col border-r border-line bg-surface-soft',
         'max-[1100px]:fixed max-[1100px]:inset-y-0 max-[1100px]:left-0 max-[1100px]:z-40 max-[1100px]:shadow-popover max-[1100px]:transition-transform',
-        !mobileOpen && 'max-[1100px]:-translate-x-full',
+        !mobileOpen &&
+          'max-[1100px]:pointer-events-none max-[1100px]:invisible max-[1100px]:-translate-x-full',
       )}
     >
       <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-4">
@@ -205,14 +254,15 @@ export function ConversationSidebar({
                       <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-900">
                         {topic.name}
                       </span>
-                      <span className="shrink-0 text-[11px] tabular-nums text-ink-400">
+                      <span className="shrink-0 text-[12px] tabular-nums text-ink-400">
                         {formatRelativeTime(topic.latest_activity_at)}
                       </span>
                     </span>
                     <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="min-w-0 flex-1 truncate text-[12px] leading-snug text-ink-500">
-                        {formatPreview(topic.latest_message_preview)}
-                      </span>
+                      <ConversationPreview
+                        preview={formatPreview(topic.latest_message_preview)}
+                        active={isActive}
+                      />
                       {topic.unread_mention_count > 0 ? (
                         <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-mark-soft px-1.5 text-[11px] font-medium tabular-nums leading-none text-mark-strong">
                           @{topic.unread_mention_count}
@@ -268,14 +318,15 @@ export function ConversationSidebar({
                       <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-900">
                         {peer.name}
                       </span>
-                      <span className="shrink-0 text-[11px] tabular-nums text-ink-400">
+                      <span className="shrink-0 text-[12px] tabular-nums text-ink-400">
                         {formatRelativeTime(dm.latest_activity_at)}
                       </span>
                     </span>
                     <span className="flex min-w-0 items-center gap-1.5 pl-8">
-                      <span className="min-w-0 flex-1 truncate text-[12px] leading-snug text-ink-500">
-                        {formatPreview(dm.latest_message_preview)}
-                      </span>
+                      <ConversationPreview
+                        preview={formatPreview(dm.latest_message_preview)}
+                        active={isActive}
+                      />
                       {dm.unread_count > 0 ? (
                         <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-ink-900 px-1.5 text-[11px] font-medium tabular-nums leading-none text-white">
                           {dm.unread_count > 99 ? '99+' : dm.unread_count}

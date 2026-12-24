@@ -3,6 +3,7 @@ import {
   type ConversationType,
   directConversationSchema,
   dmsResponseSchema,
+  type Message,
   messageSchema,
   messagesResponseSchema,
   readCursorSchema,
@@ -52,12 +53,25 @@ function conversationPath(
   return `${projectPath(projectId)}/conversations/${conversationType}/${encodeURIComponent(conversationId)}`
 }
 
-function generateClientMessageId(): string {
+export function generateClientMessageId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID()
   }
   const random = Math.random().toString(36).slice(2, 12)
   return `cmid-${Date.now().toString(36)}-${random}`
+}
+
+const MESSAGES_PAGE_LIMIT = 200
+const MESSAGES_MAX_PAGES = 25
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted) return
+  if (typeof DOMException !== 'undefined') {
+    throw new DOMException('The operation was aborted.', 'AbortError')
+  }
+  const error = new Error('The operation was aborted.')
+  error.name = 'AbortError'
+  throw error
 }
 
 async function listTopics(projectId: string, signal?: AbortSignal) {
@@ -154,6 +168,35 @@ async function listMessages(
   return messagesResponseSchema.parse(payload).messages
 }
 
+async function fetchAllMessagesSince(
+  projectId: string,
+  conversationType: ConversationType,
+  conversationId: string,
+  afterSeq = 0,
+  signal?: AbortSignal,
+): Promise<Message[]> {
+  const all: Message[] = []
+  let cursor = afterSeq
+  for (let page = 0; page < MESSAGES_MAX_PAGES; page += 1) {
+    throwIfAborted(signal)
+    const messages = await listMessages(
+      projectId,
+      conversationType,
+      conversationId,
+      { after_seq: cursor, limit: MESSAGES_PAGE_LIMIT },
+      signal,
+    )
+    throwIfAborted(signal)
+    if (messages.length === 0) break
+    all.push(...messages)
+    const nextCursor = messages.reduce((max, message) => Math.max(max, message.seq), cursor)
+    if (messages.length < MESSAGES_PAGE_LIMIT) break
+    if (nextCursor <= cursor) break
+    cursor = nextCursor
+  }
+  return all
+}
+
 async function sendMessage(
   projectId: string,
   conversationType: ConversationType,
@@ -233,6 +276,7 @@ export const chatApi = {
   listDMs,
   openDM,
   listMessages,
+  fetchAllMessagesSince,
   sendMessage,
   markRead,
   pinMessage,

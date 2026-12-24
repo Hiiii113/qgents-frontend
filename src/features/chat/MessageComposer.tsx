@@ -1,6 +1,11 @@
 import { Bot, LoaderCircle, Reply, SendHorizontal, X } from 'lucide-react'
-import { type FormEvent, useMemo, useRef, useState } from 'react'
-import { type ConversationType, type Message, useSendMessageMutation } from '@/entities/chat'
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type ConversationType,
+  generateClientMessageId,
+  type Message,
+  useSendMessageMutation,
+} from '@/entities/chat'
 import { getRequestErrorMessage } from '@/features/auth/errorMessage'
 import { cn } from '@/shared/lib/cn'
 import { Avatar } from '@/shared/ui'
@@ -40,6 +45,51 @@ interface MessageComposerProps {
   onSent: () => void
 }
 
+const MENTION_PREFIX_SYMBOLS = new Set(['_', '.', '-', '+', '%', "'", '@'])
+
+function isMentionWordChar(char: string): boolean {
+  return /[\p{L}\p{N}\p{M}]/u.test(char)
+}
+
+function isMentionPrefixBlocked(char: string): boolean {
+  return isMentionWordChar(char) || MENTION_PREFIX_SYMBOLS.has(char)
+}
+
+function isMentionSuffixBlocked(chars: readonly string[], pos: number): boolean {
+  if (pos >= chars.length) return false
+  const char = chars[pos]
+  if (char === undefined) return false
+  if (isMentionWordChar(char) || char === '_' || char === '-') return true
+  if (char === '.') {
+    const next = chars[pos + 1]
+    if (next === undefined) return false
+    return /[\p{L}\p{N}]/u.test(next)
+  }
+  return false
+}
+
+function containsExactMention(content: string, name: string): boolean {
+  const trimmedName = name.trim()
+  if (!content || !trimmedName) return false
+  const contentChars = Array.from(content)
+  const nameChars = Array.from(trimmedName)
+  const foldedName = trimmedName.toLowerCase()
+  for (let index = 0; index < contentChars.length; index += 1) {
+    if (contentChars[index] !== '@') continue
+    if (index > 0) {
+      const prefix = contentChars[index - 1]
+      if (prefix !== undefined && isMentionPrefixBlocked(prefix)) continue
+    }
+    const start = index + 1
+    const end = start + nameChars.length
+    if (end > contentChars.length) continue
+    if (contentChars.slice(start, end).join('').toLowerCase() !== foldedName) continue
+    if (isMentionSuffixBlocked(contentChars, end)) continue
+    return true
+  }
+  return false
+}
+
 function findMentionTrigger(value: string, caret: number): MentionTrigger | null {
   const before = value.slice(0, caret)
   const match = /(?:^|\s)@([^\s@]*)$/.exec(before)
@@ -68,7 +118,14 @@ export function MessageComposer({
   const [selectedMentions, setSelectedMentions] = useState<SelectedMention[]>([])
   const [adminConfirmed, setAdminConfirmed] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const pendingClientMessageIdRef = useRef<string | null>(null)
   const sendMutation = useSendMessageMutation(projectId, conversationType, conversationId)
+  const replyTargetId = replyTarget?.id
+
+  useEffect(() => {
+    void replyTargetId
+    pendingClientMessageIdRef.current = null
+  }, [replyTargetId])
 
   const mentionOptions = useMemo<MentionOption[]>(
     () => [
@@ -78,17 +135,19 @@ export function MessageComposer({
         id: agent.id,
         name: agent.name,
       })),
-      ...members
-        .filter((member) => member.user_id !== currentUserId)
-        .map((member) => ({
-          key: `member:${member.user_id}`,
-          kind: 'member' as const,
-          id: member.user_id,
-          name: member.display_name,
-          email: member.email,
-        })),
+      ...(conversationType === 'dm'
+        ? []
+        : members
+            .filter((member) => member.user_id !== currentUserId)
+            .map((member) => ({
+              key: `member:${member.user_id}`,
+              kind: 'member' as const,
+              id: member.user_id,
+              name: member.display_name,
+              email: member.email,
+            }))),
     ],
-    [agents, members, currentUserId],
+    [agents, members, currentUserId, conversationType],
   )
 
   const mentionQuery = mentionTrigger?.query.toLowerCase() ?? ''
@@ -99,7 +158,8 @@ export function MessageComposer({
     : []
 
   const hasAgentMention =
-    conversationType === 'topic' && agents.some((agent) => content.includes(`@${agent.name}`))
+    conversationType === 'topic' &&
+    agents.some((agent) => containsExactMention(content, agent.name))
   const showMemoryConfirm =
     isProjectAdmin && (conversationType === 'dm' ? isAgentDM : hasAgentMention)
 
@@ -107,6 +167,7 @@ export function MessageComposer({
 
   function applyMention(option: MentionOption) {
     if (!mentionTrigger) return
+    pendingClientMessageIdRef.current = null
     const inserted = `@${option.name} `
     const nextValue = `${content.slice(0, mentionTrigger.start)}${inserted}${content.slice(mentionTrigger.end)}`
     setContent(nextValue)
@@ -130,23 +191,32 @@ export function MessageComposer({
   async function submitMessage() {
     const trimmed = content.trim()
     if (!trimmed || sendMutation.isPending) return
-    const mentionedUserIds = selectedMentions
-      .filter((mention) => trimmed.includes(`@${mention.name}`))
-      .map((mention) => mention.id)
+    const mentionedUserIds =
+      conversationType === 'dm'
+        ? []
+        : selectedMentions
+            .filter((mention) => containsExactMention(trimmed, mention.name))
+            .map((mention) => mention.id)
+    if (!pendingClientMessageIdRef.current) {
+      pendingClientMessageIdRef.current = generateClientMessageId()
+    }
     try {
       await sendMutation.mutateAsync({
         content: trimmed,
+        client_message_id: pendingClientMessageIdRef.current,
         reply_to_id: replyTarget?.id,
         mentioned_user_ids: mentionedUserIds,
         admin_confirmed: showMemoryConfirm ? adminConfirmed : false,
       })
+      pendingClientMessageIdRef.current = null
       setContent('')
       setSelectedMentions([])
       setAdminConfirmed(false)
       setMentionTrigger(null)
       onSent()
     } catch {
-      // The request error is rendered from mutation state below.
+      // The request error is rendered from mutation state below. Keep the pending
+      // client_message_id so retrying the same draft stays idempotent.
     }
   }
 
@@ -156,6 +226,7 @@ export function MessageComposer({
   }
 
   function handleTextareaChange(value: string, caret: number) {
+    pendingClientMessageIdRef.current = null
     setContent(value)
     setMentionTrigger(findMentionTrigger(value, caret))
   }

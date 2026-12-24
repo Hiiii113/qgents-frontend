@@ -4,19 +4,18 @@ import { z } from 'zod'
 import {
   applyMessagePinInCache,
   applyMessagePinStateInCache,
-  applyReadCursorInCache,
   type ConversationType,
   chatApi,
   chatKeys,
   conversationTypeSchema,
   type DirectConversation,
-  type Message,
   messageSchema,
   readCursorSchema,
   type Topic,
   updateConversationSummariesForMessage,
   upsertMessageInCache,
 } from '@/entities/chat'
+import { getSessionTokens } from '@/shared/api/http'
 import { realtimeClient } from '@/shared/api/ws'
 
 export interface ActiveChatConversation {
@@ -36,6 +35,21 @@ export interface UseChatRealtimeOptions {
   currentUserId?: string
 }
 
+function conversationKey(type: ConversationType, id: string): string {
+  return `${type}:${id}`
+}
+
+function maxSeqInList(value: unknown): number | null {
+  if (!Array.isArray(value)) return null
+  let max = 0
+  for (const item of value) {
+    if (typeof item !== 'object' || item === null || !('seq' in item)) continue
+    const seq = item.seq
+    if (typeof seq === 'number') max = Math.max(max, seq)
+  }
+  return max
+}
+
 export function useChatRealtime({
   projectId,
   activeConversation,
@@ -44,11 +58,46 @@ export function useChatRealtime({
   const queryClient = useQueryClient()
   const activeRef = useRef(activeConversation)
   const currentUserIdRef = useRef(currentUserId)
+  const lastSyncedSeqRef = useRef<Map<string, number>>(new Map())
+  const catchUpAbortRef = useRef<AbortController | null>(null)
   activeRef.current = activeConversation
   currentUserIdRef.current = currentUserId
 
+  const activeKey = activeConversation
+    ? conversationKey(activeConversation.conversationType, activeConversation.conversationId)
+    : ''
+
+  useEffect(() => {
+    void activeKey
+    return () => {
+      catchUpAbortRef.current?.abort()
+      catchUpAbortRef.current = null
+    }
+  }, [activeKey])
+
   useEffect(() => {
     if (!projectId) return
+
+    const unsubscribeCache = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== 'updated' || event.action.type !== 'success') return
+      const queryKey = event.query.queryKey
+      if (
+        !Array.isArray(queryKey) ||
+        queryKey[0] !== 'chat' ||
+        queryKey[1] !== 'messages' ||
+        queryKey[2] !== projectId
+      ) {
+        return
+      }
+      const parsedType = conversationTypeSchema.safeParse(queryKey[3])
+      const conversationId = queryKey[4]
+      if (!parsedType.success || typeof conversationId !== 'string') return
+      const maxSeq = maxSeqInList(event.query.state.data)
+      if (maxSeq === null) return
+      const key = conversationKey(parsedType.data, conversationId)
+      const previous = lastSyncedSeqRef.current.get(key) ?? 0
+      if (maxSeq > previous) lastSyncedSeqRef.current.set(key, maxSeq)
+    })
 
     const unsubscribeEvents = realtimeClient.onEvent((event) => {
       if (event.project_id && event.project_id !== projectId) return
@@ -73,15 +122,9 @@ export function useChatRealtime({
         const mentionsCurrentUser = Boolean(
           currentUserIdRef.current && message.mentioned_user_ids.includes(currentUserIdRef.current),
         )
-        const active = activeRef.current
-        const isActiveConversation =
-          active !== null &&
-          active.conversationType === message.conversation_type &&
-          active.conversationId === message.conversation_id
         updateConversationSummariesForMessage(queryClient, projectId, message, {
           incrementUnread: !ownMessage,
           incrementMention: !ownMessage && mentionsCurrentUser,
-          skipPreview: isActiveConversation,
         })
 
         if (message.conversation_type === 'topic') {
@@ -128,26 +171,42 @@ export function useChatRealtime({
       if (event.type === 'read.updated') {
         const parsed = readCursorSchema.safeParse(event.payload)
         if (!parsed.success) return
-        applyReadCursorInCache(queryClient, projectId, parsed.data)
+        const queryKey =
+          parsed.data.conversation_type === 'topic'
+            ? chatKeys.topics(projectId)
+            : chatKeys.dms(projectId)
+        void queryClient.invalidateQueries({ queryKey })
       }
     })
 
     const unsubscribeReconnect = realtimeClient.onReconnect(() => {
+      catchUpAbortRef.current?.abort()
+      const controller = new AbortController()
+      catchUpAbortRef.current = controller
       void (async () => {
         const active = activeRef.current
         if (active) {
-          const cached =
-            queryClient.getQueryData<Message[]>(
-              chatKeys.messages(projectId, active.conversationType, active.conversationId),
-            ) ?? []
-          const latestSeq = cached.reduce((max, message) => Math.max(max, message.seq), 0)
+          const key = conversationKey(active.conversationType, active.conversationId)
+          const cursor = lastSyncedSeqRef.current.get(key) ?? 0
           try {
-            const missed = await chatApi.listMessages(
+            const missed = await chatApi.fetchAllMessagesSince(
               projectId,
               active.conversationType,
               active.conversationId,
-              { after_seq: latestSeq },
+              cursor,
+              controller.signal,
             )
+            const currentActive = activeRef.current
+            if (
+              controller.signal.aborted ||
+              getSessionTokens() === null ||
+              !currentActive ||
+              currentActive.conversationType !== active.conversationType ||
+              currentActive.conversationId !== active.conversationId
+            ) {
+              return
+            }
+            let nextCursor = cursor
             for (const message of missed) {
               upsertMessageInCache(
                 queryClient,
@@ -157,15 +216,19 @@ export function useChatRealtime({
                 message,
               )
               updateConversationSummariesForMessage(queryClient, projectId, message)
+              nextCursor = Math.max(nextCursor, message.seq)
             }
+            if (nextCursor > cursor) lastSyncedSeqRef.current.set(key, nextCursor)
           } catch {
             // Best-effort catch-up; list invalidation below reconciles summaries.
           }
         }
+        if (controller.signal.aborted || getSessionTokens() === null) return
         try {
           await Promise.all([
             queryClient.invalidateQueries({ queryKey: chatKeys.topics(projectId) }),
             queryClient.invalidateQueries({ queryKey: chatKeys.dms(projectId) }),
+            queryClient.invalidateQueries({ queryKey: chatKeys.pinnedMessagesPrefix(projectId) }),
           ])
         } catch {
           // Reconnect reconciliation is best effort.
@@ -174,6 +237,9 @@ export function useChatRealtime({
     })
 
     return () => {
+      catchUpAbortRef.current?.abort()
+      catchUpAbortRef.current = null
+      unsubscribeCache()
       unsubscribeEvents()
       unsubscribeReconnect()
     }

@@ -19,6 +19,7 @@ export const chatKeys = {
     ['chat', 'messages', projectId, conversationType, conversationId] as const,
   pinnedMessages: (projectId: string, conversationType: ConversationType, conversationId: string) =>
     ['chat', 'pinned-messages', projectId, conversationType, conversationId] as const,
+  pinnedMessagesPrefix: (projectId: string) => ['chat', 'pinned-messages', projectId] as const,
 }
 
 function mergeMessages(current: readonly Message[], incoming: readonly Message[]): Message[] {
@@ -34,6 +35,18 @@ function makeMessagePreview(content: string): string {
   return Array.from(trimmed).slice(0, 120).join('')
 }
 
+function updateExistingMessagesCache(
+  queryClient: QueryClient,
+  queryKey: readonly unknown[],
+  updater: (current: Message[]) => Message[],
+): Message[] | undefined {
+  const current = queryClient.getQueryData<Message[]>(queryKey)
+  if (!Array.isArray(current)) return undefined
+  const next = updater(current)
+  queryClient.setQueryData<Message[]>(queryKey, next)
+  return next
+}
+
 export function upsertMessageInCache(
   queryClient: QueryClient,
   projectId: string,
@@ -41,16 +54,16 @@ export function upsertMessageInCache(
   conversationId: string,
   message: Message,
 ): void {
-  queryClient.setQueryData<Message[]>(
+  updateExistingMessagesCache(
+    queryClient,
     chatKeys.messages(projectId, conversationType, conversationId),
-    (current) => mergeMessages(current ?? [], [message]),
+    (current) => mergeMessages(current, [message]),
   )
 }
 
 export interface MessageSummaryUpdateOptions {
   incrementUnread?: boolean
   incrementMention?: boolean
-  skipPreview?: boolean
 }
 
 export function updateConversationSummariesForMessage(
@@ -69,7 +82,7 @@ export function updateConversationSummariesForMessage(
         return {
           ...topic,
           latest_message_seq: message.seq,
-          latest_message_preview: options.skipPreview ? topic.latest_message_preview : preview,
+          latest_message_preview: preview,
           latest_activity_at: message.created_at,
           unread_count: topic.unread_count + (options.incrementUnread ? 1 : 0),
           unread_mention_count:
@@ -89,7 +102,7 @@ export function updateConversationSummariesForMessage(
       return {
         ...dm,
         latest_message_seq: message.seq,
-        latest_message_preview: options.skipPreview ? dm.latest_message_preview : preview,
+        latest_message_preview: preview,
         latest_activity_at: message.created_at,
         unread_count: dm.unread_count + (options.incrementUnread ? 1 : 0),
       }
@@ -146,30 +159,28 @@ export function applyMessagePinStateInCache(
   const updateMessage = (message: Message): Message =>
     message.id === messageId ? { ...message, pinned_at: pinnedAt, pinned_by: pinnedBy } : message
   let updated: Message | undefined
-  queryClient.setQueryData<Message[]>(
+  updateExistingMessagesCache(
+    queryClient,
     chatKeys.messages(projectId, conversationType, conversationId),
-    (current) => {
-      if (!current) return current
-      return current.map((message) => {
+    (current) =>
+      current.map((message) => {
         if (message.id !== messageId) return message
         const next = updateMessage(message)
         updated = next
         return next
-      })
-    },
+      }),
   )
   const pinnedKey = chatKeys.pinnedMessages(projectId, conversationType, conversationId)
   if (pinnedAt) {
-    queryClient.setQueryData<Message[]>(pinnedKey, (current) => {
-      if (!current) return current
+    updateExistingMessagesCache(queryClient, pinnedKey, (current) => {
       if (current.some((message) => message.id === messageId)) {
         return current.map(updateMessage)
       }
       return updated ? mergeMessages(current, [updated]) : current
     })
   } else {
-    queryClient.setQueryData<Message[]>(pinnedKey, (current) =>
-      current?.filter((message) => message.id !== messageId),
+    updateExistingMessagesCache(queryClient, pinnedKey, (current) =>
+      current.filter((message) => message.id !== messageId),
     )
   }
 }
@@ -191,8 +202,7 @@ export function applyMessagePinInCache(
     message.conversation_type,
     message.conversation_id,
   )
-  queryClient.setQueryData<Message[]>(pinnedKey, (current) => {
-    if (!current) return current
+  updateExistingMessagesCache(queryClient, pinnedKey, (current) => {
     if (message.pinned_at) return mergeMessages(current, [message])
     return current.filter((item) => item.id !== message.id)
   })
@@ -308,7 +318,7 @@ export function useMessagesQuery(
   return useQuery<Message[]>({
     queryKey: chatKeys.messages(projectId, conversationType, conversationId),
     queryFn: ({ signal }) =>
-      chatApi.listMessages(projectId, conversationType, conversationId, {}, signal),
+      chatApi.fetchAllMessagesSince(projectId, conversationType, conversationId, 0, signal),
     enabled: Boolean(projectId) && Boolean(conversationId) && enabled,
     retry: false,
     staleTime: 30_000,

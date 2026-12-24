@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { getSessionTokens } from './http'
+import { getSessionTokens, refreshSessionAccessToken } from './http'
 
 export type RealtimeStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting'
 
@@ -16,6 +16,7 @@ export type RealtimeEvent = z.infer<typeof realtimeEventSchema>
 
 export interface RealtimeClientOptions {
   getAccessToken: () => string | null | undefined
+  refreshAccessToken?: () => Promise<string | null>
   baseUrl?: string
   createSocket?: (url: string) => WebSocket
 }
@@ -40,6 +41,7 @@ function buildWebSocketUrl(baseUrl: string | undefined, token: string): string |
 
 export class RealtimeClient {
   private readonly getAccessToken: () => string | null | undefined
+  private readonly refreshAccessToken?: () => Promise<string | null>
   private readonly baseUrl?: string
   private readonly createSocket: (url: string) => WebSocket
   private readonly eventListeners = new Set<EventListener>()
@@ -53,6 +55,7 @@ export class RealtimeClient {
   private hadConnected = false
   private intentionallyClosed = false
   private browserListenersAttached = false
+  private refreshInFlight = false
 
   private readonly handleOnline = () => {
     if (this.status === 'reconnecting') this.attemptReconnectNow()
@@ -66,6 +69,7 @@ export class RealtimeClient {
 
   constructor(options: RealtimeClientOptions) {
     this.getAccessToken = options.getAccessToken
+    this.refreshAccessToken = options.refreshAccessToken
     this.baseUrl = options.baseUrl
     this.createSocket =
       options.createSocket ??
@@ -143,9 +147,9 @@ export class RealtimeClient {
     this.setStatus('disconnected')
   }
 
-  private openSocket(nextStatus: RealtimeStatus): void {
+  private openSocket(nextStatus: RealtimeStatus, accessTokenOverride?: string | null): void {
     if (this.intentionallyClosed) return
-    const token = this.getAccessToken()
+    const token = accessTokenOverride ?? this.getAccessToken()
     if (!token) {
       this.setStatus('disconnected')
       return
@@ -168,7 +172,7 @@ export class RealtimeClient {
 
     socket.onopen = () => {
       if (this.socket !== socket) return
-      const isReconnect = this.hadConnected
+      const isReconnect = this.hadConnected || nextStatus === 'reconnecting'
       this.hadConnected = true
       this.reconnectAttempt = 0
       this.setStatus('connected')
@@ -226,7 +230,7 @@ export class RealtimeClient {
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null
       if (this.status !== 'reconnecting' || this.intentionallyClosed) return
-      this.openSocket('reconnecting')
+      void this.reconnectWithRefresh()
     }, delay)
   }
 
@@ -234,7 +238,27 @@ export class RealtimeClient {
     if (this.intentionallyClosed || this.status !== 'reconnecting') return
     if (this.socket !== null) return
     this.clearReconnectTimer()
-    this.openSocket('reconnecting')
+    void this.reconnectWithRefresh()
+  }
+
+  private async reconnectWithRefresh(): Promise<void> {
+    if (this.intentionallyClosed || this.status !== 'reconnecting') return
+    if (this.socket !== null || this.refreshInFlight) return
+    if (!this.refreshAccessToken) {
+      this.openSocket('reconnecting')
+      return
+    }
+    this.refreshInFlight = true
+    let refreshedToken: string | null = null
+    try {
+      refreshedToken = await this.refreshAccessToken()
+    } catch {
+      refreshedToken = null
+    } finally {
+      this.refreshInFlight = false
+    }
+    if (this.intentionallyClosed || this.status !== 'reconnecting' || this.socket !== null) return
+    this.openSocket('reconnecting', refreshedToken)
   }
 
   private clearReconnectTimer(): void {
@@ -291,4 +315,5 @@ export class RealtimeClient {
 
 export const realtimeClient = new RealtimeClient({
   getAccessToken: () => getSessionTokens()?.accessToken,
+  refreshAccessToken: refreshSessionAccessToken,
 })
