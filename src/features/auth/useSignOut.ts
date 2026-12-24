@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { useLogoutMutation } from '@/entities/auth'
 import { clearSessionTokens, getSessionTokens } from '@/shared/api/http'
+import { realtimeClient } from '@/shared/api/ws'
 
 export function useSignOut() {
   const queryClient = useQueryClient()
@@ -20,6 +21,7 @@ export function useSignOut() {
       // Local sign-out still proceeds if the server session is already gone.
     } finally {
       clearSessionTokens()
+      realtimeClient.disconnect()
       await queryClient.cancelQueries()
       queryClient.clear()
       await navigate({ to: '/login', replace: true })

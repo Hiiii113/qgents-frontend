@@ -1,0 +1,489 @@
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import { MessageSquare } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMeQuery } from '@/entities/auth'
+import {
+  type ConversationType,
+  type DirectConversation,
+  type Message,
+  type Topic,
+  useDMsQuery,
+  useMarkReadMutation,
+  useMessagesQuery,
+  usePinTopicMutation,
+  useTopicMembersQuery,
+  useTopicsQuery,
+} from '@/entities/chat'
+import type { ProjectMember } from '@/entities/project'
+import { useProjectAgentsQuery, useProjectMembersQuery, useProjectQuery } from '@/entities/project'
+import { getRequestErrorMessage } from '@/features/auth/errorMessage'
+import { Button, EmptyState, Skeleton, toast } from '@/shared/ui'
+import { ChatHeader, type RightPanelMode } from './ChatHeader'
+import { type ActiveConversationRef, ConversationSidebar } from './ConversationSidebar'
+import type { DirectoryAgent, DirectoryMember } from './identity'
+import { resolvePeerName } from './identity'
+import { MessageComposer } from './MessageComposer'
+import { MessageTimeline } from './MessageTimeline'
+import { PinnedMessagesPanel } from './PinnedMessagesPanel'
+import { RenameTopicDialog } from './RenameTopicDialog'
+import { type ChatSearch, type ChatTab, makeChatSearch } from './search'
+import { TopicMembersPanel } from './TopicMembersPanel'
+import { useChatRealtime } from './useChatRealtime'
+
+const EMPTY_TOPICS: Topic[] = []
+const EMPTY_DMS: DirectConversation[] = []
+const EMPTY_MESSAGES: Message[] = []
+const EMPTY_PROJECT_MEMBERS: ProjectMember[] = []
+const EMPTY_AGENTS: DirectoryAgent[] = []
+
+export function ChatWorkspacePage() {
+  const { projectId } = useParams({ from: '/_app/projects/$projectId/chat' })
+  const search = useSearch({ from: '/_app/projects/$projectId/chat' })
+  const navigate = useNavigate()
+
+  const topicsQuery = useTopicsQuery(projectId)
+  const dmsQuery = useDMsQuery(projectId)
+  const projectQuery = useProjectQuery(projectId)
+  const projectMembersQuery = useProjectMembersQuery(projectId)
+  const projectAgentsQuery = useProjectAgentsQuery(projectId)
+  const meQuery = useMeQuery()
+
+  const topics = topicsQuery.data ?? EMPTY_TOPICS
+  const dms = dmsQuery.data ?? EMPTY_DMS
+  const projectMembers = projectMembersQuery.data ?? EMPTY_PROJECT_MEMBERS
+  const projectAgents = projectAgentsQuery.data ?? EMPTY_AGENTS
+  const currentUser = meQuery.data
+
+  const showingDMList = search.tab === 'dms' && !search.dm
+  let activeTopic: Topic | undefined
+  let activeDM: DirectConversation | undefined
+  let activeConversation: ActiveConversationRef | null = null
+  if (search.dm) {
+    activeDM = dms.find((dm) => dm.id === search.dm)
+    if (activeDM) {
+      activeConversation = { conversationType: 'dm', conversationId: activeDM.id }
+    }
+  } else if (!showingDMList && search.topicId) {
+    activeTopic = topics.find((topic) => topic.id === search.topicId)
+    if (activeTopic) {
+      activeConversation = { conversationType: 'topic', conversationId: activeTopic.id }
+    }
+  } else if (!showingDMList) {
+    const defaultTopic = topics.find((topic) => topic.is_default) ?? topics[0]
+    if (defaultTopic) {
+      activeTopic = defaultTopic
+      activeConversation = {
+        conversationType: 'topic',
+        conversationId: defaultTopic.id,
+      }
+    }
+  }
+
+  const activeConversationType: ConversationType = activeConversation?.conversationType ?? 'topic'
+  const activeConversationId = activeConversation?.conversationId ?? ''
+  const activeTopicId = activeTopic?.id ?? ''
+
+  const topicMembersQuery = useTopicMembersQuery(projectId, activeTopicId, Boolean(activeTopic))
+  const messagesQuery = useMessagesQuery(
+    projectId,
+    activeConversationType,
+    activeConversationId,
+    Boolean(activeConversation),
+  )
+  const markReadMutation = useMarkReadMutation(
+    projectId,
+    activeConversationType,
+    activeConversationId,
+  )
+  const pinTopicMutation = usePinTopicMutation(projectId)
+
+  const [searchValue, setSearchValue] = useState('')
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [rightPanel, setRightPanel] = useState<RightPanelMode>(null)
+  const [replyTarget, setReplyTarget] = useState<Message | null>(null)
+  const [renameOpen, setRenameOpen] = useState(false)
+  const [pageVisible, setPageVisible] = useState(() =>
+    typeof document === 'undefined' ? true : document.visibilityState === 'visible',
+  )
+  const attemptedReadRef = useRef<{ conversationKey: string; messageId: string } | null>(null)
+
+  const topicMembers = topicMembersQuery.data
+
+  const projectDirectoryMembers = useMemo<DirectoryMember[]>(
+    () =>
+      projectMembers.map((member) => ({
+        user_id: member.user_id,
+        display_name: member.display_name,
+        email: member.email,
+        role: member.role,
+      })),
+    [projectMembers],
+  )
+
+  const projectDirectoryAgents = useMemo<DirectoryAgent[]>(
+    () =>
+      projectAgents.map((agent) => ({
+        id: agent.id,
+        name: agent.name,
+        is_default: agent.is_default,
+      })),
+    [projectAgents],
+  )
+
+  const topicDirectoryMembers = useMemo<DirectoryMember[] | null>(() => {
+    if (!activeTopic || !topicMembers) return null
+    return topicMembers.members.map((member) => ({
+      user_id: member.user_id,
+      display_name: member.display_name,
+      email: member.email,
+      role: member.role,
+    }))
+  }, [activeTopic, topicMembers])
+
+  const topicDirectoryAgents = useMemo<DirectoryAgent[] | null>(() => {
+    if (!activeTopic || !topicMembers) return null
+    return topicMembers.agents.map((agent) => ({
+      id: agent.agent_id,
+      name: agent.name,
+      is_default: agent.is_default,
+    }))
+  }, [activeTopic, topicMembers])
+
+  const composerMembers =
+    activeConversation?.conversationType === 'topic' && topicDirectoryMembers
+      ? topicDirectoryMembers
+      : projectDirectoryMembers
+  const composerAgents =
+    activeConversation?.conversationType === 'topic' && topicDirectoryAgents
+      ? topicDirectoryAgents
+      : projectDirectoryAgents
+
+  const messages = messagesQuery.data ?? EMPTY_MESSAGES
+  const latestMessage = useMemo(() => {
+    let latest: Message | undefined
+    for (const message of messages) {
+      if (!latest || message.seq > latest.seq) latest = message
+    }
+    return latest
+  }, [messages])
+
+  const activeTab: ChatTab = search.tab ?? (search.dm ? 'dms' : 'topics')
+  const isAgentDM = Boolean(
+    activeConversation?.conversationType === 'dm' && activeDM?.peer_agent_id,
+  )
+  const isProjectAdmin =
+    projectQuery.data?.role === 'PROJECT_ADMIN' ||
+    projectDirectoryMembers.some(
+      (member) => member.user_id === currentUser?.id && member.role === 'PROJECT_ADMIN',
+    )
+
+  const activeKey = activeConversation
+    ? `${activeConversation.conversationType}:${activeConversation.conversationId}`
+    : ''
+
+  useEffect(() => {
+    if (!projectId || search.dm || search.topicId) return
+    if (search.tab === 'dms') return
+    if (topicsQuery.isLoading) return
+    const defaultTopic = topics.find((topic) => topic.is_default) ?? topics[0]
+    if (!defaultTopic) return
+    const nextTab: ChatTab = search.tab ?? 'topics'
+    void navigate({
+      to: '/projects/$projectId/chat',
+      params: { projectId },
+      search: makeChatSearch({ topicId: defaultTopic.id, tab: nextTab }),
+      replace: true,
+    })
+  }, [projectId, search.dm, search.topicId, search.tab, topics, topicsQuery.isLoading, navigate])
+
+  useEffect(() => {
+    if (activeKey) {
+      setReplyTarget(null)
+      setRenameOpen(false)
+      attemptedReadRef.current = null
+    }
+  }, [activeKey])
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    const handleVisibilityChange = () => {
+      setPageVisible(document.visibilityState === 'visible')
+    }
+    handleVisibilityChange()
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange)
+  }, [])
+
+  useChatRealtime({
+    projectId,
+    activeConversation,
+    currentUserId: currentUser?.id,
+  })
+
+  useEffect(() => {
+    if (!activeConversation || !latestMessage) return
+    if (!pageVisible) return
+    const currentConversation =
+      activeConversation.conversationType === 'topic' ? activeTopic : activeDM
+    if (currentConversation && currentConversation.last_read_seq >= latestMessage.seq) {
+      return
+    }
+    const attempted = attemptedReadRef.current
+    if (attempted?.conversationKey === activeKey && attempted.messageId === latestMessage.id) {
+      return
+    }
+    attemptedReadRef.current = { conversationKey: activeKey, messageId: latestMessage.id }
+    void markReadMutation.mutateAsync(latestMessage.id).catch(() => {
+      // Keep the attempted marker so a failing PUT /read does not retry forever.
+      // It resets on conversation change or when a newer message arrives.
+    })
+  }, [
+    activeConversation,
+    activeDM,
+    activeKey,
+    activeTopic,
+    latestMessage,
+    markReadMutation,
+    pageVisible,
+  ])
+
+  function goToChatSearch(next: ChatSearch, replace = false) {
+    void navigate({
+      to: '/projects/$projectId/chat',
+      params: { projectId },
+      search: next,
+      replace,
+    })
+  }
+
+  function handleSelectTopic(topicId: string) {
+    setSidebarOpen(false)
+    setReplyTarget(null)
+    goToChatSearch(makeChatSearch({ tab: 'topics', topicId }))
+  }
+
+  function handleSelectDM(dmId: string) {
+    setSidebarOpen(false)
+    setReplyTarget(null)
+    goToChatSearch(makeChatSearch({ tab: 'dms', dm: dmId }))
+  }
+
+  function handleTabChange(tab: ChatTab) {
+    if (tab === 'topics') {
+      goToChatSearch(
+        makeChatSearch({
+          tab,
+          topicId: search.topicId,
+        }),
+      )
+    } else {
+      goToChatSearch(
+        makeChatSearch({
+          tab,
+          dm: search.dm,
+        }),
+      )
+    }
+  }
+
+  function handleCreated(next: ChatSearch) {
+    setSidebarOpen(false)
+    goToChatSearch(next)
+  }
+
+  async function handleToggleTopicPin() {
+    if (!activeTopic) return
+    try {
+      await pinTopicMutation.mutateAsync({
+        topicId: activeTopic.id,
+        pinned: !activeTopic.pinned,
+      })
+    } catch (error) {
+      toast({
+        title: '置顶话题失败',
+        description: getRequestErrorMessage(error),
+        tone: 'danger',
+      })
+    }
+  }
+
+  if (projectQuery.isError) {
+    return (
+      <div className="mx-auto w-full max-w-5xl px-5 py-8 sm:px-8">
+        <EmptyState
+          title="无法加载项目"
+          description={getRequestErrorMessage(projectQuery.error)}
+          action={
+            <Button variant="quiet" size="sm" onClick={() => void projectQuery.refetch()}>
+              重试
+            </Button>
+          }
+        />
+      </div>
+    )
+  }
+
+  const dmPeer = activeDM
+    ? resolvePeerName(
+        activeDM.peer_user_id,
+        activeDM.peer_agent_id,
+        projectDirectoryMembers,
+        projectDirectoryAgents,
+      )
+    : undefined
+  const headerTitle = activeTopic?.name ?? dmPeer?.name ?? '对话'
+  const memberCount =
+    activeTopic && topicMembers
+      ? topicMembers.members.length + topicMembers.agents.length
+      : undefined
+
+  return (
+    <div className="relative flex h-full min-h-0 w-full overflow-hidden bg-surface">
+      {sidebarOpen ? (
+        <button
+          type="button"
+          aria-label="关闭会话列表浮层"
+          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 z-30 bg-[rgba(16,17,20,0.24)] min-[1101px]:hidden"
+        />
+      ) : null}
+
+      <ConversationSidebar
+        projectId={projectId}
+        topics={topics}
+        dms={dms}
+        topicsLoading={topicsQuery.isLoading}
+        dmsLoading={dmsQuery.isLoading}
+        active={activeConversation}
+        activeTab={activeTab}
+        searchValue={searchValue}
+        onSearchChange={setSearchValue}
+        onTabChange={handleTabChange}
+        onSelectTopic={handleSelectTopic}
+        onSelectDM={handleSelectDM}
+        onCreated={handleCreated}
+        members={projectDirectoryMembers}
+        agents={projectDirectoryAgents}
+        currentUserId={currentUser?.id}
+        mobileOpen={sidebarOpen}
+        onCloseMobile={() => setSidebarOpen(false)}
+      />
+
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
+        <ChatHeader
+          title={headerTitle}
+          topic={activeTopic}
+          isAgentDM={isAgentDM}
+          memberCount={memberCount}
+          isProjectAdmin={isProjectAdmin}
+          rightPanel={rightPanel}
+          hasConversation={Boolean(activeConversation)}
+          onOpenSidebar={() => setSidebarOpen(true)}
+          onToggleMembers={() =>
+            setRightPanel((current) => (current === 'members' ? null : 'members'))
+          }
+          onTogglePinnedMessages={() =>
+            setRightPanel((current) => (current === 'pinned' ? null : 'pinned'))
+          }
+          onToggleTopicPin={() => void handleToggleTopicPin()}
+          onOpenRename={() => setRenameOpen(true)}
+        />
+
+        <div className="flex min-h-0 flex-1">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {activeConversation ? (
+              <>
+                <MessageTimeline
+                  projectId={projectId}
+                  conversationType={activeConversation.conversationType}
+                  conversationId={activeConversation.conversationId}
+                  messages={messages}
+                  isLoading={messagesQuery.isLoading}
+                  isError={messagesQuery.isError}
+                  error={messagesQuery.error}
+                  onRetry={() => void messagesQuery.refetch()}
+                  members={projectDirectoryMembers}
+                  agents={projectDirectoryAgents}
+                  onReply={(message) => setReplyTarget(message)}
+                />
+                <MessageComposer
+                  key={activeKey}
+                  projectId={projectId}
+                  conversationType={activeConversation.conversationType}
+                  conversationId={activeConversation.conversationId}
+                  currentUserId={currentUser?.id}
+                  isProjectAdmin={isProjectAdmin}
+                  isAgentDM={isAgentDM}
+                  members={composerMembers}
+                  agents={composerAgents}
+                  replyTarget={replyTarget}
+                  onCancelReply={() => setReplyTarget(null)}
+                  onSent={() => setReplyTarget(null)}
+                />
+              </>
+            ) : topicsQuery.isLoading || dmsQuery.isLoading ? (
+              <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8">
+                <Skeleton className="h-10 w-10 rounded-[10px]" />
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-3 w-56" />
+              </div>
+            ) : (
+              <div className="flex min-h-0 flex-1 items-center justify-center p-6">
+                <EmptyState
+                  icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
+                  title={
+                    showingDMList
+                      ? dms.length === 0
+                        ? '还没有私聊'
+                        : '选择一个私聊'
+                      : topics.length === 0
+                        ? '还没有话题'
+                        : '选择会话开始对话'
+                  }
+                  description={
+                    showingDMList
+                      ? dms.length === 0
+                        ? '点击左侧 + 发起与项目成员或 Agent 的私聊。'
+                        : '从左侧选择私聊查看消息。'
+                      : topics.length === 0
+                        ? '点击左侧 + 新建话题，或发起与项目成员、Agent 的私聊。'
+                        : '从左侧选择话题或私聊查看消息。'
+                  }
+                  className="w-full max-w-[520px]"
+                />
+              </div>
+            )}
+          </div>
+
+          {rightPanel === 'members' && activeTopic ? (
+            <TopicMembersPanel
+              projectId={projectId}
+              topicId={activeTopic.id}
+              isRestricted={activeTopic.is_restricted}
+              projectMembers={projectMembers}
+              onClose={() => setRightPanel(null)}
+            />
+          ) : null}
+
+          {rightPanel === 'pinned' && activeConversation ? (
+            <PinnedMessagesPanel
+              projectId={projectId}
+              conversationType={activeConversation.conversationType}
+              conversationId={activeConversation.conversationId}
+              onClose={() => setRightPanel(null)}
+            />
+          ) : null}
+        </div>
+      </section>
+
+      {renameOpen && activeTopic ? (
+        <RenameTopicDialog
+          open={renameOpen}
+          onOpenChange={setRenameOpen}
+          projectId={projectId}
+          topic={activeTopic}
+        />
+      ) : null}
+    </div>
+  )
+}

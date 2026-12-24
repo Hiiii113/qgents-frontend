@@ -302,6 +302,19 @@ function refreshSession(
   return promise
 }
 
+export async function refreshSessionAccessToken(): Promise<string | null> {
+  const tokens = getSessionTokens()
+  if (!tokens) return null
+  const initiatingEpoch = sessionEpoch
+  try {
+    const refreshed = await refreshSession(initiatingEpoch, tokens.refreshToken)
+    if (sessionEpoch !== initiatingEpoch) return null
+    return refreshed.accessToken
+  } catch {
+    return null
+  }
+}
+
 async function request<T>(
   path: string,
   options: ApiRequestOptions,
