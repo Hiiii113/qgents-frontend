@@ -198,7 +198,7 @@ export function NewConversationDialog({
                           />
                           <span className="min-w-0 flex-1 truncate">{member.display_name}</span>
                           {member.email ? (
-                            <span className="max-w-[180px] truncate text-[11px] text-ink-400">
+                            <span className="max-w-[180px] truncate text-[12px] text-ink-400">
                               {member.email}
                             </span>
                           ) : null}
@@ -229,10 +229,10 @@ export function NewConversationDialog({
                           onChange={() => toggleAgent(agent.id)}
                           className="h-3.5 w-3.5 accent-mark"
                         />
-                        <Bot className="h-3.5 w-3.5 shrink-0 text-ink-400" aria-hidden="true" />
+                        <Avatar name={agent.name} type="agent" size="xs" decorative />
                         <span className="min-w-0 flex-1 truncate">{agent.name}</span>
                         {agent.is_default ? (
-                          <span className="text-[11px] text-ink-400">默认</span>
+                          <span className="text-[12px] text-ink-400">默认</span>
                         ) : null}
                       </label>
                     ))}
@@ -304,7 +304,7 @@ export function NewConversationDialog({
                           />
                           <span className="min-w-0 flex-1 truncate">{member.display_name}</span>
                           {member.email ? (
-                            <span className="max-w-[170px] truncate text-[11px] text-ink-400">
+                            <span className="max-w-[170px] truncate text-[12px] text-ink-400">
                               {member.email}
                             </span>
                           ) : null}
@@ -345,12 +345,10 @@ export function NewConversationDialog({
                             }}
                             className="h-3.5 w-3.5 accent-mark"
                           />
-                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-mark-line bg-mark-soft text-mark">
-                            <Bot className="h-3.5 w-3.5" aria-hidden="true" />
-                          </span>
+                          <Avatar name={agent.name} type="agent" size="xs" decorative />
                           <span className="min-w-0 flex-1 truncate">{agent.name}</span>
                           {agent.is_default ? (
-                            <span className="text-[11px] text-ink-400">默认</span>
+                            <span className="text-[12px] text-ink-400">默认</span>
                           ) : null}
                         </label>
                       )

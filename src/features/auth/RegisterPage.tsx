@@ -57,15 +57,15 @@ export function RegisterPage() {
 
   return (
     <AuthLayout>
-      <div className="rounded-[14px] border border-line bg-surface p-6 shadow-card sm:p-7">
-        <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.02em] text-ink-900">
+      <div>
+        <h1 className="text-[30px] font-bold leading-tight tracking-[-0.035em] text-ink-900">
           注册 Qgents
         </h1>
-        <p className="mt-1.5 text-[13px] leading-relaxed text-ink-400">
+        <p className="mt-2 text-[14px] leading-relaxed text-ink-500">
           创建账号，开始与团队和 Qgent 协作。
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4" noValidate>
+        <form onSubmit={handleSubmit} className="mt-8 flex flex-col gap-4" noValidate>
           <Field label="昵称" htmlFor="register-display-name" error={fieldErrors.displayName}>
             <Input
               id="register-display-name"
@@ -73,6 +73,7 @@ export function RegisterPage() {
               type="text"
               autoComplete="nickname"
               placeholder="团队成员看到的名字"
+              className="h-11 rounded-[10px] px-3.5"
               value={displayName}
               onChange={(event) => {
                 setDisplayName(event.target.value)
@@ -92,6 +93,7 @@ export function RegisterPage() {
               type="email"
               autoComplete="email"
               placeholder="name@company.com"
+              className="h-11 rounded-[10px] px-3.5"
               value={email}
               onChange={(event) => {
                 setEmail(event.target.value)
@@ -116,6 +118,7 @@ export function RegisterPage() {
               type="password"
               autoComplete="new-password"
               placeholder="8-72 个 UTF-8 字节"
+              className="h-11 rounded-[10px] px-3.5"
               value={password}
               onChange={(event) => {
                 setPassword(event.target.value)
@@ -137,12 +140,16 @@ export function RegisterPage() {
             </div>
           ) : null}
 
-          <Button type="submit" className="mt-1 w-full" loading={registerMutation.isPending}>
+          <Button
+            type="submit"
+            className="mt-1 h-11 w-full rounded-full"
+            loading={registerMutation.isPending}
+          >
             注册
           </Button>
         </form>
 
-        <p className="mt-5 text-center text-[13px] text-ink-500">
+        <p className="mt-6 text-center text-[13px] text-ink-500">
           已有账号？{' '}
           <Link
             to="/login"

@@ -130,4 +130,28 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  .auth-stage {
+    background: linear-gradient(155deg, #ffffff 12%, #f8f9fb 55%, #eaf3ff);
+  }
+
+  .auth-stage::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(rgba(21, 28, 41, 0.16) 0.8px, transparent 1px) 0 0 / 18px 18px;
+    mask-image: linear-gradient(165deg, transparent 33%, black);
+    pointer-events: none;
+  }
+
+  .studio-reply {
+    animation: studio-reply-in 250ms var(--ease-quiet);
+  }
+
+  @keyframes studio-reply-in {
+    from {
+      opacity: 0;
+      transform: translateY(3px);
+    }
+  }
 }

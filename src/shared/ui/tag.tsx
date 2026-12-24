@@ -11,19 +11,26 @@ const toneClasses: Record<TagTone, string> = {
   agent: 'border-mark-line bg-mark-soft text-mark-strong',
 }
 
+const DOT_TONES = new Set<TagTone>(['ok', 'wait', 'danger'])
+
 export interface TagProps extends ComponentProps<'span'> {
   tone?: TagTone
 }
 
-export function Tag({ className, tone = 'neutral', ...props }: TagProps) {
+export function Tag({ className, tone = 'neutral', children, ...props }: TagProps) {
   return (
     <span
       className={cn(
-        'inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full border px-2 text-[12px] font-medium leading-none',
+        'inline-flex h-[22px] w-fit shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] border px-2 text-[12px] font-medium leading-none',
         toneClasses[tone],
         className,
       )}
       {...props}
-    />
+    >
+      {DOT_TONES.has(tone) ? (
+        <span aria-hidden="true" className="h-[5px] w-[5px] shrink-0 rounded-full bg-current" />
+      ) : null}
+      {children}
+    </span>
   )
 }

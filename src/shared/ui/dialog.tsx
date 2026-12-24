@@ -35,7 +35,7 @@ export function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Content
         className={cn(
-          'fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-[12px] border border-line bg-surface p-5 text-ink-700 shadow-dialog outline-none',
+          'fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-[14px] border border-line-strong bg-surface p-6 text-ink-700 shadow-dialog outline-none',
           className,
         )}
         {...props}
@@ -61,7 +61,7 @@ export function DialogHeader({ className, ...props }: ComponentProps<'div'>) {
 export function DialogTitle({ className, ...props }: ComponentProps<typeof DialogPrimitive.Title>) {
   return (
     <DialogPrimitive.Title
-      className={cn('text-[16px] font-semibold tracking-[-0.01em] text-ink-900', className)}
+      className={cn('text-[17px] font-semibold tracking-[-0.015em] text-ink-900', className)}
       {...props}
     />
   )

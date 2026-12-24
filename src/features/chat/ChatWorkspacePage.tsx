@@ -16,8 +16,20 @@ import {
 } from '@/entities/chat'
 import type { ProjectMember } from '@/entities/project'
 import { useProjectAgentsQuery, useProjectMembersQuery, useProjectQuery } from '@/entities/project'
-import { type RunView, useConversationRunsQuery, useRunStreamStore } from '@/entities/runs'
+import {
+  type RunView,
+  useCancelRunMutation,
+  useConversationRunsQuery,
+  useRunStreamStore,
+} from '@/entities/runs'
 import { getRequestErrorMessage } from '@/features/auth/errorMessage'
+import { AgentRunPanel } from '@/features/runs/AgentRunPanel'
+import { RunStopBar } from '@/features/runs/RunStopBar'
+import {
+  buildConversationRunEntries,
+  buildLiveRunMetaKey,
+  parseLiveRunMetaKey,
+} from '@/features/runs/runEntries'
 import { Button, EmptyState, Skeleton, toast } from '@/shared/ui'
 import { ChatHeader, type RightPanelMode } from './ChatHeader'
 import { type ActiveConversationRef, ConversationSidebar } from './ConversationSidebar'
@@ -104,10 +116,12 @@ export function ChatWorkspacePage() {
     activeConversationId,
   )
   const pinTopicMutation = usePinTopicMutation(projectId)
+  const cancelRunMutation = useCancelRunMutation(projectId)
 
   const [searchValue, setSearchValue] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [rightPanel, setRightPanel] = useState<RightPanelMode>(null)
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
   const [replyTarget, setReplyTarget] = useState<Message | null>(null)
   const [renameOpen, setRenameOpen] = useState(false)
   const [pageVisible, setPageVisible] = useState(() =>
@@ -176,6 +190,35 @@ export function ChatWorkspacePage() {
     return latest
   }, [messages])
 
+  const liveRunMetaKey = useRunStreamStore((state) =>
+    buildLiveRunMetaKey(state.runs, projectId, activeConversationType, activeConversationId),
+  )
+  const liveRunMetas = useMemo(() => parseLiveRunMetaKey(liveRunMetaKey), [liveRunMetaKey])
+  const runEntries = useMemo(
+    () => buildConversationRunEntries(runs, liveRunMetas),
+    [runs, liveRunMetas],
+  )
+  const agentNameById = useMemo(
+    () => new Map(projectDirectoryAgents.map((agent) => [agent.id, agent.name])),
+    [projectDirectoryAgents],
+  )
+  const activeRuns = useMemo(
+    () =>
+      runEntries
+        .filter((entry) => entry.status === 'running')
+        .map((entry) => ({
+          runId: entry.runId,
+          agentId: entry.agentId,
+          agentName: agentNameById.get(entry.agentId) ?? 'Agent',
+        })),
+    [runEntries, agentNameById],
+  )
+  const selectedRunEntry = selectedRunId
+    ? runEntries.find((entry) => entry.runId === selectedRunId)
+    : undefined
+  const stoppingRunId =
+    cancelRunMutation.isPending && cancelRunMutation.variables ? cancelRunMutation.variables : null
+
   const activeTab: ChatTab = search.tab ?? (search.dm ? 'dms' : 'topics')
   const isAgentDM = Boolean(
     activeConversation?.conversationType === 'dm' && activeDM?.peer_agent_id,
@@ -210,6 +253,8 @@ export function ChatWorkspacePage() {
       setReplyTarget(null)
       setRenameOpen(false)
       attemptedReadRef.current = null
+      setSelectedRunId(null)
+      setRightPanel(null)
     }
   }, [activeKey])
 
@@ -305,16 +350,48 @@ export function ChatWorkspacePage() {
     goToChatSearch(next)
   }
 
-  async function handleToggleTopicPin() {
-    if (!activeTopic) return
+  async function handleToggleTopicPin(topic: Topic) {
     try {
       await pinTopicMutation.mutateAsync({
-        topicId: activeTopic.id,
-        pinned: !activeTopic.pinned,
+        topicId: topic.id,
+        pinned: !topic.pinned,
       })
     } catch (error) {
       toast({
         title: '置顶话题失败',
+        description: getRequestErrorMessage(error),
+        tone: 'danger',
+      })
+    }
+  }
+
+  function handleOpenRun(runId: string) {
+    setSelectedRunId(runId)
+    setRightPanel('run')
+    setSidebarOpen(false)
+  }
+
+  function handleOpenRuns() {
+    if (runEntries.length === 0) return
+    if (rightPanel === 'run') {
+      setRightPanel(null)
+      return
+    }
+    const nextRunId =
+      selectedRunId && runEntries.some((entry) => entry.runId === selectedRunId)
+        ? selectedRunId
+        : (activeRuns[0]?.runId ?? runEntries[0]?.runId ?? null)
+    if (!nextRunId) return
+    setSelectedRunId(nextRunId)
+    setRightPanel('run')
+  }
+
+  async function handleStopRun(runId: string) {
+    try {
+      await cancelRunMutation.mutateAsync(runId)
+    } catch (error) {
+      toast({
+        title: '停止运行失败',
         description: getRequestErrorMessage(error),
         tone: 'danger',
       })
@@ -346,10 +423,15 @@ export function ChatWorkspacePage() {
       )
     : undefined
   const headerTitle = activeTopic?.name ?? dmPeer?.name ?? '对话'
+  const headerMembers =
+    activeTopic && topicDirectoryMembers ? topicDirectoryMembers : projectDirectoryMembers
+  const headerAgents =
+    activeTopic && topicDirectoryAgents ? topicDirectoryAgents : projectDirectoryAgents
   const memberCount =
     activeTopic && topicMembers
       ? topicMembers.members.length + topicMembers.agents.length
       : undefined
+  const agentCount = activeTopic && topicMembers ? topicMembers.agents.length : undefined
 
   return (
     <div className="relative flex h-full min-h-0 w-full overflow-hidden bg-surface">
@@ -375,6 +457,7 @@ export function ChatWorkspacePage() {
         onTabChange={handleTabChange}
         onSelectTopic={handleSelectTopic}
         onSelectDM={handleSelectDM}
+        onToggleTopicPin={(topic) => void handleToggleTopicPin(topic)}
         onCreated={handleCreated}
         members={projectDirectoryMembers}
         agents={projectDirectoryAgents}
@@ -388,10 +471,14 @@ export function ChatWorkspacePage() {
           title={headerTitle}
           topic={activeTopic}
           isAgentDM={isAgentDM}
+          hasConversation={Boolean(activeConversation)}
           memberCount={memberCount}
+          agentCount={agentCount}
+          members={headerMembers}
+          agents={headerAgents}
           isProjectAdmin={isProjectAdmin}
           rightPanel={rightPanel}
-          hasConversation={Boolean(activeConversation)}
+          runCount={runEntries.length}
           onOpenSidebar={() => setSidebarOpen(true)}
           onToggleMembers={() =>
             setRightPanel((current) => (current === 'members' ? null : 'members'))
@@ -399,97 +486,133 @@ export function ChatWorkspacePage() {
           onTogglePinnedMessages={() =>
             setRightPanel((current) => (current === 'pinned' ? null : 'pinned'))
           }
-          onToggleTopicPin={() => void handleToggleTopicPin()}
+          onToggleTopicPin={() => {
+            if (activeTopic) void handleToggleTopicPin(activeTopic)
+          }}
           onOpenRename={() => setRenameOpen(true)}
+          onOpenRuns={handleOpenRuns}
         />
 
-        <div className="flex min-h-0 flex-1">
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {activeConversation ? (
-              <>
-                <MessageTimeline
-                  projectId={projectId}
-                  conversationType={activeConversation.conversationType}
-                  conversationId={activeConversation.conversationId}
-                  messages={messages}
-                  runs={runs}
-                  isLoading={messagesQuery.isLoading}
-                  isError={messagesQuery.isError}
-                  error={messagesQuery.error}
-                  onRetry={() => void messagesQuery.refetch()}
-                  members={projectDirectoryMembers}
-                  agents={projectDirectoryAgents}
-                  onReply={(message) => setReplyTarget(message)}
-                />
-                <MessageComposer
-                  key={activeKey}
-                  projectId={projectId}
-                  conversationType={activeConversation.conversationType}
-                  conversationId={activeConversation.conversationId}
-                  currentUserId={currentUser?.id}
-                  isProjectAdmin={isProjectAdmin}
-                  isAgentDM={isAgentDM}
-                  members={composerMembers}
-                  agents={composerAgents}
-                  replyTarget={replyTarget}
-                  onCancelReply={() => setReplyTarget(null)}
-                  onSent={() => setReplyTarget(null)}
-                />
-              </>
-            ) : topicsQuery.isLoading || dmsQuery.isLoading ? (
-              <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8">
-                <Skeleton className="h-10 w-10 rounded-[10px]" />
-                <Skeleton className="h-4 w-40" />
-                <Skeleton className="h-3 w-56" />
-              </div>
-            ) : (
-              <div className="flex min-h-0 flex-1 items-center justify-center p-6">
-                <EmptyState
-                  icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
-                  title={
-                    showingDMList
-                      ? dms.length === 0
-                        ? '还没有私聊'
-                        : '选择一个私聊'
-                      : topics.length === 0
-                        ? '还没有话题'
-                        : '选择会话开始对话'
-                  }
-                  description={
-                    showingDMList
-                      ? dms.length === 0
-                        ? '点击左侧 + 发起与项目成员或 Agent 的私聊。'
-                        : '从左侧选择私聊查看消息。'
-                      : topics.length === 0
-                        ? '点击左侧 + 新建话题，或发起与项目成员、Agent 的私聊。'
-                        : '从左侧选择话题或私聊查看消息。'
-                  }
-                  className="w-full max-w-[520px]"
-                />
-              </div>
-            )}
-          </div>
-
-          {rightPanel === 'members' && activeTopic ? (
-            <TopicMembersPanel
-              projectId={projectId}
-              topicId={activeTopic.id}
-              isRestricted={activeTopic.is_restricted}
-              projectMembers={projectMembers}
-              onClose={() => setRightPanel(null)}
-            />
-          ) : null}
-
-          {rightPanel === 'pinned' && activeConversation ? (
-            <PinnedMessagesPanel
+        {activeConversation ? (
+          <>
+            <MessageTimeline
               projectId={projectId}
               conversationType={activeConversation.conversationType}
               conversationId={activeConversation.conversationId}
-              onClose={() => setRightPanel(null)}
+              messages={messages}
+              runEntries={runEntries}
+              isLoading={messagesQuery.isLoading}
+              isError={messagesQuery.isError}
+              error={messagesQuery.error}
+              onRetry={() => void messagesQuery.refetch()}
+              members={projectDirectoryMembers}
+              agents={projectDirectoryAgents}
+              onReply={(message) => setReplyTarget(message)}
+              onOpenRun={handleOpenRun}
             />
-          ) : null}
-        </div>
+            <MessageComposer
+              key={activeKey}
+              projectId={projectId}
+              conversationType={activeConversation.conversationType}
+              conversationId={activeConversation.conversationId}
+              currentUserId={currentUser?.id}
+              isProjectAdmin={isProjectAdmin}
+              isAgentDM={isAgentDM}
+              members={composerMembers}
+              agents={composerAgents}
+              replyTarget={replyTarget}
+              dock={
+                <RunStopBar
+                  runs={activeRuns}
+                  selectedRunId={rightPanel === 'run' ? selectedRunId : null}
+                  stoppingRunId={stoppingRunId}
+                  onSelect={handleOpenRun}
+                  onStop={(runId) => void handleStopRun(runId)}
+                />
+              }
+              onCancelReply={() => setReplyTarget(null)}
+              onSent={() => setReplyTarget(null)}
+            />
+          </>
+        ) : topicsQuery.isLoading || dmsQuery.isLoading ? (
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8">
+            <Skeleton className="h-10 w-10 rounded-[10px]" />
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-3 w-56" />
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-1 items-center justify-center p-6">
+            <EmptyState
+              icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
+              title={
+                showingDMList
+                  ? dms.length === 0
+                    ? '还没有私聊'
+                    : '选择一个私聊'
+                  : topics.length === 0
+                    ? '还没有话题'
+                    : '选择会话开始对话'
+              }
+              description={
+                showingDMList
+                  ? dms.length === 0
+                    ? '点击左侧 + 发起与项目成员或 Agent 的私聊。'
+                    : '从左侧选择私聊查看消息。'
+                  : topics.length === 0
+                    ? '点击左侧 + 新建话题，或发起与项目成员、Agent 的私聊。'
+                    : '从左侧选择话题或私聊查看消息。'
+              }
+              className="w-full max-w-[520px]"
+            />
+          </div>
+        )}
       </section>
+
+      {rightPanel ? (
+        <button
+          type="button"
+          aria-label="关闭侧栏"
+          onClick={() => setRightPanel(null)}
+          className="fixed inset-0 z-30 bg-[rgba(16,17,20,0.24)] min-[1101px]:hidden"
+        />
+      ) : null}
+
+      {rightPanel === 'members' && activeTopic ? (
+        <TopicMembersPanel
+          projectId={projectId}
+          topicId={activeTopic.id}
+          topicName={activeTopic.name}
+          isRestricted={activeTopic.is_restricted}
+          projectMembers={projectMembers}
+          runningRuns={activeRuns}
+          onOpenRun={handleOpenRun}
+          onClose={() => setRightPanel(null)}
+        />
+      ) : null}
+
+      {rightPanel === 'pinned' && activeConversation ? (
+        <PinnedMessagesPanel
+          projectId={projectId}
+          conversationType={activeConversation.conversationType}
+          conversationId={activeConversation.conversationId}
+          onClose={() => setRightPanel(null)}
+        />
+      ) : null}
+
+      {rightPanel === 'run' && selectedRunId ? (
+        <AgentRunPanel
+          key={selectedRunId}
+          projectId={projectId}
+          runId={selectedRunId}
+          persistedRun={selectedRunEntry?.persistedRun}
+          runs={runEntries}
+          agents={projectDirectoryAgents}
+          stoppingRunId={stoppingRunId}
+          onSelectRun={setSelectedRunId}
+          onStop={(runId) => void handleStopRun(runId)}
+          onClose={() => setRightPanel(null)}
+        />
+      ) : null}
 
       {renameOpen && activeTopic ? (
         <RenameTopicDialog

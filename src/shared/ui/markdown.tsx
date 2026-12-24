@@ -278,7 +278,7 @@ export function Markdown({ content, className }: MarkdownProps) {
         '[&_li]:pl-0.5 [&_li>p]:my-1',
         '[&_a]:font-medium [&_a]:text-mark [&_a]:underline [&_a]:underline-offset-2 hover:[&_a]:text-mark-strong',
         '[&_strong]:font-semibold [&_strong]:text-ink-900',
-        '[&_blockquote]:my-4 [&_blockquote]:rounded-r-[8px] [&_blockquote]:border-l-2 [&_blockquote]:border-line-strong [&_blockquote]:bg-surface-soft [&_blockquote]:py-2 [&_blockquote]:pl-4 [&_blockquote]:pr-3 [&_blockquote]:text-[14px] [&_blockquote]:text-ink-500 [&_blockquote_p]:my-1',
+        '[&_blockquote]:my-4 [&_blockquote]:rounded-[8px] [&_blockquote]:border [&_blockquote]:border-line [&_blockquote]:bg-surface-soft [&_blockquote]:px-4 [&_blockquote]:py-2.5 [&_blockquote]:text-[14px] [&_blockquote]:text-ink-500 [&_blockquote_p]:my-1',
         '[&_hr]:my-6 [&_hr]:border-line',
         '[&_code]:rounded-[5px] [&_code]:border [&_code]:border-line [&_code]:bg-surface-sunken [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.86em] [&_code]:text-ink-900',
         '[&_pre]:my-4 [&_pre]:overflow-x-auto [&_pre]:rounded-[10px] [&_pre]:border [&_pre]:border-line [&_pre]:bg-surface-sunken [&_pre]:p-4 [&_pre]:font-mono [&_pre]:text-[12.5px] [&_pre]:leading-[1.65] [&_pre]:text-ink-700',

@@ -1,5 +1,4 @@
 export * from './avatar'
-export * from './brand-mark'
 export * from './button'
 export * from './dialog'
 export * from './empty-state'

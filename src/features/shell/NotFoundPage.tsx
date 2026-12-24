@@ -1,11 +1,10 @@
 import { Link } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
-import { BrandMark } from '@/shared/ui'
 
 export function NotFoundPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-surface px-5 text-center">
-      <BrandMark className="h-9 w-9" />
+      <span className="text-[21px] font-semibold tracking-[-0.04em] text-ink-900">Qgents</span>
       <p className="mt-6 font-mono text-[12px] tabular-nums tracking-[0.18em] text-ink-400">404</p>
       <h1 className="mt-2 text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink-900">
         页面未找到

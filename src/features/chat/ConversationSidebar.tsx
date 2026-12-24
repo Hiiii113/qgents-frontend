@@ -27,6 +27,7 @@ interface ConversationSidebarProps {
   onTabChange: (tab: ChatTab) => void
   onSelectTopic: (topicId: string) => void
   onSelectDM: (dmId: string) => void
+  onToggleTopicPin: (topic: Topic) => void
   onCreated: (search: ChatSearch) => void
   members: readonly DirectoryMember[]
   agents: readonly DirectoryAgent[]
@@ -97,6 +98,7 @@ export function ConversationSidebar({
   onTabChange,
   onSelectTopic,
   onSelectDM,
+  onToggleTopicPin,
   onCreated,
   members,
   agents,
@@ -145,55 +147,13 @@ export function ConversationSidebar({
       aria-hidden={isDrawerHidden ? true : undefined}
       inert={isDrawerHidden ? true : undefined}
       className={cn(
-        'flex h-full w-[288px] shrink-0 flex-col border-r border-line bg-surface-soft',
-        'max-[1100px]:fixed max-[1100px]:inset-y-0 max-[1100px]:left-0 max-[1100px]:z-40 max-[1100px]:shadow-popover max-[1100px]:transition-transform',
+        'flex h-full w-[clamp(272px,21vw,312px)] shrink-0 flex-col border-r border-line bg-surface-soft',
+        'max-[1100px]:fixed max-[1100px]:inset-y-0 max-[1100px]:left-0 max-[1100px]:z-40 max-[1100px]:w-[min(320px,90vw)] max-[1100px]:shadow-popover max-[1100px]:transition-transform',
         !mobileOpen &&
           'max-[1100px]:pointer-events-none max-[1100px]:invisible max-[1100px]:-translate-x-full',
       )}
     >
-      <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-4">
-        <div className="min-w-0">
-          <h1 className="text-[14px] font-semibold tracking-[-0.01em] text-ink-900">对话</h1>
-          <p className="mt-0.5 text-[11px] text-ink-400">话题与私聊</p>
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setDialogOpen(true)}
-            aria-label="新建对话"
-            title="新建对话"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-[7px] border border-line bg-surface text-ink-700 shadow-xs transition-colors hover:border-line-strong hover:text-ink-900"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={onCloseMobile}
-            aria-label="关闭会话列表"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-[7px] text-ink-400 transition-colors hover:bg-surface-sunken hover:text-ink-900 min-[1101px]:hidden"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      <div className="px-3 pb-2">
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-400"
-            aria-hidden="true"
-          />
-          <Input
-            type="search"
-            value={searchValue}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="搜索话题或私聊"
-            aria-label="搜索话题或私聊"
-            className="h-8 pl-8 text-[12.5px]"
-          />
-        </div>
-      </div>
-
+      <h1 className="sr-only">对话</h1>
       <Tabs
         value={activeTab}
         onValueChange={(value) => {
@@ -201,8 +161,8 @@ export function ConversationSidebar({
         }}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <div className="px-3 pb-2">
-          <TabsList className="w-full">
+        <div className="flex items-center gap-2 px-3.5 pb-3 pt-4">
+          <TabsList className="min-w-0 flex-1">
             <TabsTrigger value="topics" className="flex-1">
               话题
             </TabsTrigger>
@@ -210,6 +170,40 @@ export function ConversationSidebar({
               私聊
             </TabsTrigger>
           </TabsList>
+          <button
+            type="button"
+            onClick={() => setDialogOpen(true)}
+            aria-label="新建对话"
+            title="新建对话"
+            className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[8px] border border-line bg-surface text-ink-700 shadow-xs transition-colors hover:border-mark-line hover:bg-mark-soft hover:text-mark"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            aria-label="关闭会话列表"
+            className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[8px] text-ink-400 transition-colors hover:bg-surface-sunken hover:text-ink-900 min-[1101px]:hidden"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="px-3.5 pb-3">
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              value={searchValue}
+              onChange={(event) => onSearchChange(event.target.value)}
+              placeholder="搜索话题或私聊"
+              aria-label="搜索话题或私聊"
+              className="h-[34px] border-line pl-8 text-[13px]"
+            />
+          </div>
         </div>
 
         <TabsContent
@@ -232,49 +226,62 @@ export function ConversationSidebar({
                 const isActive =
                   active?.conversationType === 'topic' && active.conversationId === topic.id
                 return (
-                  <button
-                    key={topic.id}
-                    type="button"
-                    onClick={() => onSelectTopic(topic.id)}
-                    aria-current={isActive ? 'true' : undefined}
-                    className={cn(
-                      'flex w-full flex-col gap-1 rounded-[10px] border px-2.5 py-2 text-left transition-colors',
-                      isActive
-                        ? 'border-line bg-surface shadow-xs'
-                        : 'border-transparent hover:bg-surface-sunken/70',
-                    )}
-                  >
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      {topic.pinned ? (
-                        <Pin className="h-3.5 w-3.5 shrink-0 text-ink-400" aria-hidden="true" />
-                      ) : null}
-                      {topic.is_restricted ? (
-                        <Lock className="h-3.5 w-3.5 shrink-0 text-ink-400" aria-hidden="true" />
-                      ) : null}
-                      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-900">
-                        {topic.name}
-                      </span>
-                      <span className="shrink-0 text-[12px] tabular-nums text-ink-400">
-                        {formatRelativeTime(topic.latest_activity_at)}
-                      </span>
-                    </span>
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <ConversationPreview
-                        preview={formatPreview(topic.latest_message_preview)}
-                        active={isActive}
-                      />
-                      {topic.unread_mention_count > 0 ? (
-                        <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-mark-soft px-1.5 text-[11px] font-medium tabular-nums leading-none text-mark-strong">
-                          @{topic.unread_mention_count}
+                  <div key={topic.id} className="group relative">
+                    <button
+                      type="button"
+                      onClick={() => onSelectTopic(topic.id)}
+                      aria-current={isActive ? 'true' : undefined}
+                      className={cn(
+                        'flex w-full flex-col gap-1 rounded-[10px] border px-2.5 py-2 text-left transition-colors',
+                        isActive
+                          ? 'border-line bg-surface shadow-xs'
+                          : 'border-transparent hover:bg-surface-sunken',
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5 pr-6">
+                        {topic.is_restricted ? (
+                          <Lock className="h-3.5 w-3.5 shrink-0 text-ink-400" aria-hidden="true" />
+                        ) : null}
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-900">
+                          {topic.name}
                         </span>
-                      ) : null}
-                      {topic.unread_count > 0 ? (
-                        <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-ink-900 px-1.5 text-[11px] font-medium tabular-nums leading-none text-white">
-                          {topic.unread_count > 99 ? '99+' : topic.unread_count}
+                        <span className="shrink-0 text-[12px] tabular-nums text-ink-400">
+                          {formatRelativeTime(topic.latest_activity_at)}
                         </span>
-                      ) : null}
-                    </span>
-                  </button>
+                      </span>
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <ConversationPreview
+                          preview={formatPreview(topic.latest_message_preview)}
+                          active={isActive}
+                        />
+                        {topic.unread_mention_count > 0 ? (
+                          <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-mark-soft px-1.5 text-[12px] font-medium tabular-nums leading-none text-mark-strong">
+                            @{topic.unread_mention_count}
+                          </span>
+                        ) : null}
+                        {topic.unread_count > 0 ? (
+                          <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-ink-900 px-1.5 text-[12px] font-medium tabular-nums leading-none text-white">
+                            {topic.unread_count > 99 ? '99+' : topic.unread_count}
+                          </span>
+                        ) : null}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleTopicPin(topic)}
+                      aria-label={topic.pinned ? `取消置顶 ${topic.name}` : `置顶 ${topic.name}`}
+                      title={topic.pinned ? '取消置顶' : '置顶'}
+                      aria-pressed={topic.pinned}
+                      className={cn(
+                        'absolute right-2 top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-[6px] border transition-all focus-visible:opacity-100 group-hover:opacity-100',
+                        topic.pinned
+                          ? 'border-mark-line bg-mark-soft text-mark opacity-100'
+                          : 'border-transparent text-ink-400 opacity-0 hover:border-mark-line hover:bg-mark-soft hover:text-mark-strong',
+                      )}
+                    >
+                      <Pin className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
                 )
               })}
             </div>
@@ -307,31 +314,39 @@ export function ConversationSidebar({
                     onClick={() => onSelectDM(dm.id)}
                     aria-current={isActive ? 'true' : undefined}
                     className={cn(
-                      'flex w-full flex-col gap-1 rounded-[10px] border px-2.5 py-2 text-left transition-colors',
+                      'flex w-full items-start gap-2 rounded-[10px] border px-2.5 py-2 text-left transition-colors',
                       isActive
                         ? 'border-line bg-surface shadow-xs'
-                        : 'border-transparent hover:bg-surface-sunken/70',
+                        : 'border-transparent hover:bg-surface-sunken',
                     )}
                   >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <Avatar name={peer.name} email={peer.email} size="xs" decorative />
-                      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-900">
-                        {peer.name}
-                      </span>
-                      <span className="shrink-0 text-[12px] tabular-nums text-ink-400">
-                        {formatRelativeTime(dm.latest_activity_at)}
-                      </span>
-                    </span>
-                    <span className="flex min-w-0 items-center gap-1.5 pl-8">
-                      <ConversationPreview
-                        preview={formatPreview(dm.latest_message_preview)}
-                        active={isActive}
-                      />
-                      {dm.unread_count > 0 ? (
-                        <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-ink-900 px-1.5 text-[11px] font-medium tabular-nums leading-none text-white">
-                          {dm.unread_count > 99 ? '99+' : dm.unread_count}
+                    <Avatar
+                      name={peer.name}
+                      email={peer.email}
+                      type={peer.isAgent ? 'agent' : 'user'}
+                      size="sm"
+                      decorative
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-900">
+                          {peer.name}
                         </span>
-                      ) : null}
+                        <span className="shrink-0 text-[12px] tabular-nums text-ink-400">
+                          {formatRelativeTime(dm.latest_activity_at)}
+                        </span>
+                      </span>
+                      <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                        <ConversationPreview
+                          preview={formatPreview(dm.latest_message_preview)}
+                          active={isActive}
+                        />
+                        {dm.unread_count > 0 ? (
+                          <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-ink-900 px-1.5 text-[12px] font-medium tabular-nums leading-none text-white">
+                            {dm.unread_count > 99 ? '99+' : dm.unread_count}
+                          </span>
+                        ) : null}
+                      </span>
                     </span>
                   </button>
                 )

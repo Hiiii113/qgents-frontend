@@ -161,8 +161,8 @@ export function ProjectsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-5 py-8 sm:px-8">
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mx-auto w-full max-w-[1160px] px-5 py-8 sm:px-8">
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
         <div>
           <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink-900">
             项目
@@ -178,7 +178,8 @@ export function ProjectsPage() {
       </header>
 
       {isLoading ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <Skeleton className="h-[128px] w-full rounded-[12px]" />
           <Skeleton className="h-[128px] w-full rounded-[12px]" />
           <Skeleton className="h-[128px] w-full rounded-[12px]" />
         </div>
@@ -199,7 +200,7 @@ export function ProjectsPage() {
           description="创建或加入项目后，就可以在这里与团队和 Qgent 一起推进工作。"
         />
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {projects.map((project) => (
             <li key={project.id}>
               <Link

@@ -95,7 +95,7 @@ function ProjectInfoSection({ project, isAdmin }: { project: Project; isAdmin: b
   }
 
   return (
-    <section className="rounded-[12px] border border-line bg-surface shadow-xs">
+    <section className="rounded-[14px] border border-line bg-surface shadow-xs">
       <div className="border-b border-line px-5 py-4">
         <h2 className="text-[14px] font-semibold text-ink-900">基本信息</h2>
         <p className="mt-0.5 text-[12px] text-ink-400">项目名称与简介会展示给所有项目成员。</p>
@@ -109,7 +109,7 @@ function ProjectInfoSection({ project, isAdmin }: { project: Project; isAdmin: b
           </div>
         ) : null}
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
+        <form onSubmit={handleSubmit} className="flex max-w-[640px] flex-col gap-4" noValidate>
           <Field label="项目名称" htmlFor="project-settings-name" error={nameError}>
             <Input
               id="project-settings-name"
@@ -229,7 +229,7 @@ function MembersSection({
   }
 
   return (
-    <section className="mt-5 rounded-[12px] border border-line bg-surface shadow-xs">
+    <section className="mt-5 rounded-[14px] border border-line bg-surface shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
         <div>
           <h2 className="text-[14px] font-semibold text-ink-900">项目成员</h2>
@@ -247,7 +247,7 @@ function MembersSection({
 
       {isAdmin ? (
         <div className="border-b border-line bg-surface-soft/50 px-5 py-4">
-          <form onSubmit={handleAddSubmit} className="flex flex-col gap-2" noValidate>
+          <form onSubmit={handleAddSubmit} className="flex max-w-[640px] flex-col gap-2" noValidate>
             <div className="flex flex-wrap items-end gap-2">
               <Field
                 label="成员邮箱"
@@ -328,7 +328,7 @@ function MembersSection({
                         {member.display_name}
                       </p>
                       {isSelf ? (
-                        <span className="rounded-full bg-surface-sunken px-1.5 py-0.5 text-[10px] leading-none text-ink-400">
+                        <span className="rounded-full bg-surface-sunken px-1.5 py-0.5 text-[12px] leading-none text-ink-400">
                           你
                         </span>
                       ) : null}
@@ -395,7 +395,7 @@ function DangerZone({ project }: { project: Project }) {
   }
 
   return (
-    <section className="mt-5 rounded-[12px] border border-danger/20 bg-surface shadow-xs">
+    <section className="mt-5 rounded-[14px] border border-danger/20 bg-surface shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
         <div>
           <h2 className="text-[14px] font-semibold text-ink-900">危险操作</h2>
@@ -463,19 +463,19 @@ export function ProjectSettingsPage() {
 
   if (isLoading) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:px-8">
+      <div className="mx-auto w-full max-w-[1160px] px-5 py-8 sm:px-8">
         <Skeleton className="h-7 w-36" />
         <Skeleton className="mt-2 h-4 w-64" />
-        <Skeleton className="mt-6 h-[220px] w-full rounded-[12px]" />
-        <Skeleton className="mt-5 h-[180px] w-full rounded-[12px]" />
+        <Skeleton className="mt-6 h-[220px] w-full rounded-[14px]" />
+        <Skeleton className="mt-5 h-[180px] w-full rounded-[14px]" />
       </div>
     )
   }
 
   if (isError || !project) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:px-8">
-        <header className="mb-6">
+      <div className="mx-auto w-full max-w-[1160px] px-5 py-8 sm:px-8">
+        <header className="mb-6 border-b border-line pb-5">
           <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink-900">
             项目设置
           </h1>
@@ -496,8 +496,8 @@ export function ProjectSettingsPage() {
   const isAdmin = project.role === 'PROJECT_ADMIN'
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:px-8">
-      <header className="mb-6">
+    <div className="mx-auto w-full max-w-[1160px] px-5 py-8 sm:px-8">
+      <header className="mb-6 border-b border-line pb-5">
         <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink-900">
           项目设置
         </h1>

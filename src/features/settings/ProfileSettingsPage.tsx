@@ -30,7 +30,7 @@ function ProfileForm({ user }: { user: User }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit} className="flex max-w-[420px] flex-col gap-4">
       <Field label="昵称" htmlFor="settings-display-name">
         <Input
           id="settings-display-name"
@@ -71,19 +71,19 @@ export function ProfileSettingsPage() {
 
   if (isLoading) {
     return (
-      <div className="mx-auto w-full max-w-2xl px-5 py-8 sm:px-8">
+      <div className="mx-auto w-full max-w-[1160px] px-5 py-8 sm:px-8">
         <Skeleton className="h-7 w-32" />
         <Skeleton className="mt-2 h-4 w-64" />
-        <Skeleton className="mt-6 h-[168px] w-full rounded-[12px]" />
-        <Skeleton className="mt-5 h-[140px] w-full rounded-[12px]" />
+        <Skeleton className="mt-6 h-[168px] w-full rounded-[14px]" />
+        <Skeleton className="mt-5 h-[140px] w-full rounded-[14px]" />
       </div>
     )
   }
 
   if (isError || !user) {
     return (
-      <div className="mx-auto w-full max-w-2xl px-5 py-8 sm:px-8">
-        <header className="mb-6">
+      <div className="mx-auto w-full max-w-[1160px] px-5 py-8 sm:px-8">
+        <header className="mb-6 border-b border-line pb-5">
           <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink-900">
             个人设置
           </h1>
@@ -102,8 +102,8 @@ export function ProfileSettingsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-5 py-8 sm:px-8">
-      <header className="mb-6">
+    <div className="mx-auto w-full max-w-[1160px] px-5 py-8 sm:px-8">
+      <header className="mb-6 border-b border-line pb-5">
         <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em] text-ink-900">
           个人设置
         </h1>
@@ -112,53 +112,65 @@ export function ProfileSettingsPage() {
         </p>
       </header>
 
-      <section className="rounded-[12px] border border-line bg-surface shadow-xs">
-        <div className="border-b border-line px-5 py-4">
-          <h2 className="text-[14px] font-semibold text-ink-900">个人资料</h2>
-          <p className="mt-0.5 text-[12px] text-ink-400">显示在项目成员列表与协作消息中的名称。</p>
-        </div>
-        <div className="px-5 py-5">
-          <ProfileForm user={user} />
-        </div>
-      </section>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="flex min-w-0 flex-col gap-5">
+          <section className="rounded-[14px] border border-line bg-surface shadow-xs">
+            <div className="border-b border-line px-5 py-4">
+              <h2 className="text-[14px] font-semibold text-ink-900">个人资料</h2>
+              <p className="mt-0.5 text-[12px] text-ink-400">
+                显示在项目成员列表与协作消息中的名称。
+              </p>
+            </div>
+            <div className="px-5 py-5">
+              <ProfileForm user={user} />
+            </div>
+          </section>
 
-      <section className="mt-5 rounded-[12px] border border-line bg-surface shadow-xs">
-        <div className="border-b border-line px-5 py-4">
-          <h2 className="text-[14px] font-semibold text-ink-900">账户信息</h2>
+          <section className="rounded-[14px] border border-line bg-surface shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+              <div>
+                <h2 className="text-[14px] font-semibold text-ink-900">登录会话</h2>
+                <p className="mt-0.5 text-[12px] text-ink-400">
+                  退出后需要重新登录才能访问团队项目。
+                </p>
+              </div>
+              <Button
+                variant="quiet"
+                onClick={() => void signOut()}
+                loading={signingOut}
+                className="text-danger hover:text-danger"
+              >
+                {signingOut ? null : <LogOut className="h-4 w-4" aria-hidden="true" />}
+                退出登录
+              </Button>
+            </div>
+          </section>
         </div>
-        <dl className="divide-y divide-line px-5">
-          <div className="flex items-center justify-between gap-4 py-3">
-            <dt className="text-[13px] text-ink-500">邮箱</dt>
-            <dd className="truncate text-[13px] text-ink-900">{user.email}</dd>
-          </div>
-          <div className="flex items-center justify-between gap-4 py-3">
-            <dt className="text-[13px] text-ink-500">用户 ID</dt>
-            <dd className="truncate font-mono text-[12px] tabular-nums text-ink-700">{user.id}</dd>
-          </div>
-          <div className="flex items-center justify-between gap-4 py-3">
-            <dt className="text-[13px] text-ink-500">创建时间</dt>
-            <dd className="text-[13px] tabular-nums text-ink-900">{formatDate(user.created_at)}</dd>
-          </div>
-        </dl>
-      </section>
 
-      <section className="mt-5 rounded-[12px] border border-line bg-surface shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-          <div>
-            <h2 className="text-[14px] font-semibold text-ink-900">登录会话</h2>
-            <p className="mt-0.5 text-[12px] text-ink-400">退出后需要重新登录才能访问团队项目。</p>
+        <section className="rounded-[14px] border border-line bg-surface shadow-xs">
+          <div className="border-b border-line px-5 py-4">
+            <h2 className="text-[14px] font-semibold text-ink-900">账户信息</h2>
           </div>
-          <Button
-            variant="quiet"
-            onClick={() => void signOut()}
-            loading={signingOut}
-            className="text-danger hover:text-danger"
-          >
-            {signingOut ? null : <LogOut className="h-4 w-4" aria-hidden="true" />}
-            退出登录
-          </Button>
-        </div>
-      </section>
+          <dl className="divide-y divide-line px-5">
+            <div className="flex items-center justify-between gap-4 py-3">
+              <dt className="text-[13px] text-ink-500">邮箱</dt>
+              <dd className="truncate text-[13px] text-ink-900">{user.email}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-4 py-3">
+              <dt className="text-[13px] text-ink-500">用户 ID</dt>
+              <dd className="truncate font-mono text-[12px] tabular-nums text-ink-700">
+                {user.id}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-4 py-3">
+              <dt className="text-[13px] text-ink-500">创建时间</dt>
+              <dd className="text-[13px] tabular-nums text-ink-900">
+                {formatDate(user.created_at)}
+              </dd>
+            </div>
+          </dl>
+        </section>
+      </div>
     </div>
   )
 }
