@@ -15,6 +15,7 @@ import {
   updateConversationSummariesForMessage,
   upsertMessageInCache,
 } from '@/entities/chat'
+import { runsKeys, useRunStreamStore } from '@/entities/runs'
 import { getSessionTokens } from '@/shared/api/http'
 import { realtimeClient } from '@/shared/api/ws'
 
@@ -38,6 +39,9 @@ export interface UseChatRealtimeOptions {
 function conversationKey(type: ConversationType, id: string): string {
   return `${type}:${id}`
 }
+
+const RUN_REFRESH_EVENT_TYPES = new Set(['run.completed', 'run.failed', 'run.canceled'])
+const TOOL_FINISH_INVALIDATION_DELAY_MS = 150
 
 function maxSeqInList(value: unknown): number | null {
   if (!Array.isArray(value)) return null
@@ -78,6 +82,20 @@ export function useChatRealtime({
   useEffect(() => {
     if (!projectId) return
 
+    const pendingDelayedInvalidations = new Set<ReturnType<typeof setTimeout>>()
+    const scheduleDelayedInvalidation = (
+      conversationType: ConversationType,
+      conversationId: string,
+    ) => {
+      const timer = setTimeout(() => {
+        pendingDelayedInvalidations.delete(timer)
+        void queryClient.invalidateQueries({
+          queryKey: runsKeys.conversation(projectId, conversationType, conversationId),
+        })
+      }, TOOL_FINISH_INVALIDATION_DELAY_MS)
+      pendingDelayedInvalidations.add(timer)
+    }
+
     const unsubscribeCache = queryClient.getQueryCache().subscribe((event) => {
       if (event.type !== 'updated' || event.action.type !== 'success') return
       const queryKey = event.query.queryKey
@@ -100,6 +118,45 @@ export function useChatRealtime({
     })
 
     const unsubscribeEvents = realtimeClient.onEvent((event) => {
+      if (event.type.startsWith('run.')) {
+        if (event.project_id !== projectId) return
+        useRunStreamStore.getState().handleRunEvent(event)
+        const parsedType = conversationTypeSchema.safeParse(event.conversation_type)
+        const active = activeRef.current
+        const conversationType = parsedType.success ? parsedType.data : active?.conversationType
+        const conversationId = event.conversation_id || active?.conversationId
+        if (event.type === 'run.started') {
+          if (
+            active &&
+            conversationType === active.conversationType &&
+            conversationId === active.conversationId
+          ) {
+            void queryClient.invalidateQueries({
+              queryKey: runsKeys.conversation(
+                projectId,
+                active.conversationType,
+                active.conversationId,
+              ),
+            })
+          }
+          return
+        }
+        if (event.type === 'run.tool_finish') {
+          if (conversationType && conversationId) {
+            scheduleDelayedInvalidation(conversationType, conversationId)
+          }
+          return
+        }
+        if (RUN_REFRESH_EVENT_TYPES.has(event.type)) {
+          if (conversationType && conversationId) {
+            void queryClient.invalidateQueries({
+              queryKey: runsKeys.conversation(projectId, conversationType, conversationId),
+            })
+          }
+        }
+        return
+      }
+
       if (event.project_id && event.project_id !== projectId) return
 
       if (event.type === 'message.created') {
@@ -107,6 +164,12 @@ export function useChatRealtime({
         if (!parsed.success) return
         const message = parsed.data
         if (message.project_id !== projectId) return
+
+        if (message.sender_type === 'agent') {
+          useRunStreamStore
+            .getState()
+            .markReplyDelivered(message.conversation_id, message.sender_agent_id ?? '')
+        }
 
         upsertMessageInCache(
           queryClient,
@@ -229,6 +292,7 @@ export function useChatRealtime({
             queryClient.invalidateQueries({ queryKey: chatKeys.topics(projectId) }),
             queryClient.invalidateQueries({ queryKey: chatKeys.dms(projectId) }),
             queryClient.invalidateQueries({ queryKey: chatKeys.pinnedMessagesPrefix(projectId) }),
+            queryClient.invalidateQueries({ queryKey: runsKeys.all, refetchType: 'all' }),
           ])
         } catch {
           // Reconnect reconciliation is best effort.
@@ -239,6 +303,8 @@ export function useChatRealtime({
     return () => {
       catchUpAbortRef.current?.abort()
       catchUpAbortRef.current = null
+      for (const timer of pendingDelayedInvalidations) clearTimeout(timer)
+      pendingDelayedInvalidations.clear()
       unsubscribeCache()
       unsubscribeEvents()
       unsubscribeReconnect()

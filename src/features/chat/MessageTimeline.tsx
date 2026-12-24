@@ -6,18 +6,29 @@ import {
   usePinMessageMutation,
   useUnpinMessageMutation,
 } from '@/entities/chat'
+import { type RunView, useRunStreamStore } from '@/entities/runs'
 import { getRequestErrorMessage } from '@/features/auth/errorMessage'
+import { RunCard } from '@/features/runs/RunCard'
 import { cn } from '@/shared/lib/cn'
 import { Avatar, Button, EmptyState, Markdown, Skeleton, Tag, toast } from '@/shared/ui'
 import { formatMessageTime } from './format'
 import type { DirectoryAgent, DirectoryMember } from './identity'
 import { resolveSender } from './identity'
 
+const EMPTY_RUNS: readonly RunView[] = []
+
+interface TimelineRunEntry {
+  runId: string
+  triggerMessageId?: string
+  persistedRun?: RunView
+}
+
 interface MessageTimelineProps {
   projectId: string
   conversationType: ConversationType
   conversationId: string
   messages: readonly Message[]
+  runs?: readonly RunView[]
   isLoading: boolean
   isError: boolean
   error: unknown
@@ -32,6 +43,7 @@ export function MessageTimeline({
   conversationType,
   conversationId,
   messages,
+  runs = EMPTY_RUNS,
   isLoading,
   isError,
   error,
@@ -53,6 +65,68 @@ export function MessageTimeline({
     for (const message of orderedMessages) map.set(message.id, message)
     return map
   }, [orderedMessages])
+
+  const liveRunPlacements = useRunStreamStore((state) => {
+    const placements: string[] = []
+    for (const run of Object.values(state.runs)) {
+      if (
+        run.projectId === projectId &&
+        run.conversationType === conversationType &&
+        run.conversationId === conversationId
+      ) {
+        placements.push(`${run.runId}|${run.triggerMessageId ?? ''}`)
+      }
+    }
+    placements.sort()
+    return placements.join('\n')
+  })
+
+  const liveEntries = useMemo(() => {
+    if (!liveRunPlacements) return [] as Array<{ runId: string; triggerMessageId?: string }>
+    return liveRunPlacements.split('\n').flatMap((line) => {
+      const separator = line.indexOf('|')
+      if (separator <= 0) return []
+      const runId = line.slice(0, separator)
+      const triggerMessageId = line.slice(separator + 1)
+      return [{ runId, triggerMessageId: triggerMessageId || undefined }]
+    })
+  }, [liveRunPlacements])
+
+  const { runsByMessage, orphanRuns } = useMemo(() => {
+    const liveTriggerById = new Map<string, string | undefined>()
+    for (const entry of liveEntries) liveTriggerById.set(entry.runId, entry.triggerMessageId)
+    const seen = new Set<string>()
+    const entries: TimelineRunEntry[] = []
+    for (const run of runs) {
+      if (seen.has(run.id)) continue
+      seen.add(run.id)
+      entries.push({
+        runId: run.id,
+        triggerMessageId: run.trigger_message_id || liveTriggerById.get(run.id),
+        persistedRun: run,
+      })
+    }
+    for (const entry of liveEntries) {
+      if (seen.has(entry.runId)) continue
+      seen.add(entry.runId)
+      entries.push({
+        runId: entry.runId,
+        triggerMessageId: entry.triggerMessageId,
+      })
+    }
+    const grouped = new Map<string, TimelineRunEntry[]>()
+    const orphans: TimelineRunEntry[] = []
+    for (const entry of entries) {
+      if (entry.triggerMessageId && messageById.has(entry.triggerMessageId)) {
+        const list = grouped.get(entry.triggerMessageId)
+        if (list) list.push(entry)
+        else grouped.set(entry.triggerMessageId, [entry])
+      } else {
+        orphans.push(entry)
+      }
+    }
+    return { runsByMessage: grouped, orphanRuns: orphans }
+  }, [runs, liveEntries, messageById])
 
   const lastMessageId = orderedMessages[orderedMessages.length - 1]?.id
 
@@ -105,7 +179,7 @@ export function MessageTimeline({
             }
           />
         </div>
-      ) : orderedMessages.length === 0 ? (
+      ) : orderedMessages.length === 0 && orphanRuns.length === 0 ? (
         <div className="mx-auto flex h-full max-w-[520px] items-center justify-center">
           <EmptyState
             icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
@@ -124,6 +198,7 @@ export function MessageTimeline({
               ? resolveSender(replyMessage, members, agents)
               : undefined
             const isPinned = Boolean(message.pinned_at)
+            const messageRuns = runsByMessage.get(message.id) ?? []
 
             return (
               <article
@@ -190,10 +265,38 @@ export function MessageTimeline({
                   ) : null}
 
                   <Markdown content={message.content} className="mt-1" />
+
+                  {messageRuns.length > 0 ? (
+                    <div className="mt-2.5 flex flex-col gap-2">
+                      {messageRuns.map((entry) => (
+                        <RunCard
+                          key={entry.runId}
+                          projectId={projectId}
+                          runId={entry.runId}
+                          persistedRun={entry.persistedRun}
+                          agents={agents}
+                        />
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               </article>
             )
           })}
+
+          {orphanRuns.length > 0 ? (
+            <div className="mt-2.5 flex flex-col gap-2">
+              {orphanRuns.map((entry) => (
+                <RunCard
+                  key={entry.runId}
+                  projectId={projectId}
+                  runId={entry.runId}
+                  persistedRun={entry.persistedRun}
+                  agents={agents}
+                />
+              ))}
+            </div>
+          ) : null}
         </div>
       )}
     </div>

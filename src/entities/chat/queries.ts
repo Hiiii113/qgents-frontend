@@ -1,4 +1,5 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { getSessionEpoch } from '@/shared/api/http'
 import { chatApi } from './api'
 import type {
   ConversationType,
@@ -347,6 +348,10 @@ export function usePinnedMessagesQuery(
   })
 }
 
+interface SendMessageContext {
+  initiatingEpoch: number
+}
+
 export function useSendMessageMutation(
   projectId: string,
   conversationType: ConversationType,
@@ -356,7 +361,11 @@ export function useSendMessageMutation(
   return useMutation({
     mutationFn: (input: Parameters<typeof chatApi.sendMessage>[3]) =>
       chatApi.sendMessage(projectId, conversationType, conversationId, input),
-    onSuccess: (result) => {
+    onMutate: (): SendMessageContext => ({
+      initiatingEpoch: getSessionEpoch(),
+    }),
+    onSuccess: (result, _input, context) => {
+      if (!context || getSessionEpoch() !== context.initiatingEpoch) return
       upsertMessageInCache(queryClient, projectId, conversationType, conversationId, result.message)
       updateConversationSummariesForMessage(queryClient, projectId, result.message)
       applyReadCursorInCache(queryClient, projectId, {

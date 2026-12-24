@@ -16,6 +16,7 @@ import {
 } from '@/entities/chat'
 import type { ProjectMember } from '@/entities/project'
 import { useProjectAgentsQuery, useProjectMembersQuery, useProjectQuery } from '@/entities/project'
+import { type RunView, useConversationRunsQuery, useRunStreamStore } from '@/entities/runs'
 import { getRequestErrorMessage } from '@/features/auth/errorMessage'
 import { Button, EmptyState, Skeleton, toast } from '@/shared/ui'
 import { ChatHeader, type RightPanelMode } from './ChatHeader'
@@ -33,6 +34,7 @@ import { useChatRealtime } from './useChatRealtime'
 const EMPTY_TOPICS: Topic[] = []
 const EMPTY_DMS: DirectConversation[] = []
 const EMPTY_MESSAGES: Message[] = []
+const EMPTY_RUNS: RunView[] = []
 const EMPTY_PROJECT_MEMBERS: ProjectMember[] = []
 const EMPTY_AGENTS: DirectoryAgent[] = []
 
@@ -85,6 +87,12 @@ export function ChatWorkspacePage() {
 
   const topicMembersQuery = useTopicMembersQuery(projectId, activeTopicId, Boolean(activeTopic))
   const messagesQuery = useMessagesQuery(
+    projectId,
+    activeConversationType,
+    activeConversationId,
+    Boolean(activeConversation),
+  )
+  const runsQuery = useConversationRunsQuery(
     projectId,
     activeConversationType,
     activeConversationId,
@@ -159,6 +167,7 @@ export function ChatWorkspacePage() {
       : projectDirectoryAgents
 
   const messages = messagesQuery.data ?? EMPTY_MESSAGES
+  const runs = runsQuery.data ?? EMPTY_RUNS
   const latestMessage = useMemo(() => {
     let latest: Message | undefined
     for (const message of messages) {
@@ -219,6 +228,11 @@ export function ChatWorkspacePage() {
     activeConversation,
     currentUserId: currentUser?.id,
   })
+
+  useEffect(() => {
+    if (!runsQuery.data) return
+    useRunStreamStore.getState().hydrateFromRunViews(runsQuery.data)
+  }, [runsQuery.data])
 
   useEffect(() => {
     if (!activeConversation || !latestMessage) return
@@ -398,6 +412,7 @@ export function ChatWorkspacePage() {
                   conversationType={activeConversation.conversationType}
                   conversationId={activeConversation.conversationId}
                   messages={messages}
+                  runs={runs}
                   isLoading={messagesQuery.isLoading}
                   isError={messagesQuery.isError}
                   error={messagesQuery.error}

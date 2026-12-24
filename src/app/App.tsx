@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
+import { useRunStreamStore } from '@/entities/runs'
 import { setOnSessionExpired } from '@/shared/api/http'
 import { realtimeClient } from '@/shared/api/ws'
 import { ToastViewport } from '@/shared/ui'
@@ -30,6 +31,7 @@ export function App() {
       void (async () => {
         try {
           realtimeClient.disconnect()
+          useRunStreamStore.getState().reset()
           await queryClient.cancelQueries()
           queryClient.clear()
           if (router.state.location.pathname !== '/login') {

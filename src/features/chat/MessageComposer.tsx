@@ -6,7 +6,9 @@ import {
   type Message,
   useSendMessageMutation,
 } from '@/entities/chat'
+import { useRunStreamStore } from '@/entities/runs'
 import { getRequestErrorMessage } from '@/features/auth/errorMessage'
+import { getSessionEpoch } from '@/shared/api/http'
 import { cn } from '@/shared/lib/cn'
 import { Avatar } from '@/shared/ui'
 import type { DirectoryAgent, DirectoryMember } from './identity'
@@ -200,14 +202,29 @@ export function MessageComposer({
     if (!pendingClientMessageIdRef.current) {
       pendingClientMessageIdRef.current = generateClientMessageId()
     }
+    const initiatingEpoch = getSessionEpoch()
     try {
-      await sendMutation.mutateAsync({
+      const result = await sendMutation.mutateAsync({
         content: trimmed,
         client_message_id: pendingClientMessageIdRef.current,
         reply_to_id: replyTarget?.id,
         mentioned_user_ids: mentionedUserIds,
         admin_confirmed: showMemoryConfirm ? adminConfirmed : false,
       })
+      const runIds = result.run_ids ?? []
+      if (runIds.length > 0 && getSessionEpoch() === initiatingEpoch) {
+        const agentIds = result.triggered_agent_ids
+        useRunStreamStore.getState().registerTriggeredRuns({
+          projectId,
+          conversationType,
+          conversationId,
+          triggerMessageId: result.message.id,
+          runs: runIds.map((runId, index) => ({
+            runId,
+            agentId: agentIds[index] ?? agentIds[0] ?? '',
+          })),
+        })
+      }
       pendingClientMessageIdRef.current = null
       setContent('')
       setSelectedMentions([])

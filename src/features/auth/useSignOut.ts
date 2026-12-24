@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { useLogoutMutation } from '@/entities/auth'
+import { useRunStreamStore } from '@/entities/runs'
 import { clearSessionTokens, getSessionTokens } from '@/shared/api/http'
 import { realtimeClient } from '@/shared/api/ws'
 
@@ -22,6 +23,7 @@ export function useSignOut() {
     } finally {
       clearSessionTokens()
       realtimeClient.disconnect()
+      useRunStreamStore.getState().reset()
       await queryClient.cancelQueries()
       queryClient.clear()
       await navigate({ to: '/login', replace: true })
