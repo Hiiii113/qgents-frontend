@@ -15,6 +15,7 @@ import {
   updateConversationSummariesForMessage,
   upsertMessageInCache,
 } from '@/entities/chat'
+import { runsKeys, useRunStreamStore } from '@/entities/runs'
 import { getSessionTokens } from '@/shared/api/http'
 import { realtimeClient } from '@/shared/api/ws'
 
@@ -38,6 +39,13 @@ export interface UseChatRealtimeOptions {
 function conversationKey(type: ConversationType, id: string): string {
   return `${type}:${id}`
 }
+
+const RUN_REFRESH_EVENT_TYPES = new Set([
+  'run.tool_finish',
+  'run.completed',
+  'run.failed',
+  'run.canceled',
+])
 
 function maxSeqInList(value: unknown): number | null {
   if (!Array.isArray(value)) return null
@@ -100,6 +108,23 @@ export function useChatRealtime({
     })
 
     const unsubscribeEvents = realtimeClient.onEvent((event) => {
+      if (event.type.startsWith('run.')) {
+        useRunStreamStore.getState().handleRunEvent(event)
+        if (RUN_REFRESH_EVENT_TYPES.has(event.type)) {
+          const eventProjectId = event.project_id ?? projectId
+          const parsedType = conversationTypeSchema.safeParse(event.conversation_type)
+          const active = activeRef.current
+          const conversationType = parsedType.success ? parsedType.data : active?.conversationType
+          const conversationId = event.conversation_id || active?.conversationId
+          if (eventProjectId === projectId && conversationType && conversationId) {
+            void queryClient.invalidateQueries({
+              queryKey: runsKeys.conversation(projectId, conversationType, conversationId),
+            })
+          }
+        }
+        return
+      }
+
       if (event.project_id && event.project_id !== projectId) return
 
       if (event.type === 'message.created') {
@@ -225,11 +250,24 @@ export function useChatRealtime({
         }
         if (controller.signal.aborted || getSessionTokens() === null) return
         try {
-          await Promise.all([
+          const invalidations = [
             queryClient.invalidateQueries({ queryKey: chatKeys.topics(projectId) }),
             queryClient.invalidateQueries({ queryKey: chatKeys.dms(projectId) }),
             queryClient.invalidateQueries({ queryKey: chatKeys.pinnedMessagesPrefix(projectId) }),
-          ])
+          ]
+          const currentActive = activeRef.current
+          if (currentActive) {
+            invalidations.push(
+              queryClient.invalidateQueries({
+                queryKey: runsKeys.conversation(
+                  projectId,
+                  currentActive.conversationType,
+                  currentActive.conversationId,
+                ),
+              }),
+            )
+          }
+          await Promise.all(invalidations)
         } catch {
           // Reconnect reconciliation is best effort.
         }
