@@ -99,7 +99,21 @@ describe('Slice 3: Chat Workspace, Topics, DMs, Mentions, Reply, Pin, and WS', (
       created_at: '2026-12-23T00:00:00Z',
     }
 
-    const msg1 = {
+    const msg1: {
+      id: string
+      seq: number
+      project_id: string
+      conversation_type: string
+      conversation_id: string
+      sender_type: string
+      sender_user_id: string
+      content: string
+      reply_to_id?: string
+      client_message_id?: string
+      mentioned_agent_ids: string[]
+      mentioned_user_ids: string[]
+      created_at: string
+    } = {
       id: '66666666-6666-6666-6666-666666666661',
       seq: 1,
       project_id: proj.id,
@@ -265,8 +279,9 @@ describe('Slice 3: Chat Workspace, Topics, DMs, Mentions, Reply, Pin, and WS', (
       expect(sentBody).not.toBeNull()
       expect(sentBody?.reply_to_id).toBe(msg1.id)
       expect(sentBody?.admin_confirmed).toBe(true)
-      expect(typeof sentBody?.client_message_id).toBe('string')
-      expect((sentBody?.client_message_id as string).length).toBeGreaterThan(0)
+      const clientId = sentBody?.client_message_id
+      expect(typeof clientId).toBe('string')
+      expect(typeof clientId === 'string' ? clientId.length : 0).toBeGreaterThan(0)
     })
 
     // Receive a real-time WS message.created from Bob and verify it appears live

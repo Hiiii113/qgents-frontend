@@ -1,8 +1,9 @@
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { Bot, MessageSquare } from 'lucide-react'
+import { useOpenDMMutation } from '@/entities/chat'
 import { useProjectAgentsQuery, useProjectQuery } from '@/entities/project'
 import { getRequestErrorMessage } from '@/features/auth/errorMessage'
-import { Button, EmptyState, Skeleton, Tag } from '@/shared/ui'
+import { Button, EmptyState, Skeleton, Tag, toast } from '@/shared/ui'
 
 function formatDate(value: string): string {
   const date = new Date(value)
@@ -16,7 +17,25 @@ export function AgentsPage() {
   const navigate = useNavigate()
   const projectQuery = useProjectQuery(projectId)
   const agentsQuery = useProjectAgentsQuery(projectId)
+  const openDMMutation = useOpenDMMutation(projectId)
   const { data: agents, isLoading, isError, error, refetch } = agentsQuery
+
+  async function handleOpenAgentDM(agentId: string) {
+    try {
+      const dm = await openDMMutation.mutateAsync({ peer_agent_id: agentId })
+      await navigate({
+        to: '/projects/$projectId/chat',
+        params: { projectId },
+        search: { dm: dm.id, tab: 'dms' },
+      })
+    } catch (mutationError) {
+      toast({
+        title: '无法打开 Agent 私聊',
+        description: getRequestErrorMessage(mutationError),
+        tone: 'danger',
+      })
+    }
+  }
 
   return (
     <div className="mx-auto w-full max-w-4xl px-5 py-8 sm:px-8">
@@ -81,15 +100,14 @@ export function AgentsPage() {
                 <Button
                   variant="quiet"
                   size="sm"
-                  onClick={() =>
-                    void navigate({
-                      to: '/projects/$projectId/chat',
-                      params: { projectId },
-                    })
+                  loading={
+                    openDMMutation.isPending && openDMMutation.variables?.peer_agent_id === agent.id
                   }
+                  disabled={openDMMutation.isPending}
+                  onClick={() => void handleOpenAgentDM(agent.id)}
                 >
                   <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                  前往对话
+                  私聊 Agent
                 </Button>
               </div>
 

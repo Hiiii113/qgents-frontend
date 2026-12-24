@@ -16,6 +16,8 @@ import { useEffect, useState } from 'react'
 import { useMeQuery } from '@/entities/auth'
 import { useProjectsQuery } from '@/entities/project'
 import { useSignOut } from '@/features/auth/useSignOut'
+import { getSessionTokens } from '@/shared/api/http'
+import { realtimeClient } from '@/shared/api/ws'
 import { cn } from '@/shared/lib/cn'
 import {
   Avatar,
@@ -178,6 +180,15 @@ export function AppShell() {
       : ''
   const isProjectPage = pathname === '/projects'
   const isPersonalSettings = pathname === '/settings'
+
+  useEffect(() => {
+    if (getSessionTokens()) {
+      realtimeClient.connect()
+    }
+    return () => {
+      realtimeClient.disconnect()
+    }
+  }, [])
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {

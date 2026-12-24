@@ -7,9 +7,10 @@ import {
 } from '@tanstack/react-router'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RegisterPage } from '@/features/auth/RegisterPage'
+import { ChatWorkspacePage } from '@/features/chat/ChatWorkspacePage'
+import { parseChatSearch } from '@/features/chat/search'
 import { MemoryPage } from '@/features/memory/MemoryPage'
 import { AgentsPage } from '@/features/projects/AgentsPage'
-import { ProjectChatPage } from '@/features/projects/ProjectChatPage'
 import { ProjectSettingsPage } from '@/features/projects/ProjectSettingsPage'
 import { ProjectsPage } from '@/features/projects/ProjectsPage'
 import { ProfileSettingsPage } from '@/features/settings/ProfileSettingsPage'
@@ -97,7 +98,8 @@ const projectEntryRoute = createRoute({
 const projectChatRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/projects/$projectId/chat',
-  component: ProjectChatPage,
+  validateSearch: (search: Record<string, unknown>) => parseChatSearch(search),
+  component: ChatWorkspacePage,
 })
 
 const projectAgentsRoute = createRoute({
