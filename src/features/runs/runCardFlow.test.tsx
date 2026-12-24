@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '@/app/App'
@@ -73,7 +73,7 @@ const topic = {
   created_at: '2026-12-23T00:00:00Z',
 }
 
-describe('Slice 4: Inline RunCard streaming, cancel, and refresh replay', () => {
+describe('RunStopBar and Right-Side AgentRunPanel workflow', () => {
   const fetchMock = vi.fn<typeof fetch>()
 
   beforeEach(() => {
@@ -90,7 +90,7 @@ describe('Slice 4: Inline RunCard streaming, cancel, and refresh replay', () => 
     vi.unstubAllGlobals()
   })
 
-  it('restores persisted reasoning_content and tool call outputs on page load, and supports live stream + cancel', async () => {
+  it('keeps chat timeline clean, opens historical run in right-side AgentRunPanel, and shows live RunStopBar with stop control', async () => {
     const user = userEvent.setup()
 
     const persistedMsgId = '66666666-6666-6666-6666-666666666661'
@@ -276,15 +276,22 @@ describe('Slice 4: Inline RunCard streaming, cancel, and refresh replay', () => 
     window.history.pushState({}, '', `/projects/${proj.id}/chat`)
     render(<App />)
 
-    // 1. Persisted run restores thinking + tool call output on refresh
-    await screen.findByText(/read_file/i)
-    await user.click(screen.getByRole('button', { name: /思考过程/i }))
-    await screen.findByText(/Checked README first before answering/i)
+    // 1. Wordmark Qgents in top bar has NO SVG icon inside it
+    const brandLink = await screen.findByRole('link', { name: /Qgents/i })
+    expect(brandLink.querySelector('svg')).toBeNull()
 
-    await user.click(screen.getByRole('button', { name: /read_file/i }))
-    await screen.findByText(/# Qgents/i)
+    // 2. Chat timeline does NOT expand tool details inline; clicking run chip opens right-side AgentRunPanel
+    const runChip = await screen.findByRole('button', { name: /查看.*运行详情/i })
+    expect(screen.queryByText(/Checked README first before answering/i)).not.toBeInTheDocument()
 
-    // 2. Send a new @Qgent message, stream live reasoning/delta, and cancel via button
+    await user.click(runChip)
+    const runPanel = await screen.findByRole('complementary', { name: /运行详情/i })
+    await user.click(within(runPanel).getByRole('button', { name: /思考过程/i }))
+    await within(runPanel).findByText(/Checked README first before answering/i)
+    await user.click(within(runPanel).getByRole('button', { name: /read_file/i }))
+    await within(runPanel).findByText(/# Qgents/i)
+
+    // 3. Send a new @Qgent message -> compact RunStopBar appears above composer, clicking opens live run in right panel, stop cancels
     const composer = screen.getByPlaceholderText(/发送消息/i)
     await user.type(composer, '@Qgent run long task')
     await user.click(screen.getByRole('button', { name: /发送/i }))
@@ -312,12 +319,16 @@ describe('Slice 4: Inline RunCard streaming, cancel, and refresh replay', () => 
       },
     })
 
-    await screen.findByText(/Streaming reply.../i)
-    await user.click(screen.getByRole('button', { name: /停止/i }))
+    const workbar = await screen.findByRole('region', { name: /Agent 工作状态/i })
+    await user.click(within(workbar).getByRole('button', { name: /查看 Qgent 运行详情/i }))
 
+    const livePanel = await screen.findByRole('complementary', { name: /运行详情/i })
+    await within(livePanel).findByText(/Streaming reply.../i)
+
+    await user.click(within(workbar).getByRole('button', { name: /停止/i }))
     await waitFor(() => {
       expect(canceledRunId).toBe(liveRunId)
     })
-    await screen.findByText(/已停止/i)
+    await within(livePanel).findByText(/已停止/i)
   })
 })
