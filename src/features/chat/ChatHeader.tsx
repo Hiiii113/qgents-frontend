@@ -1,4 +1,4 @@
-import { Activity, Hash, Lock, Menu, Pencil, Pin, PinOff, Users } from 'lucide-react'
+import { Activity, Bookmark, Hash, Lock, Menu, Pencil, Pin, PinOff, Users } from 'lucide-react'
 import type { Topic } from '@/entities/chat'
 import { cn } from '@/shared/lib/cn'
 import { Avatar } from '@/shared/ui'
@@ -73,14 +73,14 @@ export function ChatHeader({
   ].slice(0, 3)
 
   return (
-    <header className="flex min-h-[60px] shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 sm:px-6">
+    <header className="flex min-h-[60px] shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-4 sm:px-6">
       <div className="flex min-w-0 items-center gap-2">
         <button
           type="button"
           onClick={onOpenSidebar}
           aria-label="打开会话列表"
           title="会话列表"
-          className={cn(iconButtonClass, 'min-[1101px]:hidden')}
+          className={cn(iconButtonClass, 'min-[1100px]:hidden')}
         >
           <Menu className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -88,13 +88,13 @@ export function ChatHeader({
         <h2 className="min-w-0 truncate text-[20px] font-semibold leading-tight tracking-[-0.015em] text-ink-900">
           {title}
         </h2>
-        <span className="mx-1 h-4 w-px shrink-0 bg-line-strong" aria-hidden="true" />
-        <p className="hidden min-w-0 truncate text-[12px] tabular-nums text-ink-400 sm:block">
-          {metaText}
-        </p>
+        <div className="hidden min-w-0 items-center gap-2 @min-[640px]:flex">
+          <span className="h-4 w-px shrink-0 bg-line-strong" aria-hidden="true" />
+          <span className="min-w-0 truncate text-[12px] tabular-nums text-ink-400">{metaText}</span>
+        </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex shrink-0 items-center gap-0.5">
         {topic ? (
           <button
             type="button"
@@ -108,7 +108,7 @@ export function ChatHeader({
             )}
           >
             {avatarStack.length > 0 ? (
-              <span className="flex items-center" aria-hidden="true">
+              <span className="hidden items-center @min-[720px]:flex" aria-hidden="true">
                 {avatarStack.map((person, index) => (
                   <Avatar
                     key={person.key}
@@ -126,7 +126,7 @@ export function ChatHeader({
               </span>
             ) : null}
             <Users className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="max-[760px]:hidden">成员</span>
+            <span className="hidden @min-[560px]:inline">成员</span>
           </button>
         ) : null}
 
@@ -171,7 +171,7 @@ export function ChatHeader({
               aria-pressed={rightPanel === 'pinned'}
               className={cn(iconButtonClass, rightPanel === 'pinned' && activeIconButtonClass)}
             >
-              <Pin className="h-4 w-4" aria-hidden="true" />
+              <Bookmark className="h-4 w-4" aria-hidden="true" />
             </button>
 
             <button
@@ -187,7 +187,7 @@ export function ChatHeader({
               )}
             >
               <Activity className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">运行记录</span>
+              <span className="hidden @min-[760px]:inline">运行记录</span>
             </button>
           </>
         ) : null}

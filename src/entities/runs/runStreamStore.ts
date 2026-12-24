@@ -29,6 +29,7 @@ export interface LiveRunState {
   conversationId: string
   triggerMessageId?: string
   agentId: string
+  startedAt: string
   status: RunStatus
   reasoningContent: string
   content: string
@@ -129,6 +130,11 @@ function parseTerminalStatus(value: string | undefined): RunStatus | undefined {
   return parsed.data
 }
 
+function resolveStartedAt(timestamp?: string): string {
+  if (timestamp && !Number.isNaN(Date.parse(timestamp))) return timestamp
+  return new Date().toISOString()
+}
+
 function createLiveRun(partial: Partial<LiveRunState> & { runId: string }): LiveRunState {
   return {
     runId: partial.runId,
@@ -137,6 +143,7 @@ function createLiveRun(partial: Partial<LiveRunState> & { runId: string }): Live
     conversationId: partial.conversationId ?? '',
     triggerMessageId: partial.triggerMessageId,
     agentId: partial.agentId ?? '',
+    startedAt: partial.startedAt ?? resolveStartedAt(),
     status: partial.status ?? 'running',
     reasoningContent: partial.reasoningContent ?? '',
     content: partial.content ?? '',
@@ -185,6 +192,7 @@ function liveRunFromView(view: RunView): LiveRunState {
     conversationId: view.conversation_id,
     triggerMessageId: view.trigger_message_id || undefined,
     agentId: view.agent_id,
+    startedAt: view.created_at,
     status: view.status,
     reasoningContent: view.reasoning_content ?? '',
     content: view.final_content ?? '',
@@ -323,6 +331,7 @@ export const useRunStreamStore = create<RunStreamState>((set, get) => ({
             conversationType: eventConversationType ?? 'topic',
             conversationId: event.conversation_id ?? '',
             agentId: parsed.data.agent_id ?? '',
+            startedAt: resolveStartedAt(event.timestamp),
           })
         return {
           ...base,

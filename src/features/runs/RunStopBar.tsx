@@ -11,7 +11,7 @@ export interface WorkBarRun {
 export interface RunStopBarProps {
   runs: readonly WorkBarRun[]
   selectedRunId?: string | null
-  stoppingRunId?: string | null
+  stoppingRunIds?: ReadonlySet<string>
   onSelect: (runId: string) => void
   onStop: (runId: string) => void
 }
@@ -98,7 +98,7 @@ function WorkBarRow({
 export function RunStopBar({
   runs,
   selectedRunId,
-  stoppingRunId,
+  stoppingRunIds,
   onSelect,
   onStop,
 }: RunStopBarProps) {
@@ -125,7 +125,7 @@ export function RunStopBar({
         <WorkBarRow
           item={only}
           selected={selected}
-          stopping={stoppingRunId === only.runId}
+          stopping={stoppingRunIds?.has(only.runId) ?? false}
           onSelect={onSelect}
           onStop={onStop}
         />
@@ -161,7 +161,7 @@ export function RunStopBar({
               key={item.runId}
               item={item}
               selected={selectedRunId === item.runId}
-              stopping={stoppingRunId === item.runId}
+              stopping={stoppingRunIds?.has(item.runId) ?? false}
               onSelect={onSelect}
               onStop={onStop}
             />

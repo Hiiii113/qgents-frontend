@@ -54,10 +54,7 @@ export function TopicMembersPanel({
   }
 
   return (
-    <aside
-      aria-label="话题成员"
-      className="flex h-full w-[340px] shrink-0 flex-col border-l border-line bg-surface-soft max-[1100px]:fixed max-[1100px]:inset-y-0 max-[1100px]:right-0 max-[1100px]:z-40 max-[1100px]:w-[min(340px,88vw)] max-[1100px]:shadow-popover"
-    >
+    <div className="flex h-full min-h-0 w-full flex-col">
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-4 py-3">
         <div className="min-w-0">
           <h3 className="truncate text-[14px] font-semibold text-ink-900">{topicName ?? '成员'}</h3>
@@ -226,6 +223,6 @@ export function TopicMembersPanel({
           </Button>
         )}
       </footer>
-    </aside>
+    </div>
   )
 }

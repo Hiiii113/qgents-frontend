@@ -30,9 +30,14 @@ import {
   buildLiveRunMetaKey,
   parseLiveRunMetaKey,
 } from '@/features/runs/runEntries'
+import { getSessionEpoch } from '@/shared/api/http'
 import { Button, EmptyState, Skeleton, toast } from '@/shared/ui'
 import { ChatHeader, type RightPanelMode } from './ChatHeader'
-import { type ActiveConversationRef, ConversationSidebar } from './ConversationSidebar'
+import {
+  type ActiveConversationRef,
+  ConversationSidebar,
+  useCompactViewport,
+} from './ConversationSidebar'
 import type { DirectoryAgent, DirectoryMember } from './identity'
 import { resolvePeerName } from './identity'
 import { MessageComposer } from './MessageComposer'
@@ -124,10 +129,16 @@ export function ChatWorkspacePage() {
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
   const [replyTarget, setReplyTarget] = useState<Message | null>(null)
   const [renameOpen, setRenameOpen] = useState(false)
+  const [stoppingRunIds, setStoppingRunIds] = useState<Set<string>>(() => new Set())
+  const isCompactViewport = useCompactViewport()
   const [pageVisible, setPageVisible] = useState(() =>
     typeof document === 'undefined' ? true : document.visibilityState === 'visible',
   )
   const attemptedReadRef = useRef<{ conversationKey: string; messageId: string } | null>(null)
+  const rightPanelRef = useRef<HTMLElement | null>(null)
+  const rightPanelTriggerRef = useRef<HTMLElement | null>(null)
+  const previousRightPanelRef = useRef<RightPanelMode>(null)
+  const previousCompactRef = useRef(isCompactViewport)
 
   const topicMembers = topicMembersQuery.data
 
@@ -216,8 +227,6 @@ export function ChatWorkspacePage() {
   const selectedRunEntry = selectedRunId
     ? runEntries.find((entry) => entry.runId === selectedRunId)
     : undefined
-  const stoppingRunId =
-    cancelRunMutation.isPending && cancelRunMutation.variables ? cancelRunMutation.variables : null
 
   const activeTab: ChatTab = search.tab ?? (search.dm ? 'dms' : 'topics')
   const isAgentDM = Boolean(
@@ -249,14 +258,52 @@ export function ChatWorkspacePage() {
   }, [projectId, search.dm, search.topicId, search.tab, topics, topicsQuery.isLoading, navigate])
 
   useEffect(() => {
-    if (activeKey) {
-      setReplyTarget(null)
-      setRenameOpen(false)
-      attemptedReadRef.current = null
-      setSelectedRunId(null)
+    void activeKey
+    setReplyTarget(null)
+    setRenameOpen(false)
+    attemptedReadRef.current = null
+    setSelectedRunId(null)
+    setRightPanel(null)
+    rightPanelTriggerRef.current = null
+  }, [activeKey])
+
+  useEffect(() => {
+    if (!rightPanel) return
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (document.querySelector('[role="dialog"], dialog[open], [role="alertdialog"]')) return
       setRightPanel(null)
     }
-  }, [activeKey])
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [rightPanel])
+
+  useEffect(() => {
+    const previousPanel = previousRightPanelRef.current
+    const wasCompact = previousCompactRef.current
+    previousRightPanelRef.current = rightPanel
+    previousCompactRef.current = isCompactViewport
+
+    if (!isCompactViewport) return
+
+    if (rightPanel) {
+      if (previousPanel === rightPanel && wasCompact) return
+      const panel = rightPanelRef.current
+      if (!panel) return
+      const focusTarget =
+        panel.querySelector<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? panel
+      focusTarget.focus()
+      return
+    }
+
+    if (previousPanel) {
+      const trigger = rightPanelTriggerRef.current
+      rightPanelTriggerRef.current = null
+      if (trigger?.isConnected) trigger.focus()
+    }
+  }, [rightPanel, isCompactViewport])
 
   useEffect(() => {
     if (typeof document === 'undefined') return
@@ -365,7 +412,15 @@ export function ChatWorkspacePage() {
     }
   }
 
+  function rememberRightPanelTrigger() {
+    if (typeof document === 'undefined') return
+    if (rightPanel !== null) return
+    const activeElement = document.activeElement
+    rightPanelTriggerRef.current = activeElement instanceof HTMLElement ? activeElement : null
+  }
+
   function handleOpenRun(runId: string) {
+    rememberRightPanelTrigger()
     setSelectedRunId(runId)
     setRightPanel('run')
     setSidebarOpen(false)
@@ -382,18 +437,35 @@ export function ChatWorkspacePage() {
         ? selectedRunId
         : (activeRuns[0]?.runId ?? runEntries[0]?.runId ?? null)
     if (!nextRunId) return
+    rememberRightPanelTrigger()
     setSelectedRunId(nextRunId)
     setRightPanel('run')
   }
 
   async function handleStopRun(runId: string) {
+    const initiatingEpoch = getSessionEpoch()
+    setStoppingRunIds((current) => {
+      if (current.has(runId)) return current
+      const next = new Set(current)
+      next.add(runId)
+      return next
+    })
     try {
       await cancelRunMutation.mutateAsync(runId)
     } catch (error) {
-      toast({
-        title: '停止运行失败',
-        description: getRequestErrorMessage(error),
-        tone: 'danger',
+      if (getSessionEpoch() === initiatingEpoch) {
+        toast({
+          title: '停止运行失败',
+          description: getRequestErrorMessage(error),
+          tone: 'danger',
+        })
+      }
+    } finally {
+      setStoppingRunIds((current) => {
+        if (!current.has(runId)) return current
+        const next = new Set(current)
+        next.delete(runId)
+        return next
       })
     }
   }
@@ -432,6 +504,20 @@ export function ChatWorkspacePage() {
       ? topicMembers.members.length + topicMembers.agents.length
       : undefined
   const agentCount = activeTopic && topicMembers ? topicMembers.agents.length : undefined
+  const showMembersPanel = rightPanel === 'members' && Boolean(activeTopic)
+  const showPinnedPanel = rightPanel === 'pinned' && Boolean(activeConversation)
+  const showRunPanel = rightPanel === 'run' && Boolean(selectedRunId)
+  const hasRightPanel = showMembersPanel || showPinnedPanel || showRunPanel
+  const selectedRunAgentName = selectedRunEntry
+    ? (agentNameById.get(selectedRunEntry.agentId) ?? 'Agent')
+    : 'Agent'
+  const rightPanelLabel = showMembersPanel
+    ? '话题成员'
+    : showPinnedPanel
+      ? '置顶消息'
+      : showRunPanel
+        ? `${selectedRunAgentName} 运行详情`
+        : ''
 
   return (
     <div className="relative flex h-full min-h-0 w-full overflow-hidden bg-surface">
@@ -440,7 +526,7 @@ export function ChatWorkspacePage() {
           type="button"
           aria-label="关闭会话列表浮层"
           onClick={() => setSidebarOpen(false)}
-          className="fixed inset-0 z-30 bg-[rgba(16,17,20,0.24)] min-[1101px]:hidden"
+          className="fixed inset-0 z-30 bg-[rgba(16,17,20,0.24)] min-[1100px]:hidden"
         />
       ) : null}
 
@@ -466,7 +552,7 @@ export function ChatWorkspacePage() {
         onCloseMobile={() => setSidebarOpen(false)}
       />
 
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
+      <section className="@container flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
         <ChatHeader
           title={headerTitle}
           topic={activeTopic}
@@ -480,12 +566,22 @@ export function ChatWorkspacePage() {
           rightPanel={rightPanel}
           runCount={runEntries.length}
           onOpenSidebar={() => setSidebarOpen(true)}
-          onToggleMembers={() =>
-            setRightPanel((current) => (current === 'members' ? null : 'members'))
-          }
-          onTogglePinnedMessages={() =>
-            setRightPanel((current) => (current === 'pinned' ? null : 'pinned'))
-          }
+          onToggleMembers={() => {
+            if (rightPanel === 'members') {
+              setRightPanel(null)
+              return
+            }
+            rememberRightPanelTrigger()
+            setRightPanel('members')
+          }}
+          onTogglePinnedMessages={() => {
+            if (rightPanel === 'pinned') {
+              setRightPanel(null)
+              return
+            }
+            rememberRightPanelTrigger()
+            setRightPanel('pinned')
+          }}
           onToggleTopicPin={() => {
             if (activeTopic) void handleToggleTopicPin(activeTopic)
           }}
@@ -525,7 +621,7 @@ export function ChatWorkspacePage() {
                 <RunStopBar
                   runs={activeRuns}
                   selectedRunId={rightPanel === 'run' ? selectedRunId : null}
-                  stoppingRunId={stoppingRunId}
+                  stoppingRunIds={stoppingRunIds}
                   onSelect={handleOpenRun}
                   onStop={(runId) => void handleStopRun(runId)}
                 />
@@ -568,50 +664,60 @@ export function ChatWorkspacePage() {
         )}
       </section>
 
-      {rightPanel ? (
+      {hasRightPanel ? (
         <button
           type="button"
           aria-label="关闭侧栏"
           onClick={() => setRightPanel(null)}
-          className="fixed inset-0 z-30 bg-[rgba(16,17,20,0.24)] min-[1101px]:hidden"
+          className="fixed inset-0 z-30 bg-[rgba(16,17,20,0.24)] min-[1100px]:hidden"
         />
       ) : null}
 
-      {rightPanel === 'members' && activeTopic ? (
-        <TopicMembersPanel
-          projectId={projectId}
-          topicId={activeTopic.id}
-          topicName={activeTopic.name}
-          isRestricted={activeTopic.is_restricted}
-          projectMembers={projectMembers}
-          runningRuns={activeRuns}
-          onOpenRun={handleOpenRun}
-          onClose={() => setRightPanel(null)}
-        />
-      ) : null}
+      {hasRightPanel ? (
+        <aside
+          ref={rightPanelRef}
+          id={showRunPanel ? 'agent-run-panel' : undefined}
+          aria-label={rightPanelLabel}
+          tabIndex={-1}
+          className="flex h-full w-[340px] shrink-0 flex-col border-l border-line bg-surface-soft outline-none max-[1100px]:fixed max-[1100px]:inset-y-0 max-[1100px]:right-0 max-[1100px]:z-40 max-[1100px]:w-[min(340px,88vw)] max-[1100px]:shadow-popover"
+        >
+          {showMembersPanel && activeTopic ? (
+            <TopicMembersPanel
+              projectId={projectId}
+              topicId={activeTopic.id}
+              topicName={activeTopic.name}
+              isRestricted={activeTopic.is_restricted}
+              projectMembers={projectMembers}
+              runningRuns={activeRuns}
+              onOpenRun={handleOpenRun}
+              onClose={() => setRightPanel(null)}
+            />
+          ) : null}
 
-      {rightPanel === 'pinned' && activeConversation ? (
-        <PinnedMessagesPanel
-          projectId={projectId}
-          conversationType={activeConversation.conversationType}
-          conversationId={activeConversation.conversationId}
-          onClose={() => setRightPanel(null)}
-        />
-      ) : null}
+          {showPinnedPanel && activeConversation ? (
+            <PinnedMessagesPanel
+              projectId={projectId}
+              conversationType={activeConversation.conversationType}
+              conversationId={activeConversation.conversationId}
+              onClose={() => setRightPanel(null)}
+            />
+          ) : null}
 
-      {rightPanel === 'run' && selectedRunId ? (
-        <AgentRunPanel
-          key={selectedRunId}
-          projectId={projectId}
-          runId={selectedRunId}
-          persistedRun={selectedRunEntry?.persistedRun}
-          runs={runEntries}
-          agents={projectDirectoryAgents}
-          stoppingRunId={stoppingRunId}
-          onSelectRun={setSelectedRunId}
-          onStop={(runId) => void handleStopRun(runId)}
-          onClose={() => setRightPanel(null)}
-        />
+          {showRunPanel && selectedRunId ? (
+            <AgentRunPanel
+              key={selectedRunId}
+              projectId={projectId}
+              runId={selectedRunId}
+              persistedRun={selectedRunEntry?.persistedRun}
+              runs={runEntries}
+              agents={projectDirectoryAgents}
+              stoppingRunIds={stoppingRunIds}
+              onSelectRun={setSelectedRunId}
+              onStop={(runId) => void handleStopRun(runId)}
+              onClose={() => setRightPanel(null)}
+            />
+          ) : null}
+        </aside>
       ) : null}
 
       {renameOpen && activeTopic ? (

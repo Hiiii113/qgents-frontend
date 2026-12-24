@@ -268,7 +268,7 @@ export function MessageTimeline({
                       >
                         {formatMessageTime(message.created_at)}
                       </time>
-                      <span className="ml-auto flex shrink-0 items-center gap-0.5 rounded-[8px] border border-line bg-surface p-0.5 opacity-0 shadow-xs transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                      <span className="ml-auto flex shrink-0 items-center gap-0.5 rounded-[8px] border border-line bg-surface p-0.5 opacity-0 shadow-xs transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
                         <button
                           type="button"
                           onClick={() => onReply(message)}
@@ -310,7 +310,7 @@ export function MessageTimeline({
                     <Markdown content={message.content} className="mt-1" />
 
                     {messageRuns.length > 0 ? (
-                      <div className="mt-2 flex flex-col items-start gap-1.5">
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         {messageRuns.map((entry) => (
                           <RunChip
                             key={entry.runId}
@@ -328,7 +328,7 @@ export function MessageTimeline({
           })}
 
           {orphanRuns.length > 0 ? (
-            <div className="mt-2 flex flex-col items-start gap-1.5">
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
               {orphanRuns.map((entry) => (
                 <RunChip key={entry.runId} entry={entry} agents={agents} onOpenRun={onOpenRun} />
               ))}

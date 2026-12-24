@@ -56,27 +56,29 @@ function ConversationPreview({ preview, active }: { preview: string; active: boo
   )
 }
 
+const COMPACT_VIEWPORT_QUERY = '(max-width: 1099.98px)'
+
 function detectCompactViewport(): boolean {
   if (typeof window === 'undefined') return false
   if (typeof window.matchMedia === 'function') {
-    return window.matchMedia('(max-width: 1100px)').matches
+    return window.matchMedia(COMPACT_VIEWPORT_QUERY).matches
   }
-  return window.innerWidth <= 1100
+  return window.innerWidth < 1100
 }
 
-function useCompactViewport(): boolean {
+export function useCompactViewport(): boolean {
   const [isCompact, setIsCompact] = useState(detectCompactViewport)
 
   useEffect(() => {
     if (typeof window === 'undefined') return
     if (typeof window.matchMedia === 'function') {
-      const mediaQuery = window.matchMedia('(max-width: 1100px)')
+      const mediaQuery = window.matchMedia(COMPACT_VIEWPORT_QUERY)
       const handleChange = () => setIsCompact(mediaQuery.matches)
       handleChange()
       mediaQuery.addEventListener('change', handleChange)
       return () => mediaQuery.removeEventListener('change', handleChange)
     }
-    const handleResize = () => setIsCompact(window.innerWidth <= 1100)
+    const handleResize = () => setIsCompact(window.innerWidth < 1100)
     handleResize()
     window.addEventListener('resize', handleResize)
     return () => window.removeEventListener('resize', handleResize)
@@ -183,7 +185,7 @@ export function ConversationSidebar({
             type="button"
             onClick={onCloseMobile}
             aria-label="关闭会话列表"
-            className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[8px] text-ink-400 transition-colors hover:bg-surface-sunken hover:text-ink-900 min-[1101px]:hidden"
+            className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[8px] text-ink-400 transition-colors hover:bg-surface-sunken hover:text-ink-900 min-[1100px]:hidden"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

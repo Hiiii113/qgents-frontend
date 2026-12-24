@@ -132,7 +132,12 @@
   }
 
   .auth-stage {
-    background: linear-gradient(155deg, #ffffff 12%, #f8f9fb 55%, #eaf3ff);
+    background: linear-gradient(
+      155deg,
+      var(--color-surface) 12%,
+      var(--color-surface-soft) 55%,
+      var(--color-mark-soft)
+    );
   }
 
   .auth-stage::before {

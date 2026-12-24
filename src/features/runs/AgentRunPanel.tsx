@@ -1,15 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronRight, Folder, LoaderCircle, Square, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   type LiveRunState,
   type LiveRunToolState,
   type RunStatus,
   type RunView,
+  runsApi,
   runsKeys,
   type ToolCallView,
   useRunStreamStore,
 } from '@/entities/runs'
+import { getRequestErrorMessage } from '@/features/auth/errorMessage'
 import { cn } from '@/shared/lib/cn'
 import { Avatar, Tag } from '@/shared/ui'
 import {
@@ -25,7 +27,7 @@ export interface AgentRunPanelProps {
   persistedRun?: RunView
   runs: readonly ConversationRunEntry[]
   agents: readonly { id: string; name: string }[]
-  stoppingRunId?: string | null
+  stoppingRunIds?: ReadonlySet<string>
   onSelectRun: (runId: string) => void
   onStop: (runId: string) => void
   onClose: () => void
@@ -158,12 +160,19 @@ function formatRunTime(value?: string): string | null {
   })
 }
 
+interface ToolRefreshFeedback {
+  loading: boolean
+  error?: string
+}
+
 function RunToolStep({
   tool,
   onRequestOutputRefresh,
+  refreshFeedback,
 }: {
   tool: DisplayTool
   onRequestOutputRefresh?: () => void
+  refreshFeedback?: ToolRefreshFeedback
 }) {
   const [expanded, setExpanded] = useState(false)
   const hasArguments = tool.arguments.trim().length > 0
@@ -231,7 +240,17 @@ function RunToolStep({
               </pre>
             </div>
           ) : null}
-          {!hasDetails ? <p className="text-[12px] text-ink-400">暂无参数与输出</p> : null}
+          {!hasDetails && !refreshFeedback?.loading && !refreshFeedback?.error ? (
+            <p className="text-[12px] text-ink-400">暂无参数与输出</p>
+          ) : null}
+          {refreshFeedback?.loading ? (
+            <p className="text-[12px] text-ink-400">正在刷新工具输出…</p>
+          ) : null}
+          {refreshFeedback?.error ? (
+            <p role="alert" className="text-[12px] leading-snug text-danger">
+              刷新输出失败：{refreshFeedback.error}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -244,7 +263,7 @@ export function AgentRunPanel({
   persistedRun,
   runs,
   agents,
-  stoppingRunId,
+  stoppingRunIds,
   onSelectRun,
   onStop,
   onClose,
@@ -252,68 +271,70 @@ export function AgentRunPanel({
   const queryClient = useQueryClient()
   const liveRun = useRunStreamStore((state) => state.runs[runId])
   const [thinkingOverride, setThinkingOverride] = useState<boolean | null>(null)
-  const fallbackStartedAtRef = useRef(new Date().toISOString())
+  const [fetchedRun, setFetchedRun] = useState<RunView | null>(null)
+  const [toolRefresh, setToolRefresh] = useState<{
+    callId: string
+    loading: boolean
+    error?: string
+  } | null>(null)
+  const effectivePersistedRun = persistedRun ?? fetchedRun ?? undefined
 
-  const status: RunStatus = resolveRunStatus(liveRun?.status, persistedRun?.status)
+  const status: RunStatus = resolveRunStatus(liveRun?.status, effectivePersistedRun?.status)
   const isRunning = status === 'running'
-  const stopping = stoppingRunId === runId
-  const agentId = liveRun?.agentId || persistedRun?.agent_id || ''
+  const stopping = stoppingRunIds?.has(runId) ?? false
+  const agentId = liveRun?.agentId || effectivePersistedRun?.agent_id || ''
   const agentName = agents.find((agent) => agent.id === agentId)?.name ?? 'Agent'
-  const reasoningContent = liveRun?.reasoningContent || persistedRun?.reasoning_content || ''
-  const content = liveRun?.content || persistedRun?.final_content || ''
-  const errorMessage = liveRun?.errorMessage || persistedRun?.error_message || ''
-  const workspaceRoot = persistedRun?.workspace_root?.trim() ?? ''
-  const promptTokens = persistedRun?.prompt_tokens ?? 0
-  const completionTokens = persistedRun?.completion_tokens ?? 0
-  const totalTokens = persistedRun?.total_tokens ?? 0
+  const reasoningContent =
+    liveRun?.reasoningContent || effectivePersistedRun?.reasoning_content || ''
+  const content = liveRun?.content || effectivePersistedRun?.final_content || ''
+  const errorMessage = liveRun?.errorMessage || effectivePersistedRun?.error_message || ''
+  const workspaceRoot = effectivePersistedRun?.workspace_root?.trim() ?? ''
+  const promptTokens = effectivePersistedRun?.prompt_tokens ?? 0
+  const completionTokens = effectivePersistedRun?.completion_tokens ?? 0
+  const totalTokens = effectivePersistedRun?.total_tokens ?? 0
   const hasReasoning = reasoningContent.trim().length > 0
   const thinkingExpanded = thinkingOverride ?? (isRunning && hasReasoning)
   const showStreamingPreview = isRunning && !liveRun?.replyDelivered && content.trim().length > 0
   const showErrorBanner = status === 'failed' && errorMessage.trim().length > 0
 
-  const createdAt = persistedRun?.created_at ?? (liveRun ? fallbackStartedAtRef.current : null)
-  const elapsed = useElapsedLabel(createdAt, persistedRun?.finished_at ?? null, isRunning)
-  const tools = useMemo(() => buildDisplayTools(liveRun, persistedRun), [liveRun, persistedRun])
+  const createdAt = effectivePersistedRun?.created_at ?? liveRun?.startedAt ?? null
+  const elapsed = useElapsedLabel(createdAt, effectivePersistedRun?.finished_at ?? null, isRunning)
+  const tools = useMemo(
+    () => buildDisplayTools(liveRun, effectivePersistedRun),
+    [liveRun, effectivePersistedRun],
+  )
 
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return
-      if (document.querySelector('dialog[open]')) return
-      onClose()
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
-
-  function handleRequestToolOutputRefresh() {
-    if (persistedRun) {
-      void queryClient.invalidateQueries({
-        queryKey: runsKeys.conversation(
-          projectId,
-          persistedRun.conversation_type,
-          persistedRun.conversation_id,
-        ),
+  async function handleRequestToolOutputRefresh(callId: string) {
+    setToolRefresh({ callId, loading: true })
+    try {
+      const view = await runsApi.getRun(projectId, runId)
+      setFetchedRun(view)
+      queryClient.setQueryData(runsKeys.run(projectId, runId), view)
+      queryClient.setQueryData<RunView[]>(
+        runsKeys.conversation(projectId, view.conversation_type, view.conversation_id),
+        (current) => {
+          if (!current) return current
+          let found = false
+          const next = current.map((run) => {
+            if (run.id !== view.id) return run
+            found = true
+            return view
+          })
+          return found ? next : current
+        },
+      )
+      setToolRefresh(null)
+    } catch (error) {
+      setToolRefresh({
+        callId,
+        loading: false,
+        error: getRequestErrorMessage(error),
       })
-    } else if (liveRun?.conversationId) {
-      void queryClient.invalidateQueries({
-        queryKey: runsKeys.conversation(
-          projectId,
-          liveRun.conversationType,
-          liveRun.conversationId,
-        ),
-      })
-    } else {
-      void queryClient.invalidateQueries({ queryKey: runsKeys.all })
     }
-    void queryClient.invalidateQueries({ queryKey: runsKeys.run(projectId, runId) })
   }
 
   return (
-    <aside
-      id="agent-run-panel"
-      aria-label={`${agentName} 运行详情`}
-      className="flex h-full w-[340px] shrink-0 flex-col border-l border-line bg-surface-soft max-[1100px]:fixed max-[1100px]:inset-y-0 max-[1100px]:right-0 max-[1100px]:z-40 max-[1100px]:w-[min(340px,88vw)] max-[1100px]:shadow-popover"
-    >
+    <div className="flex h-full min-h-0 w-full flex-col">
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <Avatar name={agentName} type="agent" size="sm" decorative />
@@ -467,7 +488,8 @@ export function AgentRunPanel({
                 <RunToolStep
                   key={tool.callId}
                   tool={tool}
-                  onRequestOutputRefresh={handleRequestToolOutputRefresh}
+                  onRequestOutputRefresh={() => void handleRequestToolOutputRefresh(tool.callId)}
+                  refreshFeedback={toolRefresh?.callId === tool.callId ? toolRefresh : undefined}
                 />
               ))}
             </div>
@@ -486,6 +508,6 @@ export function AgentRunPanel({
           </footer>
         ) : null}
       </div>
-    </aside>
+    </div>
   )
 }

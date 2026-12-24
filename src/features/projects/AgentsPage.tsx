@@ -76,7 +76,7 @@ export function AgentsPage() {
           {agents.map((agent) => (
             <li
               key={agent.id}
-              className="grid grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-5 rounded-[14px] border border-line bg-[linear-gradient(110deg,var(--color-surface-soft),var(--color-surface))] p-5 shadow-sm max-[760px]:grid-cols-[48px_minmax(0,1fr)]"
+              className="grid grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-5 rounded-[14px] border border-line bg-surface p-5 shadow-sm max-[760px]:grid-cols-[48px_minmax(0,1fr)]"
             >
               <Avatar
                 name={agent.name}
