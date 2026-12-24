@@ -33,6 +33,7 @@ export interface LiveRunState {
   reasoningContent: string
   content: string
   replyMessageId?: string
+  replyDelivered: boolean
   errorMessage?: string
   tools: LiveRunToolState[]
 }
@@ -56,6 +57,7 @@ interface RunStreamState {
   handleRunEvent: (event: RealtimeEvent) => void
   hydrateFromRunViews: (views: readonly RunView[]) => void
   markRunTerminal: (view: RunView) => void
+  markReplyDelivered: (conversationId: string, agentId: string) => void
   removeRun: (runId: string) => void
   reset: () => void
 }
@@ -139,9 +141,27 @@ function createLiveRun(partial: Partial<LiveRunState> & { runId: string }): Live
     reasoningContent: partial.reasoningContent ?? '',
     content: partial.content ?? '',
     replyMessageId: partial.replyMessageId,
+    replyDelivered: partial.replyDelivered ?? false,
     errorMessage: partial.errorMessage,
     tools: partial.tools ?? [],
   }
+}
+
+function finalizeTerminalTools(
+  tools: readonly LiveRunToolState[],
+  status: RunStatus,
+): LiveRunToolState[] {
+  if (tools.length === 0) return []
+  const isErrored = status !== 'completed'
+  return tools.map((tool) =>
+    tool.status === 'running'
+      ? {
+          ...tool,
+          status: 'done',
+          isError: isErrored ? true : tool.isError,
+        }
+      : tool,
+  )
 }
 
 function liveToolFromView(tool: ToolCallView): LiveRunToolState {
@@ -217,6 +237,8 @@ function mergeRunView(existing: LiveRunState | undefined, view: RunView): LiveRu
   const triggerMessageId = incoming.triggerMessageId ?? existing.triggerMessageId
 
   if (incomingTerminal) {
+    const mergedTools =
+      incoming.tools.length > 0 ? mergeToolLists(existing.tools, incoming.tools) : existing.tools
     return {
       ...incoming,
       triggerMessageId,
@@ -224,8 +246,7 @@ function mergeRunView(existing: LiveRunState | undefined, view: RunView): LiveRu
       content: incoming.content || existing.content,
       replyMessageId: incoming.replyMessageId ?? existing.replyMessageId,
       errorMessage: incoming.errorMessage ?? existing.errorMessage,
-      tools:
-        incoming.tools.length > 0 ? mergeToolLists(existing.tools, incoming.tools) : existing.tools,
+      tools: finalizeTerminalTools(mergedTools, incoming.status),
     }
   }
 
@@ -354,11 +375,20 @@ export const useRunStreamStore = create<RunStreamState>((set, get) => ({
         if (index >= 0) {
           const current = tools[index]
           if (current) {
-            tools[index] = {
-              ...current,
-              toolName: parsed.data.tool_name || current.toolName,
-              arguments: parsed.data.arguments ?? current.arguments,
-              status: 'running',
+            if (current.status === 'done') {
+              tools[index] = {
+                ...current,
+                toolName: current.toolName || parsed.data.tool_name,
+                arguments: current.arguments || (parsed.data.arguments ?? ''),
+                status: 'done',
+              }
+            } else {
+              tools[index] = {
+                ...current,
+                toolName: parsed.data.tool_name || current.toolName,
+                arguments: parsed.data.arguments ?? current.arguments,
+                status: 'running',
+              }
             }
           }
         } else {
@@ -439,6 +469,7 @@ export const useRunStreamStore = create<RunStreamState>((set, get) => ({
         ...base,
         agentId: parsed.data.agent_id || base.agentId,
         status,
+        tools: finalizeTerminalTools(base.tools, status),
       }
       if (parsed.data.reply_message_id !== undefined && parsed.data.reply_message_id !== '') {
         next.replyMessageId = parsed.data.reply_message_id
@@ -456,11 +487,18 @@ export const useRunStreamStore = create<RunStreamState>((set, get) => ({
   hydrateFromRunViews: (views) => {
     if (views.length === 0) return
     set((state) => {
-      const runs = { ...state.runs }
+      let runs: Record<string, LiveRunState> | null = null
       for (const view of views) {
-        runs[view.id] = mergeRunView(runs[view.id], view)
+        const existing = state.runs[view.id]
+        if (!existing) continue
+        if (!runs) runs = { ...state.runs }
+        if (isTerminalRunStatus(view.status)) {
+          delete runs[view.id]
+          continue
+        }
+        runs[view.id] = mergeRunView(existing, view)
       }
-      return { runs }
+      return runs ? { runs } : state
     })
   },
 
@@ -471,6 +509,24 @@ export const useRunStreamStore = create<RunStreamState>((set, get) => ({
         [view.id]: mergeRunView(state.runs[view.id], view),
       },
     }))
+  },
+
+  markReplyDelivered: (conversationId, agentId) => {
+    set((state) => {
+      let runs: Record<string, LiveRunState> | null = null
+      for (const run of Object.values(state.runs)) {
+        if (
+          run.conversationId === conversationId &&
+          run.agentId === agentId &&
+          run.status === 'running' &&
+          !run.replyDelivered
+        ) {
+          if (!runs) runs = { ...state.runs }
+          runs[run.runId] = { ...run, replyDelivered: true }
+        }
+      }
+      return runs ? { runs } : state
+    })
   },
 
   removeRun: (runId) => {

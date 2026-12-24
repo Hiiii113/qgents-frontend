@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { getSessionEpoch } from '@/shared/api/http'
 import { runsApi } from './api'
 import { useRunStreamStore } from './runStreamStore'
 import type { RunConversationType, RunView } from './schemas'
@@ -39,11 +40,19 @@ export function useRunQuery(projectId: string, runId: string, enabled = true) {
   })
 }
 
+interface CancelRunContext {
+  initiatingEpoch: number
+}
+
 export function useCancelRunMutation(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (runId: string) => runsApi.cancelRun(projectId, runId),
-    onSuccess: (view) => {
+    onMutate: (): CancelRunContext => ({
+      initiatingEpoch: getSessionEpoch(),
+    }),
+    onSuccess: (view, _runId, context) => {
+      if (!context || getSessionEpoch() !== context.initiatingEpoch) return
       useRunStreamStore.getState().markRunTerminal(view)
       const queryKey = runsKeys.conversation(
         projectId,

@@ -8,6 +8,7 @@ import {
 } from '@/entities/chat'
 import { useRunStreamStore } from '@/entities/runs'
 import { getRequestErrorMessage } from '@/features/auth/errorMessage'
+import { getSessionEpoch } from '@/shared/api/http'
 import { cn } from '@/shared/lib/cn'
 import { Avatar } from '@/shared/ui'
 import type { DirectoryAgent, DirectoryMember } from './identity'
@@ -201,6 +202,7 @@ export function MessageComposer({
     if (!pendingClientMessageIdRef.current) {
       pendingClientMessageIdRef.current = generateClientMessageId()
     }
+    const initiatingEpoch = getSessionEpoch()
     try {
       const result = await sendMutation.mutateAsync({
         content: trimmed,
@@ -210,7 +212,7 @@ export function MessageComposer({
         admin_confirmed: showMemoryConfirm ? adminConfirmed : false,
       })
       const runIds = result.run_ids ?? []
-      if (runIds.length > 0) {
+      if (runIds.length > 0 && getSessionEpoch() === initiatingEpoch) {
         const agentIds = result.triggered_agent_ids
         useRunStreamStore.getState().registerTriggeredRuns({
           projectId,

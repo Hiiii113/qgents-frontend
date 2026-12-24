@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronRight, CircleAlert, LoaderCircle, Square } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import {
@@ -6,6 +7,7 @@ import {
   type LiveRunToolState,
   type RunStatus,
   type RunView,
+  runsKeys,
   type ToolCallView,
   useCancelRunMutation,
   useRunStreamStore,
@@ -120,17 +122,31 @@ function formatPayload(raw: string): string {
   }
 }
 
-function RunToolStep({ tool }: { tool: DisplayTool }) {
+function RunToolStep({
+  tool,
+  onRequestOutputRefresh,
+}: {
+  tool: DisplayTool
+  onRequestOutputRefresh?: () => void
+}) {
   const [expanded, setExpanded] = useState(false)
   const hasArguments = tool.arguments.trim().length > 0
   const hasOutput = Boolean(tool.output && tool.output.trim().length > 0)
   const hasDetails = hasArguments || hasOutput
 
+  function handleToggle() {
+    const nextExpanded = !expanded
+    setExpanded(nextExpanded)
+    if (nextExpanded && tool.status === 'done' && !hasOutput) {
+      onRequestOutputRefresh?.()
+    }
+  }
+
   return (
     <div className="rounded-[8px] border border-line bg-surface">
       <button
         type="button"
-        onClick={() => setExpanded((current) => !current)}
+        onClick={handleToggle}
         aria-expanded={expanded}
         className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left transition-colors hover:bg-surface-soft"
       >
@@ -155,7 +171,7 @@ function RunToolStep({ tool }: { tool: DisplayTool }) {
           {tool.toolName}
         </span>
         {tool.durationMs !== undefined ? (
-          <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-400">
+          <span className="shrink-0 font-mono text-[12px] tabular-nums text-ink-400">
             {tool.durationMs}ms
           </span>
         ) : null}
@@ -165,16 +181,16 @@ function RunToolStep({ tool }: { tool: DisplayTool }) {
         <div className="flex flex-col gap-2 border-t border-line px-2.5 py-2">
           {hasArguments ? (
             <div>
-              <p className="mb-1 text-[11px] font-medium text-ink-400">参数</p>
-              <pre className="max-h-[200px] overflow-auto whitespace-pre-wrap break-words rounded-[6px] border border-line bg-surface-sunken px-2.5 py-1.5 font-mono text-[11.5px] leading-[1.55] text-ink-700">
+              <p className="mb-1 text-[12px] font-medium text-ink-400">参数</p>
+              <pre className="max-h-[200px] overflow-auto whitespace-pre-wrap break-words rounded-[6px] border border-line bg-surface-sunken px-2.5 py-1.5 font-mono text-[12px] leading-[1.55] text-ink-700">
                 {formatPayload(tool.arguments)}
               </pre>
             </div>
           ) : null}
           {hasOutput && tool.output ? (
             <div>
-              <p className="mb-1 text-[11px] font-medium text-ink-400">输出</p>
-              <pre className="max-h-[200px] overflow-auto whitespace-pre-wrap break-words rounded-[6px] border border-line bg-surface-sunken px-2.5 py-1.5 font-mono text-[11.5px] leading-[1.55] text-ink-700">
+              <p className="mb-1 text-[12px] font-medium text-ink-400">输出</p>
+              <pre className="max-h-[200px] overflow-auto whitespace-pre-wrap break-words rounded-[6px] border border-line bg-surface-sunken px-2.5 py-1.5 font-mono text-[12px] leading-[1.55] text-ink-700">
                 {formatPayload(tool.output)}
               </pre>
             </div>
@@ -186,6 +202,7 @@ function RunToolStep({ tool }: { tool: DisplayTool }) {
 }
 
 export function RunCard({ projectId, runId, persistedRun, agents }: RunCardProps) {
+  const queryClient = useQueryClient()
   const liveRun = useRunStreamStore((state) => state.runs[runId])
   const cancelMutation = useCancelRunMutation(projectId)
   const [thinkingOverride, setThinkingOverride] = useState<boolean | null>(null)
@@ -206,9 +223,32 @@ export function RunCard({ projectId, runId, persistedRun, agents }: RunCardProps
 
   const hasReasoning = reasoningContent.trim().length > 0
   const thinkingExpanded = thinkingOverride ?? (isRunning && hasReasoning)
-  const showStreamingPreview = isRunning && content.trim().length > 0
+  const showStreamingPreview = isRunning && !liveRun?.replyDelivered && content.trim().length > 0
   const showErrorBanner = status === 'failed' && errorMessage.trim().length > 0
   const hasBody = hasReasoning || showStreamingPreview || showErrorBanner || tools.length > 0
+
+  function handleRequestToolOutputRefresh() {
+    if (persistedRun) {
+      void queryClient.invalidateQueries({
+        queryKey: runsKeys.conversation(
+          projectId,
+          persistedRun.conversation_type,
+          persistedRun.conversation_id,
+        ),
+      })
+    } else if (liveRun?.conversationId) {
+      void queryClient.invalidateQueries({
+        queryKey: runsKeys.conversation(
+          projectId,
+          liveRun.conversationType,
+          liveRun.conversationId,
+        ),
+      })
+    } else {
+      void queryClient.invalidateQueries({ queryKey: runsKeys.all })
+    }
+    void queryClient.invalidateQueries({ queryKey: runsKeys.run(projectId, runId) })
+  }
 
   async function handleCancel() {
     try {
@@ -235,7 +275,7 @@ export function RunCard({ projectId, runId, persistedRun, agents }: RunCardProps
         <span className="min-w-0 max-w-[180px] truncate text-[13px] font-medium text-ink-900">
           {agentName}
         </span>
-        <Tag tone={statusMeta.tone} className="h-[20px] shrink-0 gap-1 px-1.5 text-[11px]">
+        <Tag tone={statusMeta.tone} className="h-[20px] shrink-0 gap-1 px-1.5 text-[12px]">
           {isRunning ? (
             <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-mark" />
           ) : null}
@@ -244,7 +284,7 @@ export function RunCard({ projectId, runId, persistedRun, agents }: RunCardProps
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {totalTokens > 0 ? (
-            <span className="font-mono text-[11px] tabular-nums text-ink-400">
+            <span className="font-mono text-[12px] tabular-nums text-ink-400">
               输入 {promptTokens} · 输出 {completionTokens} · {totalTokens} tokens
             </span>
           ) : null}
@@ -255,7 +295,7 @@ export function RunCard({ projectId, runId, persistedRun, agents }: RunCardProps
               disabled={cancelMutation.isPending}
               aria-label="停止"
               title="停止"
-              className="inline-flex h-6 items-center gap-1 rounded-[6px] border border-line bg-surface px-2 text-[11px] font-medium text-ink-700 shadow-xs transition-colors hover:border-line-strong hover:bg-surface-sunken hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-55"
+              className="inline-flex h-6 items-center gap-1 rounded-[6px] border border-line bg-surface px-2 text-[12px] font-medium text-ink-700 shadow-xs transition-colors hover:border-line-strong hover:bg-surface-sunken hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-55"
             >
               {cancelMutation.isPending ? (
                 <LoaderCircle className="h-3 w-3 animate-spin" aria-hidden="true" />
@@ -315,7 +355,11 @@ export function RunCard({ projectId, runId, persistedRun, agents }: RunCardProps
           {tools.length > 0 ? (
             <div className="flex flex-col gap-1.5">
               {tools.map((tool) => (
-                <RunToolStep key={tool.callId} tool={tool} />
+                <RunToolStep
+                  key={tool.callId}
+                  tool={tool}
+                  onRequestOutputRefresh={handleRequestToolOutputRefresh}
+                />
               ))}
             </div>
           ) : null}
