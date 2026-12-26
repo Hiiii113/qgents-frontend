@@ -1,13 +1,11 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { Archive, ArrowRight, Plus, RotateCcw, Search, Users } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
-  projectApi,
-  projectKeys,
   useCreateProjectMutation,
   useProjectsQuery,
+  useRestoreProjectMutation,
 } from '@/entities/project'
 import { getErrorMessage } from '@/shared/api/http'
 import {
@@ -22,9 +20,35 @@ import {
   Tag,
 } from '@/shared/ui'
 
+function RestoreProjectButton({
+  projectId,
+  projectName,
+}: {
+  projectId: string
+  projectName: string
+}) {
+  const restoreProject = useRestoreProjectMutation(projectId)
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      className="h-[26px] px-2 text-[12px]"
+      leadingIcon={<RotateCcw className="h-3 w-3" aria-hidden="true" />}
+      disabled={restoreProject.isPending}
+      onClick={() =>
+        restoreProject.mutate(undefined, {
+          onSuccess: () => toast.success(`已恢复「${projectName}」`),
+          onError: (err) => toast.error(getErrorMessage(err, '恢复项目失败')),
+        })
+      }
+    >
+      {restoreProject.isPending ? '恢复中…' : '恢复'}
+    </Button>
+  )
+}
+
 export function ProjectsPage() {
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const search = useSearch({ strict: false }) as { create?: boolean }
   const { data: projects = [], isLoading, isError, error, refetch } = useProjectsQuery()
   const createProject = useCreateProjectMutation()
@@ -34,7 +58,6 @@ export function ProjectsPage() {
   const [creating, setCreating] = useState(Boolean(search.create))
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  const [restoringId, setRestoringId] = useState<string | null>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -100,20 +123,6 @@ export function ProjectsPage() {
       await navigate({ to: '/projects/$projectId/chat', params: { projectId: created.id } })
     } catch (err) {
       toast.error(getErrorMessage(err, '创建项目失败'))
-    }
-  }
-
-  async function handleRestoreProject(projectId: string, projectName: string) {
-    setRestoringId(projectId)
-    try {
-      const restored = await projectApi.restore(projectId)
-      queryClient.setQueryData(projectKeys.detail(projectId), restored)
-      void queryClient.invalidateQueries({ queryKey: projectKeys.all })
-      toast.success(`已恢复「${projectName}」`)
-    } catch (err) {
-      toast.error(getErrorMessage(err, '恢复项目失败'))
-    } finally {
-      setRestoringId(null)
     }
   }
 
@@ -188,6 +197,16 @@ export function ProjectsPage() {
             action={
               <Button variant="secondary" onClick={() => void refetch()}>
                 重试
+              </Button>
+            }
+          />
+        ) : keyword.trim() && filtered.length === 0 ? (
+          <EmptyState
+            icon={<Search className="h-6 w-6" aria-hidden="true" />}
+            title="无匹配项目"
+            action={
+              <Button variant="secondary" size="sm" onClick={() => setKeyword('')}>
+                清除搜索
               </Button>
             }
           />
@@ -287,16 +306,7 @@ export function ProjectsPage() {
                     <div className="flex items-center gap-1.5">
                       <Tag tone="wait">已归档</Tag>
                       {project.role === 'PROJECT_ADMIN' ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          className="h-[26px] px-2 text-[12px]"
-                          leadingIcon={<RotateCcw className="h-3 w-3" aria-hidden="true" />}
-                          disabled={restoringId === project.id}
-                          onClick={() => void handleRestoreProject(project.id, project.name)}
-                        >
-                          {restoringId === project.id ? '恢复中…' : '恢复'}
-                        </Button>
+                        <RestoreProjectButton projectId={project.id} projectName={project.name} />
                       ) : null}
                     </div>
                   ) : null}

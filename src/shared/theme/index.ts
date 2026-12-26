@@ -52,30 +52,44 @@ export function setThemeMode(mode: ThemeMode) {
   notify()
 }
 
-if (typeof window !== 'undefined') {
-  applyDomTheme(currentResolved)
-  const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
-  mq?.addEventListener?.('change', () => {
-    if (currentMode === 'system') {
-      currentResolved = getSystemTheme()
-      applyDomTheme(currentResolved)
-      notify()
-    }
-  })
-  window.addEventListener('storage', (event) => {
-    if (event.key === STORAGE_KEY) {
-      currentMode = readStoredMode()
-      currentResolved = resolveTheme(currentMode)
-      applyDomTheme(currentResolved)
-      notify()
-    }
-  })
+function handleMediaChange() {
+  if (currentMode === 'system') {
+    currentResolved = getSystemTheme()
+    applyDomTheme(currentResolved)
+    notify()
+  }
 }
 
+function handleStorageChange(event: StorageEvent) {
+  if (event.key === STORAGE_KEY) {
+    currentMode = readStoredMode()
+    currentResolved = resolveTheme(currentMode)
+    applyDomTheme(currentResolved)
+    notify()
+  }
+}
+
+if (typeof window !== 'undefined') {
+  applyDomTheme(currentResolved)
+}
+
+let activeMq: MediaQueryList | null = null
+
 function subscribe(callback: () => void) {
+  const isFirst = listeners.size === 0
   listeners.add(callback)
+  if (isFirst && typeof window !== 'undefined') {
+    activeMq = window.matchMedia?.('(prefers-color-scheme: dark)') ?? null
+    activeMq?.addEventListener?.('change', handleMediaChange)
+    window.addEventListener('storage', handleStorageChange)
+  }
   return () => {
     listeners.delete(callback)
+    if (listeners.size === 0 && typeof window !== 'undefined') {
+      activeMq?.removeEventListener?.('change', handleMediaChange)
+      activeMq = null
+      window.removeEventListener('storage', handleStorageChange)
+    }
   }
 }
 

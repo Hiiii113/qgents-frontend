@@ -1,9 +1,10 @@
 import { Link, useParams } from '@tanstack/react-router'
 import { Archive, RotateCcw, Trash2, Upload, UserPlus } from 'lucide-react'
-import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react'
+import { type ChangeEvent, type FormEvent, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useMeQuery } from '@/entities/auth'
 import {
+  type Project,
   type ProjectRole,
   projectApi,
   useAddProjectMemberMutation,
@@ -29,44 +30,31 @@ import {
   Textarea,
 } from '@/shared/ui'
 
-export function ProjectSettingsPage() {
-  const { projectId } = useParams({ from: '/_app/projects/$projectId/settings' })
-  const { data: me } = useMeQuery()
-  const { data: project, isLoading, isError, error, refetch } = useProjectQuery(projectId)
-  const { data: members = [], isLoading: membersLoading } = useProjectMembersQuery(projectId)
-
-  const updateProject = useUpdateProjectMutation(projectId)
-  const archiveProject = useArchiveProjectMutation(projectId)
-  const restoreProject = useRestoreProjectMutation(projectId)
-  const addMember = useAddProjectMemberMutation(projectId)
-  const updateRole = useUpdateProjectMemberRoleMutation(projectId)
-  const removeMember = useRemoveProjectMemberMutation(projectId)
-
+function ProjectGeneralForm({
+  project,
+  isAdmin,
+  archived,
+}: {
+  project: Project
+  isAdmin: boolean
+  archived: boolean
+}) {
+  const updateProject = useUpdateProjectMutation(project.id)
   const fileRef = useRef<HTMLInputElement>(null)
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
+  const [name, setName] = useState(project.name)
+  const [description, setDescription] = useState(project.description ?? '')
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
-  const [inviteEmail, setInviteEmail] = useState('')
-  const [inviteRole, setInviteRole] = useState<ProjectRole>('PROJECT_MEMBER')
-
-  useEffect(() => {
-    if (project) {
-      setName(project.name)
-      setDescription(project.description ?? '')
-    }
-  }, [project])
-
-  const isAdmin = project?.role === 'PROJECT_ADMIN'
-  const archived = project?.status === 'ARCHIVED'
 
   async function handleSaveProject(event: FormEvent) {
     event.preventDefault()
     if (!name.trim()) return
     try {
-      await updateProject.mutateAsync({
+      const saved = await updateProject.mutateAsync({
         name: name.trim(),
         description: description.trim(),
       })
+      setName(saved.name)
+      setDescription(saved.description ?? '')
       toast.success('已保存')
     } catch (err) {
       toast.error(getErrorMessage(err, '保存失败'))
@@ -81,8 +69,8 @@ export function ProjectSettingsPage() {
     try {
       await uploadAvatarFlow(
         file,
-        (input) => projectApi.createAvatarCredential(projectId, input),
-        (objectKey) => projectApi.confirmAvatar(projectId, objectKey),
+        (input) => projectApi.createAvatarCredential(project.id, input),
+        (objectKey) => projectApi.confirmAvatar(project.id, objectKey),
       )
       toast.success('项目头像已更新')
     } catch (err) {
@@ -91,6 +79,90 @@ export function ProjectSettingsPage() {
       setUploadingAvatar(false)
     }
   }
+
+  return (
+    <section className="rounded-[10px] border border-line bg-surface p-5">
+      <div className="flex items-center justify-between gap-4 border-b border-line pb-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <Avatar name={project.name} src={project.avatarUrl} size="lg" />
+          <div className="min-w-0">
+            <p className="truncate text-[15px] font-semibold text-ink-900">{project.name}</p>
+            <p className="font-mono text-[12px] text-ink-400">#{project.id}</p>
+          </div>
+        </div>
+        {isAdmin && !archived ? (
+          <div>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleAvatarChange}
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              leadingIcon={<Upload className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={() => fileRef.current?.click()}
+              disabled={uploadingAvatar}
+            >
+              {uploadingAvatar ? '上传中…' : '更换头像'}
+            </Button>
+          </div>
+        ) : null}
+      </div>
+
+      <form onSubmit={handleSaveProject} className="mt-4 space-y-4">
+        <Field label="项目名称" htmlFor="settings-project-name">
+          <Input
+            id="settings-project-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={!isAdmin || archived}
+            maxLength={120}
+            required
+          />
+        </Field>
+
+        <Field label="项目简介" htmlFor="settings-project-desc">
+          <Textarea
+            id="settings-project-desc"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            disabled={!isAdmin || archived}
+            maxLength={500}
+          />
+        </Field>
+
+        {isAdmin && !archived ? (
+          <div className="flex justify-end">
+            <Button type="submit" variant="primary" disabled={updateProject.isPending}>
+              {updateProject.isPending ? '保存中…' : '保存更改'}
+            </Button>
+          </div>
+        ) : null}
+      </form>
+    </section>
+  )
+}
+
+export function ProjectSettingsPage() {
+  const { projectId } = useParams({ from: '/_app/projects/$projectId/settings' })
+  const { data: me } = useMeQuery()
+  const { data: project, isLoading, isError, error, refetch } = useProjectQuery(projectId)
+  const { data: members = [], isLoading: membersLoading } = useProjectMembersQuery(projectId)
+
+  const archiveProject = useArchiveProjectMutation(projectId)
+  const restoreProject = useRestoreProjectMutation(projectId)
+  const addMember = useAddProjectMemberMutation(projectId)
+  const updateRole = useUpdateProjectMemberRoleMutation(projectId)
+  const removeMember = useRemoveProjectMemberMutation(projectId)
+
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteRole, setInviteRole] = useState<ProjectRole>('PROJECT_MEMBER')
+
+  const isAdmin = project?.role === 'PROJECT_ADMIN'
+  const archived = project?.status === 'ARCHIVED'
 
   async function handleAddMember(event: FormEvent) {
     event.preventDefault()
@@ -142,68 +214,12 @@ export function ProjectSettingsPage() {
       </div>
 
       {/* General Info */}
-      <section className="rounded-[10px] border border-line bg-surface p-5">
-        <div className="flex items-center justify-between gap-4 border-b border-line pb-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <Avatar name={project.name} src={project.avatarUrl} size="lg" />
-            <div className="min-w-0">
-              <p className="truncate text-[15px] font-semibold text-ink-900">{project.name}</p>
-              <p className="font-mono text-[12px] text-ink-400">#{project.id}</p>
-            </div>
-          </div>
-          {isAdmin && !archived ? (
-            <div>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={handleAvatarChange}
-              />
-              <Button
-                variant="secondary"
-                size="sm"
-                leadingIcon={<Upload className="h-3.5 w-3.5" aria-hidden="true" />}
-                onClick={() => fileRef.current?.click()}
-                disabled={uploadingAvatar}
-              >
-                {uploadingAvatar ? '上传中…' : '更换头像'}
-              </Button>
-            </div>
-          ) : null}
-        </div>
-
-        <form onSubmit={handleSaveProject} className="mt-4 space-y-4">
-          <Field label="项目名称" htmlFor="settings-project-name">
-            <Input
-              id="settings-project-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              disabled={!isAdmin || archived}
-              maxLength={120}
-              required
-            />
-          </Field>
-
-          <Field label="项目简介" htmlFor="settings-project-desc">
-            <Textarea
-              id="settings-project-desc"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              disabled={!isAdmin || archived}
-              maxLength={500}
-            />
-          </Field>
-
-          {isAdmin && !archived ? (
-            <div className="flex justify-end">
-              <Button type="submit" variant="primary" disabled={updateProject.isPending}>
-                {updateProject.isPending ? '保存中…' : '保存更改'}
-              </Button>
-            </div>
-          ) : null}
-        </form>
-      </section>
+      <ProjectGeneralForm
+        key={project.id}
+        project={project}
+        isAdmin={isAdmin}
+        archived={archived}
+      />
 
       {/* Members */}
       <section className="rounded-[10px] border border-line bg-surface p-5">
