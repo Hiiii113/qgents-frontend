@@ -24,16 +24,16 @@ export function DialogContent({
 }: DialogContentProps) {
   return (
     <RadixDialog.Portal>
-      <RadixDialog.Overlay className="fixed inset-0 z-50 bg-ink-900/25 backdrop-blur-[1px]" />
+      <RadixDialog.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] dark:bg-black/70" />
       <RadixDialog.Content
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 w-[min(92vw,480px)] -translate-x-1/2 -translate-y-1/2 rounded-[12px] border border-line bg-surface p-5 shadow-[var(--shadow-popover)] focus:outline-none',
+          'fixed top-1/2 left-1/2 z-50 max-h-[85vh] w-[min(92vw,460px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[12px] border border-line-strong bg-surface-elevated p-5 shadow-[var(--shadow-popover)] focus:outline-none',
           className,
         )}
       >
-        <div className="mb-4 flex items-start justify-between gap-3">
+        <div className="mb-4 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <RadixDialog.Title className="text-[16px] font-semibold tracking-[-0.01em] text-ink-900">
+            <RadixDialog.Title className="text-[15px] font-semibold tracking-[-0.01em] text-ink-900">
               {title}
             </RadixDialog.Title>
             {description ? (

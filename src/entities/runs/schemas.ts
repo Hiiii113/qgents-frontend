@@ -26,7 +26,7 @@ export const agentRunSchema = z.object({
   agentAvatarUrl: z.string().nullable().optional().default(null),
   triggerMessageId: z.string().nullable().optional(),
   createdBy: z.string().nullable().optional(),
-  canCancel: z.boolean().optional().default(false),
+  canCancel: z.boolean().optional(),
   status: z.enum(['RUNNING', 'CANCELLING', 'CANCELLED', 'SUCCEEDED', 'FAILED']).catch('RUNNING'),
   failureCode: z.string().nullable().optional(),
   round: z.number().optional().default(0),
@@ -73,4 +73,19 @@ export type AgentPlan = z.infer<typeof agentPlanSchema>
 
 export function isRunActive(status: AgentRun['status']): boolean {
   return status === 'RUNNING' || status === 'CANCELLING'
+}
+
+export function canStopRun(
+  run: Pick<AgentRun, 'canCancel' | 'createdBy'>,
+  currentUserId?: string | null,
+  isProjectAdmin?: boolean,
+): boolean {
+  if (typeof run.canCancel === 'boolean') return run.canCancel
+  return Boolean((currentUserId && run.createdBy === currentUserId) || isProjectAdmin)
+}
+
+export function getRunSummary(run: AgentRun): string {
+  if (run.status === 'CANCELLING') return run.activity || '正在停止…'
+  if (run.planAdopted && run.currentPlanStep) return run.currentPlanStep
+  return run.activity || '正在工作'
 }

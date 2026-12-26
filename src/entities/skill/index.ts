@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { apiRequest, withQuery } from '@/shared/api/http'
 
@@ -117,6 +117,7 @@ export function useSkillsQuery(projectId: string, status?: string) {
     queryKey: skillKeys.list(projectId, status),
     queryFn: ({ signal }) => skillApi.list(projectId, status, signal),
     enabled: Boolean(projectId),
+    placeholderData: keepPreviousData,
   })
 }
 

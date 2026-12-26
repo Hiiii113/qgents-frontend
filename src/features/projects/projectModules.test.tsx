@@ -155,8 +155,8 @@ describe('Project modules (Memory & Direct Member Settings)', () => {
     })
 
     renderPath('/projects/p1/settings')
-    await user.type(await screen.findByPlaceholderText('输入成员注册邮箱…'), 'bob@q.dev')
-    await user.click(screen.getByRole('button', { name: '添加成员' }))
+    await user.type(await screen.findByPlaceholderText('输入成员邮箱…'), 'bob@q.dev')
+    await user.click(screen.getByRole('button', { name: '添加' }))
 
     await waitFor(() => {
       const postCall = fetchMock.mock.calls.find(

@@ -4,12 +4,15 @@ import { type ChatMessage, chatApi, chatKeys, mergeMessages } from '@/entities/c
 import {
   agentPlanSchema,
   agentRunSchema,
+  isRunActive,
   runBucketKey,
   runsApi,
   useAgentRunsStore,
 } from '@/entities/runs'
 import type { PagedResult } from '@/shared/api/http'
-import { realtimeClient } from '@/shared/api/ws'
+import { realtimeClient, useRealtimeStatus } from '@/shared/api/ws'
+
+const FALLBACK_POLL_INTERVAL_MS = 1500
 
 export function useConversationSync(
   projectId: string,
@@ -21,6 +24,7 @@ export function useConversationSync(
   const setSnapshots = useAgentRunsStore((s) => s.setSnapshots)
   const upsertRun = useAgentRunsStore((s) => s.upsertRun)
   const upsertPlan = useAgentRunsStore((s) => s.upsertPlan)
+  const realtimeStatus = useRealtimeStatus()
   const seqRef = useRef(latestSequence)
   seqRef.current = latestSequence
 
@@ -28,6 +32,7 @@ export function useConversationSync(
     if (!projectId || !conversationId) return
     const key = runBucketKey(projectId, conversationId)
     const abort = new AbortController()
+    let catchUpInFlight = false
 
     async function loadRunsAndPlans() {
       const [runsRes, plansRes] = await Promise.allSettled([
@@ -41,6 +46,7 @@ export function useConversationSync(
     }
 
     async function catchUpMessages() {
+      if (catchUpInFlight || abort.signal.aborted) return
       const afterSeq = seqRef.current
       if (afterSeq <= 0) {
         void queryClient.invalidateQueries({
@@ -48,6 +54,7 @@ export function useConversationSync(
         })
         return
       }
+      catchUpInFlight = true
       try {
         const delta =
           kind === 'topic'
@@ -70,10 +77,15 @@ export function useConversationSync(
         )
       } catch {
         // fallback handled by next focus/reconnect
+      } finally {
+        catchUpInFlight = false
       }
     }
 
     void loadRunsAndPlans()
+    if (seqRef.current > 0) {
+      void catchUpMessages()
+    }
 
     const unsubFrame = realtimeClient.onFrame((frame) => {
       if (frame.scope !== 'project' || frame.projectId !== projectId) return
@@ -113,6 +125,9 @@ export function useConversationSync(
         })
         if (parsed.success) {
           upsertRun(key, parsed.data)
+          if (!isRunActive(parsed.data.status)) {
+            void catchUpMessages()
+          }
         } else {
           void loadRunsAndPlans()
         }
@@ -138,10 +153,30 @@ export function useConversationSync(
       void catchUpMessages()
     })
 
+    const pollTimer =
+      realtimeStatus === 'connected'
+        ? null
+        : setInterval(() => {
+            void loadRunsAndPlans()
+            if (seqRef.current > 0) {
+              void catchUpMessages()
+            }
+          }, FALLBACK_POLL_INTERVAL_MS)
+
     return () => {
       abort.abort()
       unsubFrame()
       unsubReconnect()
+      if (pollTimer !== null) clearInterval(pollTimer)
     }
-  }, [projectId, kind, conversationId, queryClient, setSnapshots, upsertRun, upsertPlan])
+  }, [
+    projectId,
+    kind,
+    conversationId,
+    realtimeStatus,
+    queryClient,
+    setSnapshots,
+    upsertRun,
+    upsertPlan,
+  ])
 }

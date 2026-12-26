@@ -1,14 +1,23 @@
-import { Upload } from 'lucide-react'
+import { Monitor, Moon, Sun, Upload } from 'lucide-react'
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { authApi, useMeQuery, useUpdateMeMutation } from '@/entities/auth'
 import { uploadAvatarFlow } from '@/shared/api/avatarUpload'
 import { getErrorMessage } from '@/shared/api/http'
+import { cn } from '@/shared/lib/cn'
+import { type ThemeMode, useTheme } from '@/shared/theme'
 import { Avatar, Button, Field, Input, Skeleton } from '@/shared/ui'
+
+const THEME_MODES: { mode: ThemeMode; label: string; icon: typeof Sun }[] = [
+  { mode: 'light', label: '浅色', icon: Sun },
+  { mode: 'dark', label: '黑夜', icon: Moon },
+  { mode: 'system', label: '跟随系统', icon: Monitor },
+]
 
 export function ProfileSettingsPage() {
   const { data: me, isLoading } = useMeQuery()
   const updateMe = useUpdateMeMutation()
+  const { mode: themeMode, setMode: setThemeMode } = useTheme()
   const fileRef = useRef<HTMLInputElement>(null)
 
   const [displayName, setDisplayName] = useState('')
@@ -28,7 +37,7 @@ export function ProfileSettingsPage() {
     }
     try {
       await updateMe.mutateAsync({ displayName: displayName.trim() })
-      toast.success('个人资料已保存')
+      toast.success('已保存')
     } catch (err) {
       toast.error(getErrorMessage(err, '保存失败'))
     }
@@ -55,24 +64,27 @@ export function ProfileSettingsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[680px] px-6 py-8">
-      <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-ink-900">个人设置</h1>
-      <p className="mt-1 text-[13px] text-ink-500">管理你在 Qgents 工作台中的展示名称与头像。</p>
+    <div className="mx-auto w-full max-w-[680px] space-y-5 px-6 py-8">
+      <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-ink-900">个人设置</h1>
 
       {isLoading || !me ? (
-        <div className="mt-6 space-y-4">
+        <div className="space-y-4">
           <Skeleton className="h-16 w-full" />
-          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-32 w-full" />
         </div>
       ) : (
-        <div className="mt-6 rounded-[10px] border border-line bg-surface p-6">
-          <div className="flex items-center gap-4 border-b border-line pb-5">
-            <Avatar name={me.user.displayName} src={me.user.avatarUrl} size="lg" />
-            <div>
-              <p className="text-[14px] font-medium text-ink-900">{me.user.displayName}</p>
-              <p className="text-[12px] text-ink-400">{me.user.email}</p>
+        <section className="rounded-[10px] border border-line bg-surface p-5">
+          <div className="flex items-center justify-between gap-4 border-b border-line pb-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <Avatar name={me.user.displayName} src={me.user.avatarUrl} size="lg" />
+              <div className="min-w-0">
+                <p className="truncate text-[15px] font-semibold text-ink-900">
+                  {me.user.displayName}
+                </p>
+                <p className="truncate text-[12px] text-ink-400">{me.user.email}</p>
+              </div>
             </div>
-            <div className="ml-auto">
+            <div>
               <input
                 ref={fileRef}
                 type="file"
@@ -92,7 +104,7 @@ export function ProfileSettingsPage() {
             </div>
           </div>
 
-          <form onSubmit={handleSave} className="mt-5 max-w-[400px] space-y-4">
+          <form onSubmit={handleSave} className="mt-4 space-y-4">
             <Field label="显示名称" htmlFor="profile-name">
               <Input
                 id="profile-name"
@@ -107,12 +119,40 @@ export function ProfileSettingsPage() {
               <Input id="profile-email" value={me.user.email} disabled />
             </Field>
 
-            <Button type="submit" variant="primary" disabled={updateMe.isPending}>
-              {updateMe.isPending ? '保存中…' : '保存资料'}
-            </Button>
+            <div className="flex justify-end">
+              <Button type="submit" variant="primary" disabled={updateMe.isPending}>
+                {updateMe.isPending ? '保存中…' : '保存资料'}
+              </Button>
+            </div>
           </form>
-        </div>
+        </section>
       )}
+
+      <section className="rounded-[10px] border border-line bg-surface p-5">
+        <h2 className="text-[14px] font-semibold text-ink-900">外观</h2>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          {THEME_MODES.map((opt) => {
+            const Icon = opt.icon
+            const active = themeMode === opt.mode
+            return (
+              <button
+                key={opt.mode}
+                type="button"
+                onClick={() => setThemeMode(opt.mode)}
+                className={cn(
+                  'flex h-[38px] items-center justify-center gap-2 rounded-[8px] border text-[13px] font-medium transition-colors',
+                  active
+                    ? 'border-mark bg-mark-soft text-mark-strong'
+                    : 'border-line-strong bg-surface text-ink-500 hover:text-ink-900',
+                )}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                <span>{opt.label}</span>
+              </button>
+            )
+          })}
+        </div>
+      </section>
     </div>
   )
 }

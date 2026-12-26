@@ -1,5 +1,5 @@
-import { Hash, Pin, Plus, Search } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Hash, Pin, Plus, Search, X } from 'lucide-react'
+import { type FormEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { type DirectConversation, stripMarkdownPreview, type Topic } from '@/entities/chat'
 import { cn } from '@/shared/lib/cn'
 import { formatRelativeTime } from '@/shared/lib/format'
@@ -13,7 +13,8 @@ export interface ConversationSidebarProps {
   selectedTopicId?: string
   onSelectTopic: (topicId: string) => void
   onPinTopic: (topic: Topic) => void
-  onNewTopic: () => void
+  onQuickCreateTopic: (title: string) => Promise<void>
+  creatingTopic?: boolean
   conversations: DirectConversation[]
   conversationsLoading: boolean
   selectedDmId?: string
@@ -29,7 +30,8 @@ export function ConversationSidebar({
   selectedTopicId,
   onSelectTopic,
   onPinTopic,
-  onNewTopic,
+  onQuickCreateTopic,
+  creatingTopic = false,
   conversations,
   conversationsLoading,
   selectedDmId,
@@ -37,7 +39,23 @@ export function ConversationSidebar({
   onNewDm,
 }: ConversationSidebarProps) {
   const [search, setSearch] = useState('')
+  const [creatingInline, setCreatingInline] = useState(false)
+  const [newTitle, setNewTitle] = useState('')
+  const createInputRef = useRef<HTMLInputElement>(null)
   const keyword = search.trim().toLowerCase()
+
+  useEffect(() => {
+    if (creatingInline) {
+      requestAnimationFrame(() => createInputRef.current?.focus())
+    }
+  }, [creatingInline])
+
+  useEffect(() => {
+    if (tab !== 'topics') {
+      setCreatingInline(false)
+      setNewTitle('')
+    }
+  }, [tab])
 
   const sortedTopics = useMemo(() => {
     const filtered = keyword
@@ -65,12 +83,28 @@ export function ConversationSidebar({
 
   const dmUnreadTotal = conversations.reduce((sum, item) => sum + (item.unreadCount ?? 0), 0)
 
+  async function handleInlineCreate(event: FormEvent) {
+    event.preventDefault()
+    const title = newTitle.trim()
+    if (!title || creatingTopic) return
+    await onQuickCreateTopic(title)
+    setNewTitle('')
+    setCreatingInline(false)
+  }
+
+  function handleInlineKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Escape') {
+      setCreatingInline(false)
+      setNewTitle('')
+    }
+  }
+
   return (
     <aside
       aria-label="会话列表"
-      className="flex h-full w-[288px] shrink-0 flex-col border-r border-line bg-surface-soft"
+      className="flex h-full w-[276px] shrink-0 flex-col border-r border-line bg-surface-soft"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5">
+      <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-line px-3">
         <Tabs value={tab} onValueChange={(v) => onTabChange(v === 'direct' ? 'direct' : 'topics')}>
           <TabsList>
             <TabsTrigger value="topics">话题</TabsTrigger>
@@ -90,7 +124,13 @@ export function ConversationSidebar({
           size="icon"
           aria-label={tab === 'topics' ? '新建话题' : '发起私聊'}
           title={tab === 'topics' ? '新建话题' : '发起私聊'}
-          onClick={tab === 'topics' ? onNewTopic : onNewDm}
+          onClick={() => {
+            if (tab === 'topics') {
+              setCreatingInline((v) => !v)
+            } else {
+              onNewDm()
+            }
+          }}
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
         </Button>
@@ -112,6 +152,38 @@ export function ConversationSidebar({
       </div>
 
       <div className="flex-1 space-y-1 overflow-y-auto px-2 py-1.5">
+        {tab === 'topics' && creatingInline ? (
+          <form
+            onSubmit={handleInlineCreate}
+            className="flex items-center gap-1.5 rounded-[8px] border border-mark bg-surface px-2.5 py-1.5 ring-2 ring-mark-soft"
+          >
+            <Hash className="h-3.5 w-3.5 shrink-0 text-mark" aria-hidden="true" />
+            <input
+              ref={createInputRef}
+              type="text"
+              aria-label="新话题名称"
+              placeholder="话题名称，回车创建…"
+              maxLength={120}
+              disabled={creatingTopic}
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              onKeyDown={handleInlineKeyDown}
+              className="min-w-0 flex-1 bg-transparent text-[13px] text-ink-900 placeholder:text-ink-400 focus:outline-none"
+            />
+            <button
+              type="button"
+              aria-label="取消新建话题"
+              onClick={() => {
+                setCreatingInline(false)
+                setNewTitle('')
+              }}
+              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] text-ink-400 hover:bg-surface-sunken hover:text-ink-900"
+            >
+              <X className="h-3 w-3" aria-hidden="true" />
+            </button>
+          </form>
+        ) : null}
+
         {tab === 'topics' ? (
           topicsLoading ? (
             <div className="space-y-2 p-1">
@@ -120,7 +192,7 @@ export function ConversationSidebar({
               <Skeleton className="h-14 w-full" />
             </div>
           ) : sortedTopics.length === 0 ? (
-            <p className="py-10 text-center text-[13px] text-ink-400">暂无匹配的话题</p>
+            <p className="py-10 text-center text-[13px] text-ink-400">暂无话题</p>
           ) : (
             sortedTopics.map((topic) => {
               const active = topic.id === selectedTopicId
@@ -134,23 +206,26 @@ export function ConversationSidebar({
                 <div
                   key={topic.id}
                   className={cn(
-                    'group relative flex items-start gap-2 rounded-[8px] border px-2.5 py-2 transition-colors',
+                    'group relative rounded-[8px] border transition-colors',
                     active
-                      ? 'border-line bg-surface shadow-[var(--shadow-xs)]'
+                      ? 'border-line bg-surface-elevated shadow-[var(--shadow-xs)]'
                       : 'border-transparent hover:bg-surface-sunken/80',
                   )}
                 >
                   <button
                     type="button"
                     onClick={() => onSelectTopic(topic.id)}
-                    className="flex min-w-0 flex-1 flex-col text-left"
+                    className="flex w-full min-w-0 flex-col px-2.5 py-2 text-left"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex min-w-0 items-center gap-1 text-[13px] font-semibold text-ink-900">
                         <Hash className="h-3.5 w-3.5 shrink-0 text-ink-400" aria-hidden="true" />
                         <span className="truncate">{topic.title}</span>
+                        {topic.pinned ? (
+                          <Pin className="h-3 w-3 shrink-0 text-mark" aria-hidden="true" />
+                        ) : null}
                       </span>
-                      <span className="shrink-0 font-mono text-[11px] text-ink-400 tabular-nums">
+                      <span className="shrink-0 font-mono text-[11px] text-ink-400 tabular-nums transition-opacity group-hover:opacity-0">
                         {formatRelativeTime(topic.latestActivityAt)}
                       </span>
                     </div>
@@ -180,10 +255,10 @@ export function ConversationSidebar({
                       onPinTopic(topic)
                     }}
                     className={cn(
-                      'mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] transition-opacity',
+                      'absolute top-1.5 right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-[5px] opacity-0 transition-opacity group-hover:opacity-100',
                       topic.pinned
-                        ? 'text-mark opacity-100 hover:bg-mark-soft'
-                        : 'text-ink-400 opacity-0 hover:bg-surface hover:text-ink-900 group-hover:opacity-100',
+                        ? 'text-mark hover:bg-mark-soft'
+                        : 'text-ink-400 hover:bg-surface hover:text-ink-900',
                     )}
                   >
                     <Pin className="h-3 w-3" aria-hidden="true" />
@@ -198,7 +273,7 @@ export function ConversationSidebar({
             <Skeleton className="h-14 w-full" />
           </div>
         ) : sortedDms.length === 0 ? (
-          <p className="py-10 text-center text-[13px] text-ink-400">还没有私聊会话</p>
+          <p className="py-10 text-center text-[13px] text-ink-400">暂无私聊</p>
         ) : (
           sortedDms.map((dm) => {
             const active = dm.id === selectedDmId
@@ -211,7 +286,7 @@ export function ConversationSidebar({
                 className={cn(
                   'flex w-full items-center gap-2.5 rounded-[8px] border px-2.5 py-2 text-left transition-colors',
                   active
-                    ? 'border-line bg-surface shadow-[var(--shadow-xs)]'
+                    ? 'border-line bg-surface-elevated shadow-[var(--shadow-xs)]'
                     : 'border-transparent hover:bg-surface-sunken/80',
                 )}
               >
@@ -232,8 +307,7 @@ export function ConversationSidebar({
                   </div>
                   <div className="mt-0.5 flex items-center justify-between gap-2">
                     <span className="truncate text-[12px] text-ink-500">
-                      {stripMarkdownPreview(dm.lastMessage?.text) ||
-                        (dm.peer.type === 'AGENT' ? '与 Agent 私聊' : '开始对话')}
+                      {stripMarkdownPreview(dm.lastMessage?.text) || '开始对话'}
                     </span>
                     {unread > 0 ? (
                       <span className="rounded-full bg-ink-900 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-surface tabular-nums">

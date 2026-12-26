@@ -10,7 +10,7 @@ export const realtimeFrameSchema = z.object({
   recipientUserId: z.string().nullish(),
   resourceId: z.string().nullish(),
   payload: z.record(z.string(), z.unknown()).default({}),
-  sentAt: z.string().nullish(),
+  sentAt: z.union([z.string(), z.number()]).nullish(),
 })
 
 export type RealtimeFrame = z.infer<typeof realtimeFrameSchema>
@@ -200,7 +200,12 @@ export class RealtimeClient {
     }
 
     const frame = realtimeFrameSchema.safeParse(parsedJson)
-    if (!frame.success) return
+    if (!frame.success) {
+      if (import.meta.env.DEV) {
+        console.warn('[realtime] dropped malformed frame:', parsedJson, frame.error.issues)
+      }
+      return
+    }
 
     for (const listener of this.frameListeners) {
       listener(frame.data)

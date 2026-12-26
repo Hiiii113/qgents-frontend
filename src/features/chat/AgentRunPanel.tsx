@@ -1,5 +1,11 @@
 import { CheckCircle2, Circle, FolderGit2, Loader2, Square, X, XCircle } from 'lucide-react'
-import { type AgentPlan, type AgentRun, isRunActive } from '@/entities/runs'
+import {
+  type AgentPlan,
+  type AgentRun,
+  canStopRun,
+  getRunSummary,
+  isRunActive,
+} from '@/entities/runs'
 import { cn } from '@/shared/lib/cn'
 import { formatRelativeTime } from '@/shared/lib/format'
 import { Avatar, Button, Tag, type TagTone } from '@/shared/ui'
@@ -8,6 +14,8 @@ export interface AgentRunPanelProps {
   runs: AgentRun[]
   selectedRun: AgentRun | null
   plan: AgentPlan | null
+  currentUserId?: string | null
+  isProjectAdmin?: boolean
   stoppingRunIds: ReadonlySet<string>
   onSelectRun: (run: AgentRun) => void
   onStopRun: (run: AgentRun) => void
@@ -26,6 +34,8 @@ export function AgentRunPanel({
   runs,
   selectedRun,
   plan,
+  currentUserId,
+  isProjectAdmin,
   stoppingRunIds,
   onSelectRun,
   onStopRun,
@@ -33,6 +43,7 @@ export function AgentRunPanel({
 }: AgentRunPanelProps) {
   const statusInfo = selectedRun ? STATUS_META[selectedRun.status] : null
   const active = selectedRun ? isRunActive(selectedRun.status) : false
+  const stoppable = selectedRun ? canStopRun(selectedRun, currentUserId, isProjectAdmin) : false
   const stopping = selectedRun
     ? stoppingRunIds.has(selectedRun.runId) || selectedRun.status === 'CANCELLING'
     : false
@@ -42,7 +53,7 @@ export function AgentRunPanel({
       aria-label="Agent 运行与计划"
       className="flex h-full w-[340px] shrink-0 flex-col border-l border-line bg-surface-soft"
     >
-      <div className="flex h-[60px] shrink-0 items-center justify-between border-b border-line bg-surface px-4">
+      <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-line bg-surface px-4">
         <div className="flex min-w-0 items-center gap-2">
           <Avatar
             name={selectedRun?.agentName ?? plan?.agentName ?? 'Agent'}
@@ -100,8 +111,10 @@ export function AgentRunPanel({
               </span>
             </div>
 
-            {selectedRun.activity ? (
-              <p className="text-[13px] text-ink-700">{selectedRun.activity}</p>
+            {active || selectedRun.activity ? (
+              <p className="text-[13px] text-ink-700">
+                {active ? getRunSummary(selectedRun) : selectedRun.activity}
+              </p>
             ) : null}
 
             {selectedRun.workspace ? (
@@ -132,7 +145,7 @@ export function AgentRunPanel({
               </div>
             </div>
 
-            {active && selectedRun.canCancel ? (
+            {active && stoppable ? (
               <Button
                 variant="danger"
                 size="sm"

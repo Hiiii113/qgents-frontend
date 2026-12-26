@@ -138,9 +138,10 @@ describe('Auth and Projects flow (No-Team baseline)', () => {
     })
 
     renderAt('/projects')
-    await user.click(await screen.findByRole('button', { name: '新建项目' }))
-    await user.type(await screen.findByLabelText('项目名称'), 'MCP 测试项目')
-    await user.click(screen.getByRole('button', { name: '创建项目' }))
+    const [newButton] = await screen.findAllByRole('button', { name: '新建项目' })
+    expect(newButton).toBeDefined()
+    if (newButton) await user.click(newButton)
+    await user.type(await screen.findByLabelText('项目名称'), 'MCP 测试项目{enter}')
 
     await waitFor(() => {
       const postCall = fetchMock.mock.calls.find(
