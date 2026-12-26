@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+@theme {
+  /* Surface hierarchy */
+  --color-surface: #ffffff;
+  --color-surface-soft: #f8f9fb;
+  --color-surface-rail: #f5f6f8;
+  --color-surface-sunken: #eff1f4;
+
+  /* Ink hierarchy */
+  --color-ink-900: #101114;
+  --color-ink-700: #3f3f46;
+  --color-ink-500: #52525b;
+  --color-ink-400: #686d76;
+  --color-ink-300: #a1a1aa;
+
+  /* Hairline borders */
+  --color-line: rgba(21, 28, 41, 0.09);
+  --color-line-strong: rgba(21, 28, 41, 0.16);
+
+  /* Single precision accent */
+  --color-mark: #126be0;
+  --color-mark-strong: #0b54ba;
+  --color-mark-soft: #eaf3ff;
+  --color-mark-line: #b9d8ff;
+
+  /* Semantic tones */
+  --color-ok: #16794b;
+  --color-ok-soft: rgba(22, 121, 75, 0.08);
+  --color-wait: #a16207;
+  --color-wait-soft: rgba(161, 98, 7, 0.08);
+  --color-danger: #c83737;
+  --color-danger-strong: #a82a2a;
+  --color-danger-soft: rgba(200, 55, 55, 0.08);
+
+  /* Typography */
+  --font-sans:
+    "Geist Sans", "Noto Sans SC Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI",
+    system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+
+  /* Elevation */
+  --shadow-xs: 0 1px 2px rgba(16, 25, 44, 0.06);
+  --shadow-popover: 0 16px 42px -12px rgba(16, 25, 44, 0.18), 0 4px 12px rgba(16, 25, 44, 0.05);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-surface);
+    color: var(--color-ink-700);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background-color: var(--color-mark-soft);
+    color: var(--color-ink-900);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--color-line-strong);
+    border: 2px solid transparent;
+    background-clip: content-box;
+    border-radius: 999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-ink-400);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
