@@ -395,7 +395,7 @@ export function ConversationCanvas({
                     </div>
 
                     {replyMsg ? (
-                      <div className="mt-1.5 flex items-center gap-1.5 rounded-[6px] border-l-2 border-line-strong bg-surface-soft px-2.5 py-1 text-[12px] text-ink-500">
+                      <div className="mt-1.5 flex items-center gap-1.5 rounded-[6px] border border-line bg-surface-soft px-2.5 py-1 text-[12px] text-ink-500">
                         <CornerUpLeft className="h-3 w-3 shrink-0" aria-hidden="true" />
                         <span className="font-medium text-ink-700">
                           {replyMsg.senderName ?? '消息'}:

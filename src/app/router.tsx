@@ -5,19 +5,38 @@ import {
   Outlet,
   redirect,
 } from '@tanstack/react-router'
+import { AgentsPage } from '@/features/agents/AgentsPage'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RegisterPage } from '@/features/auth/RegisterPage'
 import { ChatWorkspacePage } from '@/features/chat/ChatWorkspacePage'
-import { ProjectSectionPlaceholder } from '@/features/projects/ProjectSectionPlaceholder'
+import { CodePage } from '@/features/code/CodePage'
+import { McpPage } from '@/features/mcp/McpPage'
+import { MemoryPage } from '@/features/memory/MemoryPage'
+import { ProjectSettingsPage } from '@/features/projects/ProjectSettingsPage'
 import { ProjectsPage } from '@/features/projects/ProjectsPage'
 import { ProfileSettingsPage } from '@/features/settings/ProfileSettingsPage'
 import { AppShell } from '@/features/shell/AppShell'
 import { NotFoundPage } from '@/features/shell/NotFoundPage'
+import { SkillsPage } from '@/features/skills/SkillsPage'
 import { getSessionTokens } from '@/shared/api/http'
 
 function isAuthenticated(): boolean {
   return getSessionTokens() !== null
+}
+
+export interface ChatSearch {
+  topicId?: string
+  dm?: string
+  view?: 'direct'
+}
+
+export interface MemorySearch {
+  topicId?: string
+}
+
+export interface CodeSearch {
+  installed?: string
 }
 
 const rootRoute = createRootRoute({
@@ -92,20 +111,6 @@ const projectIndexRoute = createRoute({
   },
 })
 
-export interface ChatSearch {
-  topicId?: string
-  dm?: string
-  view?: 'direct'
-}
-
-export interface MemorySearch {
-  topicId?: string
-}
-
-export interface CodeSearch {
-  installed?: string
-}
-
 const projectChatRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/projects/$projectId/chat',
@@ -122,9 +127,7 @@ const projectChatRoute = createRoute({
 const projectAgentsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/projects/$projectId/agents',
-  component: () => (
-    <ProjectSectionPlaceholder title="Agent" description="项目 Agent 列表与自定义申请" />
-  ),
+  component: AgentsPage,
 })
 
 const projectMemoryRoute = createRoute({
@@ -135,17 +138,13 @@ const projectMemoryRoute = createRoute({
     if (typeof search.topicId === 'string' && search.topicId) out.topicId = search.topicId
     return out
   },
-  component: () => (
-    <ProjectSectionPlaceholder title="记忆" description="项目记忆与 Topic 记忆只读文档" />
-  ),
+  component: MemoryPage,
 })
 
 const projectSkillsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/projects/$projectId/skills',
-  component: () => (
-    <ProjectSectionPlaceholder title="Skill" description="项目 Skill 目录与审核工作流" />
-  ),
+  component: SkillsPage,
 })
 
 const projectCodeRoute = createRoute({
@@ -156,31 +155,19 @@ const projectCodeRoute = createRoute({
     if (search.installed === '1' || search.installed === true) out.installed = '1'
     return out
   },
-  component: () => (
-    <ProjectSectionPlaceholder
-      title="代码与 GitHub"
-      description="仓库导入、Pull Requests 与 Issues"
-    />
-  ),
+  component: CodePage,
 })
 
 const projectMcpRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/projects/$projectId/mcp',
-  component: () => (
-    <ProjectSectionPlaceholder
-      title="MCP 连接"
-      description="项目共享 MCP 服务、凭证与 Agent 分配"
-    />
-  ),
+  component: McpPage,
 })
 
 const projectSettingsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/projects/$projectId/settings',
-  component: () => (
-    <ProjectSectionPlaceholder title="项目设置" description="项目资料、归档与成员管理" />
-  ),
+  component: ProjectSettingsPage,
 })
 
 const routeTree = rootRoute.addChildren([
