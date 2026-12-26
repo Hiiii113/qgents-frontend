@@ -66,7 +66,6 @@ export function ForgotPasswordPage() {
   return (
     <AuthLayout
       title="重置密码"
-      subtitle="通过注册邮箱验证码设置新的登录密码"
       footer={
         <Link to="/login" className="font-medium text-mark hover:text-mark-strong">
           返回登录

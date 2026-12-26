@@ -40,8 +40,7 @@ export function LoginPage() {
 
   return (
     <AuthLayout
-      title="登录工作台"
-      subtitle="使用邮箱密码进入你的 Qgents 项目空间"
+      title="登录"
       footer={
         <span>
           还没有账号？{' '}

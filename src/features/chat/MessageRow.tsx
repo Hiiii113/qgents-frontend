@@ -6,6 +6,7 @@ import {
   getMessagePreviewText,
 } from '@/entities/chat'
 import type { AgentRun } from '@/entities/runs'
+import { cn } from '@/shared/lib/cn'
 import { formatBytes, formatDateTime } from '@/shared/lib/format'
 import { Avatar, Markdown, Tag } from '@/shared/ui'
 
@@ -17,10 +18,17 @@ const RUN_STATUS_LABEL: Record<AgentRun['status'], string> = {
   FAILED: '失败',
 }
 
+function formatShortTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
 export interface MessageRowProps {
   message: ChatMessage
   replyTarget?: ChatMessage
   triggeredRuns: AgentRun[]
+  compact?: boolean
   onReply: (message: ChatMessage) => void
   onSelectRun: (run: AgentRun) => void
 }
@@ -29,6 +37,7 @@ export function MessageRow({
   message: msg,
   replyTarget,
   triggeredRuns,
+  compact = false,
   onReply,
   onSelectRun,
 }: MessageRowProps) {
@@ -44,19 +53,32 @@ export function MessageRow({
   }
 
   return (
-    <article className="group relative flex items-start gap-3 rounded-[10px] px-3 py-2.5 transition-colors hover:bg-surface-soft">
-      <Avatar name={msg.senderName ?? 'U'} size="md" isAgent={isAgent} />
+    <article
+      className={cn(
+        'group relative flex items-start gap-3 rounded-[10px] px-3 transition-colors hover:bg-surface-soft',
+        compact ? 'py-1' : 'pt-3 pb-1.5',
+      )}
+    >
+      {compact ? (
+        <span className="mt-1 inline-flex w-8 shrink-0 justify-end font-mono text-[10px] text-ink-400 opacity-0 tabular-nums transition-opacity group-hover:opacity-100">
+          {formatShortTime(msg.createdAt)}
+        </span>
+      ) : (
+        <Avatar name={msg.senderName ?? 'U'} size="md" isAgent={isAgent} />
+      )}
 
       <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
-          <span className="text-[14px] font-semibold text-ink-900">
-            {msg.senderName ?? (isAgent ? 'Agent' : '成员')}
-          </span>
-          {isAgent ? <Tag tone="mark">Agent</Tag> : null}
-          <time className="font-mono text-[11px] text-ink-400 tabular-nums">
-            {formatDateTime(msg.createdAt)}
-          </time>
-        </div>
+        {!compact ? (
+          <div className="flex items-baseline gap-2">
+            <span className="text-[14px] font-semibold text-ink-900">
+              {msg.senderName ?? (isAgent ? 'Agent' : '成员')}
+            </span>
+            {isAgent ? <Tag tone="mark">Agent</Tag> : null}
+            <time className="font-mono text-[11px] text-ink-400 tabular-nums">
+              {formatDateTime(msg.createdAt)}
+            </time>
+          </div>
+        ) : null}
 
         {replyTarget ? (
           <div className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-[6px] border border-line bg-surface-soft px-2.5 py-1 text-[12px] text-ink-500">
@@ -68,7 +90,7 @@ export function MessageRow({
           </div>
         ) : null}
 
-        <div className="mt-1">
+        <div className={compact ? undefined : 'mt-1'}>
           {msg.type === 'IMAGE' ? (
             <a
               href={getMessageField(msg, 'url')}

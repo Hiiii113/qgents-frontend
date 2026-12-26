@@ -3,6 +3,7 @@ import {
   type ChangeEvent,
   type KeyboardEvent,
   type RefObject,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -22,6 +23,8 @@ import { getErrorMessage } from '@/shared/api/http'
 import { Avatar, Button, Tag } from '@/shared/ui'
 import { RunStopBar } from './RunStopBar'
 
+const MAX_TEXTAREA_HEIGHT = 180
+
 export interface MessageComposerProps {
   projectId: string
   kind: 'topic' | 'dm'
@@ -31,6 +34,7 @@ export interface MessageComposerProps {
   replyTo: ChatMessage | null
   onClearReply: () => void
   onSend: (payload: SendMessagePayload) => Promise<unknown>
+  onAfterSend?: () => void
   activeRuns: AgentRun[]
   selectedRunId?: string | null
   currentUserId?: string | null
@@ -50,6 +54,7 @@ export function MessageComposer({
   replyTo,
   onClearReply,
   onSend,
+  onAfterSend,
   activeRuns,
   selectedRunId,
   currentUserId,
@@ -64,6 +69,16 @@ export function MessageComposer({
   const [mentionQuery, setMentionQuery] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    const nextHeight = Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT)
+    if (nextHeight > 0) {
+      el.style.height = `${nextHeight}px`
+    }
+  }, [draft, textareaRef])
 
   const mentionCandidates = useMemo(() => {
     if (mentionQuery === null) return []
@@ -109,6 +124,7 @@ export function MessageComposer({
         replyToId: replyTarget?.id,
         clientMessageId: generateClientMessageId(),
       })
+      onAfterSend?.()
     } catch (err) {
       setDraft(text)
       toast.error(getErrorMessage(err, '发送消息失败'))
@@ -130,6 +146,7 @@ export function MessageComposer({
         clientMessageId: generateClientMessageId(),
       })
       onClearReply()
+      onAfterSend?.()
       toast.success(`已发送「${file.name}」`)
     } catch (err) {
       toast.error(getErrorMessage(err, '附件发送失败'))
@@ -219,7 +236,7 @@ export function MessageComposer({
             placeholder={
               archived ? '项目已归档' : kind === 'topic' ? '发消息，输入 @ 提及…' : '发私聊消息…'
             }
-            className="w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-[14px] leading-[1.6] text-ink-900 placeholder:text-ink-400 focus:outline-none disabled:cursor-not-allowed"
+            className="max-h-[180px] min-h-[54px] w-full resize-none overflow-y-auto bg-transparent px-3.5 pt-3 pb-1 text-[14px] leading-[1.6] text-ink-900 placeholder:text-ink-400 focus:outline-none disabled:cursor-not-allowed"
           />
 
           <div className="flex items-center justify-between px-2.5 pb-2.5">

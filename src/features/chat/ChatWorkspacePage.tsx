@@ -9,6 +9,7 @@ import {
   useCreateTopicMutation,
   useDirectConversationsQuery,
   usePinTopicMutation,
+  useRenameTopicMutation,
   useTopicMembersQuery,
   useTopicsQuery,
 } from '@/entities/chat'
@@ -24,7 +25,6 @@ import { getErrorMessage } from '@/shared/api/http'
 import { Dialog, DialogContent, EmptyState } from '@/shared/ui'
 import { AgentRunPanel } from './AgentRunPanel'
 import { ConversationCanvas } from './ConversationCanvas'
-import { RenameTopicDialog, StartDirectDialog } from './ConversationDialogs'
 import { ConversationSidebar } from './ConversationSidebar'
 import { TopicMembersPanel } from './TopicMembersPanel'
 
@@ -47,9 +47,8 @@ export function ChatWorkspacePage() {
   const dmsQuery = useDirectConversationsQuery(projectId)
   const pinTopic = usePinTopicMutation(projectId)
   const createTopic = useCreateTopicMutation(projectId)
+  const renameTopic = useRenameTopicMutation(projectId)
 
-  const [renameOpen, setRenameOpen] = useState(false)
-  const [startDmOpen, setStartDmOpen] = useState(false)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
   const [rightPanel, setRightPanel] = useState<RightPanelState>({ mode: 'none' })
   const [stoppingRunIds, setStoppingRunIds] = useState<Set<string>>(() => new Set())
@@ -187,6 +186,8 @@ export function ChatWorkspacePage() {
 
   const sidebar = (
     <ConversationSidebar
+      projectId={projectId}
+      currentUserId={currentUserId}
       tab={tab}
       onTabChange={switchTab}
       topics={topics}
@@ -213,7 +214,6 @@ export function ChatWorkspacePage() {
       conversationsLoading={dmsQuery.isLoading}
       selectedDmId={selectedDm?.id}
       onSelectDm={selectDm}
-      onNewDm={() => setStartDmOpen(true)}
     />
   )
 
@@ -243,6 +243,7 @@ export function ChatWorkspacePage() {
           isProjectAdmin={isProjectAdmin}
           selectedRunId={inspectedRun?.runId}
           stoppingRunIds={stoppingRunIds}
+          renamingTopic={renameTopic.isPending}
           onOpenSidebarDrawer={() => setMobileSidebarOpen(true)}
           onOpenMembersPanel={() =>
             setRightPanel((prev) =>
@@ -254,7 +255,18 @@ export function ChatWorkspacePage() {
           }
           onStopRun={(run) => void handleStopRun(run)}
           onInspectAgent={(agentId) => setRightPanel({ mode: 'run', agentId })}
-          onRenameTopic={() => setRenameOpen(true)}
+          onRenameTopic={
+            selectedTopic
+              ? async (title) => {
+                  try {
+                    await renameTopic.mutateAsync({ topicId: selectedTopic.id, title })
+                    toast.success('已重命名')
+                  } catch (err) {
+                    toast.error(getErrorMessage(err, '修改失败'))
+                  }
+                }
+              : undefined
+          }
         />
       ) : (
         <div className="flex flex-1 items-center justify-center p-8">
@@ -336,25 +348,6 @@ export function ChatWorkspacePage() {
           </div>
         </>
       ) : null}
-
-      {selectedTopic ? (
-        <RenameTopicDialog
-          key={selectedTopic.id}
-          projectId={projectId}
-          topicId={selectedTopic.id}
-          initialTitle={selectedTopic.title}
-          open={renameOpen}
-          onOpenChange={setRenameOpen}
-        />
-      ) : null}
-
-      <StartDirectDialog
-        projectId={projectId}
-        currentUserId={me?.user.id}
-        open={startDmOpen}
-        onOpenChange={setStartDmOpen}
-        onOpened={selectDm}
-      />
     </div>
   )
 }
