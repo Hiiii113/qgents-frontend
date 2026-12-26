@@ -28,6 +28,7 @@ import { projectKeys, useProjectsQuery } from '@/entities/project'
 import { skillKeys } from '@/entities/skill'
 import { getSessionTokens, setOnSessionExpired } from '@/shared/api/http'
 import { realtimeClient } from '@/shared/api/ws'
+import { captureReturnTarget } from '@/shared/lib/authRedirect'
 import { cn } from '@/shared/lib/cn'
 import { type ThemeMode, useTheme } from '@/shared/theme'
 import {
@@ -160,7 +161,15 @@ export function AppShell() {
     setOnSessionExpired(() => {
       realtimeClient.disconnect()
       queryClient.clear()
-      void navigate({ to: '/login' })
+      const returnTo =
+        typeof window !== 'undefined'
+          ? captureReturnTarget({
+              pathname: window.location.pathname,
+              searchStr: window.location.search,
+              hash: window.location.hash,
+            })
+          : undefined
+      void navigate({ to: '/login', search: returnTo ? { redirect: returnTo } : {} })
     })
     return () => setOnSessionExpired(null)
   }, [navigate, queryClient])

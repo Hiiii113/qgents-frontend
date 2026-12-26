@@ -1,13 +1,16 @@
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { type FormEvent, useState } from 'react'
 import { toast } from 'sonner'
+import type { LoginSearch } from '@/app/router'
 import { authApi } from '@/entities/auth'
 import { getErrorMessage, setSessionTokens } from '@/shared/api/http'
+import { consumeReturnTarget } from '@/shared/lib/authRedirect'
 import { Button, Field, Input } from '@/shared/ui'
 import { AuthLayout } from './AuthLayout'
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const search = useSearch({ strict: false }) as LoginSearch
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -30,7 +33,13 @@ export function LoginPage() {
         refreshToken: tokens.refreshToken,
       })
       toast.success(`欢迎回来，${tokens.user.displayName}`)
-      await navigate({ to: '/projects' })
+      const target = consumeReturnTarget(search.redirect)
+      await navigate({
+        to: target.pathname as '/projects',
+        search: target.search as never,
+        hash: target.hash,
+        replace: true,
+      })
     } catch (err) {
       setError(getErrorMessage(err, '登录失败，请检查邮箱或密码'))
     } finally {

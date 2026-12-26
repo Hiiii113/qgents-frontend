@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { apiRequest, apiRequestVoid, withQuery } from '@/shared/api/http'
 
@@ -88,8 +88,9 @@ export const githubApi = {
   },
 
   syncInstallation(projectId: string, installationId: string) {
-    return apiRequestVoid(
+    return apiRequest(
       `/projects/${encodeURIComponent(projectId)}/integrations/github/installations/${encodeURIComponent(installationId)}/sync`,
+      githubInstallationSchema,
       { method: 'POST' },
     )
   },
@@ -174,7 +175,7 @@ export function usePullRequestsQuery(projectId: string, state: string, enabled =
     queryKey: githubKeys.prs(projectId, state),
     queryFn: ({ signal }) => githubApi.listPullRequests(projectId, state, signal),
     enabled: Boolean(projectId && enabled),
-    placeholderData: keepPreviousData,
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === projectId ? prev : undefined),
   })
 }
 
@@ -183,7 +184,7 @@ export function useIssuesQuery(projectId: string, state: string, enabled = true)
     queryKey: githubKeys.issues(projectId, state),
     queryFn: ({ signal }) => githubApi.listIssues(projectId, state, signal),
     enabled: Boolean(projectId && enabled),
-    placeholderData: keepPreviousData,
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === projectId ? prev : undefined),
   })
 }
 

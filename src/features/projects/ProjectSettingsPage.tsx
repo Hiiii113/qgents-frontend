@@ -1,4 +1,4 @@
-import { useParams } from '@tanstack/react-router'
+import { Link, useParams } from '@tanstack/react-router'
 import { Archive, RotateCcw, Trash2, Upload, UserPlus } from 'lucide-react'
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -17,12 +17,22 @@ import {
 } from '@/entities/project'
 import { uploadAvatarFlow } from '@/shared/api/avatarUpload'
 import { getErrorMessage } from '@/shared/api/http'
-import { Avatar, Button, Field, Input, Select, Skeleton, Tag, Textarea } from '@/shared/ui'
+import {
+  Avatar,
+  Button,
+  EmptyState,
+  Field,
+  Input,
+  Select,
+  Skeleton,
+  Tag,
+  Textarea,
+} from '@/shared/ui'
 
 export function ProjectSettingsPage() {
   const { projectId } = useParams({ from: '/_app/projects/$projectId/settings' })
   const { data: me } = useMeQuery()
-  const { data: project, isLoading } = useProjectQuery(projectId)
+  const { data: project, isLoading, isError, error, refetch } = useProjectQuery(projectId)
   const { data: members = [], isLoading: membersLoading } = useProjectMembersQuery(projectId)
 
   const updateProject = useUpdateProjectMutation(projectId)
@@ -94,11 +104,32 @@ export function ProjectSettingsPage() {
     }
   }
 
-  if (isLoading || !project) {
+  if (isLoading) {
     return (
       <div className="mx-auto max-w-[760px] space-y-4 px-6 py-8">
         <Skeleton className="h-7 w-32" />
         <Skeleton className="h-48 w-full" />
+      </div>
+    )
+  }
+
+  if (isError || !project) {
+    return (
+      <div className="mx-auto max-w-[760px] px-6 py-12">
+        <EmptyState
+          title="项目详情加载失败"
+          description={getErrorMessage(error, '项目可能已归档或无权访问，可返回项目列表恢复')}
+          action={
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" onClick={() => void refetch()}>
+                重试
+              </Button>
+              <Link to="/projects">
+                <Button variant="primary">返回项目列表</Button>
+              </Link>
+            </div>
+          }
+        />
       </div>
     )
   }

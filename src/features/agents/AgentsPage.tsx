@@ -25,7 +25,15 @@ import {
 export function AgentsPage() {
   const { projectId } = useParams({ from: '/_app/projects/$projectId/agents' })
   const { data: project } = useProjectQuery(projectId)
-  const { data: agents = [], isLoading, isError, error, refetch } = useProjectAgentsQuery(projectId)
+  const isAdmin = project?.role === 'PROJECT_ADMIN'
+  const archived = project?.status === 'ARCHIVED'
+  const {
+    data: agents = [],
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useProjectAgentsQuery(projectId, { includeDisabled: isAdmin })
   const applyAgent = useApplyAgentMutation(projectId)
   const toggleAgent = useToggleAgentStatusMutation(projectId)
 
@@ -33,9 +41,6 @@ export function AgentsPage() {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [systemPrompt, setSystemPrompt] = useState('')
-
-  const isAdmin = project?.role === 'PROJECT_ADMIN'
-  const archived = project?.status === 'ARCHIVED'
 
   async function handleApply(event: FormEvent) {
     event.preventDefault()

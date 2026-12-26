@@ -13,7 +13,7 @@ export function CreateMcpDialog({
   open: boolean
   pending: boolean
   onOpenChange: (open: boolean) => void
-  onSubmit: (input: { name: string; url: string; authMode: McpAuthMode }) => Promise<void>
+  onSubmit: (input: { name: string; url: string; authMode: McpAuthMode }) => Promise<boolean>
 }) {
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
@@ -25,10 +25,12 @@ export function CreateMcpDialog({
       toast.error('请填写连接名称与服务地址')
       return
     }
-    await onSubmit({ name: name.trim(), url: url.trim(), authMode })
-    setName('')
-    setUrl('')
-    setAuthMode('BEARER')
+    const ok = await onSubmit({ name: name.trim(), url: url.trim(), authMode })
+    if (ok) {
+      setName('')
+      setUrl('')
+      setAuthMode('BEARER')
+    }
   }
 
   return (
@@ -101,7 +103,7 @@ export function BearerTokenDialog({
   conn: McpConnection | null
   pending: boolean
   onClose: () => void
-  onSave: (conn: McpConnection, token: string) => Promise<void>
+  onSave: (conn: McpConnection, token: string) => Promise<boolean>
 }) {
   const [token, setToken] = useState('')
 
@@ -111,8 +113,10 @@ export function BearerTokenDialog({
       toast.error('请输入有效的 Bearer Token')
       return
     }
-    await onSave(conn, token.trim())
-    setToken('')
+    const ok = await onSave(conn, token.trim())
+    if (ok) {
+      setToken('')
+    }
   }
 
   return (
@@ -161,7 +165,7 @@ export function DeleteMcpDialog({
   conn: McpConnection | null
   pending: boolean
   onClose: () => void
-  onConfirm: (conn: McpConnection) => Promise<void>
+  onConfirm: (conn: McpConnection) => Promise<boolean>
 }) {
   return (
     <Dialog open={Boolean(conn)} onOpenChange={(open) => !open && onClose()}>

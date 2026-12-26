@@ -79,6 +79,7 @@ export function MessageComposer({
   const [uploading, setUploading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const retryIdRef = useRef<{ fingerprint: string; clientMessageId: string } | null>(null)
+  const composingRef = useRef(false)
 
   const mentionsEnabled = kind === 'topic'
 
@@ -195,6 +196,9 @@ export function MessageComposer({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (composingRef.current || event.nativeEvent.isComposing || event.keyCode === 229) {
+      return
+    }
     if (event.key === 'Enter' && !event.shiftKey) {
       if (mentionsEnabled && mentionCandidates.length > 0 && mentionCandidates[0]) {
         event.preventDefault()
@@ -272,6 +276,12 @@ export function MessageComposer({
             disabled={archived || sending}
             value={draft}
             onChange={(e) => handleDraftChange(e.target.value)}
+            onCompositionStart={() => {
+              composingRef.current = true
+            }}
+            onCompositionEnd={() => {
+              composingRef.current = false
+            }}
             onKeyDown={handleKeyDown}
             placeholder={
               archived ? '项目已归档' : kind === 'topic' ? '发消息，输入 @ 提及…' : '发私聊消息…'

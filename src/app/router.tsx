@@ -20,6 +20,7 @@ import { AppShell } from '@/features/shell/AppShell'
 import { NotFoundPage } from '@/features/shell/NotFoundPage'
 import { SkillsPage } from '@/features/skills/SkillsPage'
 import { getSessionTokens } from '@/shared/api/http'
+import { captureReturnTarget, isSafeInternalRedirect } from '@/shared/lib/authRedirect'
 
 function isAuthenticated(): boolean {
   return getSessionTokens() !== null
@@ -52,9 +53,17 @@ const indexRoute = createRoute({
   },
 })
 
+export interface LoginSearch {
+  redirect?: string
+}
+
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
+  validateSearch: (search: Record<string, unknown>): LoginSearch => {
+    const redirectTarget = typeof search.redirect === 'string' ? search.redirect : undefined
+    return isSafeInternalRedirect(redirectTarget) ? { redirect: redirectTarget } : {}
+  },
   beforeLoad: () => {
     if (isAuthenticated()) throw redirect({ to: '/projects' })
   },
@@ -79,8 +88,18 @@ const forgotPasswordRoute = createRoute({
 const appRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: '_app',
-  beforeLoad: () => {
-    if (!isAuthenticated()) throw redirect({ to: '/login' })
+  beforeLoad: ({ location }) => {
+    if (!isAuthenticated()) {
+      const returnTo = captureReturnTarget({
+        pathname: location.pathname,
+        searchStr: location.searchStr,
+        hash: location.hash || (typeof window !== 'undefined' ? window.location.hash : undefined),
+      })
+      throw redirect({
+        to: '/login',
+        search: returnTo ? { redirect: returnTo } : {},
+      })
+    }
   },
   component: AppShell,
 })
