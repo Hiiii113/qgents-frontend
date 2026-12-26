@@ -72,13 +72,37 @@ export const chatMessageSchema = z.object({
 export const attachmentCredentialSchema = z.object({
   attachmentId: z.string(),
   uploadUrl: z.string().nullable().optional(),
+  method: z.string().optional().default('PUT'),
+  expiresAt: z.string().nullable().optional(),
   headers: z.record(z.string(), z.string()).optional().default({}),
-  url: z.string().nullable().optional(),
 })
 
 export const attachmentConfirmSchema = z.object({
-  attachmentId: z.string().optional(),
-  url: z.string().optional(),
+  attachmentId: z.string(),
+  status: z.string(),
+})
+
+export const attachmentInfoSchema = z.object({
+  attachmentId: z.string(),
+  fileName: z.string(),
+  mediaType: z.string().nullable().optional().default(null),
+  sizeBytes: z.number(),
+  previewType: z.string(),
+  previewable: z.boolean(),
+  contentUrl: z.string(),
+  expiresAt: z.string().nullable().optional(),
+})
+
+export const topicReadResponseSchema = z.object({
+  topicId: z.string(),
+  lastReadSequenceNo: z.number().nullable().optional(),
+  unreadCount: z.number().optional().default(0),
+})
+
+export const directReadResponseSchema = z.object({
+  conversationId: z.string(),
+  lastReadSequenceNo: z.number().nullable().optional(),
+  unreadCount: z.number().optional().default(0),
 })
 
 export type Topic = z.infer<typeof topicSchema>
@@ -86,6 +110,9 @@ export type DirectConversation = z.infer<typeof directConversationSchema>
 export type ChatMember = z.infer<typeof chatMemberSchema>
 export type ChatMention = z.infer<typeof chatMentionSchema>
 export type ChatMessage = z.infer<typeof chatMessageSchema>
+export type AttachmentInfo = z.infer<typeof attachmentInfoSchema>
+export type TopicReadResponse = z.infer<typeof topicReadResponseSchema>
+export type DirectReadResponse = z.infer<typeof directReadResponseSchema>
 
 export interface SendMessagePayload {
   type: 'TEXT' | 'IMAGE' | 'FILE'
@@ -93,7 +120,6 @@ export interface SendMessagePayload {
     | { text: string }
     | {
         attachmentId: string
-        url: string
         name: string
         size: number
         mediaType: string

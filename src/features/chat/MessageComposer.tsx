@@ -18,15 +18,25 @@ import {
   getMessagePreviewText,
   type SendMessagePayload,
 } from '@/entities/chat'
-import type { AgentRun } from '@/entities/runs'
+import { type AgentRun, isRunActive, runBucketKey, useAgentRunsStore } from '@/entities/runs'
 import { getErrorMessage } from '@/shared/api/http'
 import { Avatar, Button, Tag } from '@/shared/ui'
 import { RunStopBar } from './RunStopBar'
 
 const MAX_TEXTAREA_HEIGHT = 180
+const EMPTY_RUNS_RECORD: Record<string, AgentRun> = {}
+
+function payloadFingerprint(text: string, mentions: ChatMention[], replyToId?: string): string {
+  const mentionKey = mentions
+    .map((m) => `${m.type}:${m.id}`)
+    .sort()
+    .join(',')
+  return `${replyToId ?? ''}|${mentionKey}|${text}`
+}
 
 export interface MessageComposerProps {
   projectId: string
+  conversationId: string
   kind: 'topic' | 'dm'
   members: ChatMember[]
   archived: boolean
@@ -35,7 +45,6 @@ export interface MessageComposerProps {
   onClearReply: () => void
   onSend: (payload: SendMessagePayload) => Promise<unknown>
   onAfterSend?: () => void
-  activeRuns: AgentRun[]
   selectedRunId?: string | null
   currentUserId?: string | null
   isProjectAdmin?: boolean
@@ -47,6 +56,7 @@ export interface MessageComposerProps {
 
 export function MessageComposer({
   projectId,
+  conversationId,
   kind,
   members,
   archived,
@@ -55,7 +65,6 @@ export function MessageComposer({
   onClearReply,
   onSend,
   onAfterSend,
-  activeRuns,
   selectedRunId,
   currentUserId,
   isProjectAdmin,
@@ -69,6 +78,22 @@ export function MessageComposer({
   const [mentionQuery, setMentionQuery] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const retryIdRef = useRef<{ fingerprint: string; clientMessageId: string } | null>(null)
+
+  const mentionsEnabled = kind === 'topic'
+
+  const runsRecord = useAgentRunsStore(
+    (state) => state.buckets[runBucketKey(projectId, conversationId)]?.runs ?? EMPTY_RUNS_RECORD,
+  )
+  const activeRuns = useMemo(
+    () =>
+      Object.values(runsRecord)
+        .filter((r) => isRunActive(r.status))
+        .sort(
+          (a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime(),
+        ),
+    [runsRecord],
+  )
 
   useEffect(() => {
     const el = textareaRef.current
@@ -81,18 +106,23 @@ export function MessageComposer({
   }, [draft, textareaRef])
 
   const mentionCandidates = useMemo(() => {
-    if (mentionQuery === null) return []
+    if (!mentionsEnabled || mentionQuery === null) return []
     const q = mentionQuery.toLowerCase()
     return members.filter((m) => m.displayName.toLowerCase().includes(q)).slice(0, 6)
-  }, [members, mentionQuery])
+  }, [mentionsEnabled, members, mentionQuery])
 
   function handleDraftChange(value: string) {
     setDraft(value)
+    if (!mentionsEnabled) {
+      setMentionQuery(null)
+      return
+    }
     const match = /@([^\s@]*)$/.exec(value)
     setMentionQuery(match ? (match[1] ?? '') : null)
   }
 
   function insertMention(member: ChatMember) {
+    if (!mentionsEnabled) return
     const replaced = draft.replace(/@[^\s@]*$/, `@${member.displayName} `)
     setDraft(replaced)
     setMentionQuery(null)
@@ -105,28 +135,37 @@ export function MessageComposer({
   async function handleSend() {
     const text = draft.trim()
     if (!text || sending || archived) return
-    const activeMentions = mentions.filter((m) => {
-      const target = members.find((item) => item.id === m.id && item.memberType === m.type)
-      return target ? text.includes(`@${target.displayName}`) : true
-    })
 
-    setDraft('')
-    setMentions([])
+    const activeMentions = mentionsEnabled
+      ? mentions.filter((m) => {
+          const target = members.find((item) => item.id === m.id && item.memberType === m.type)
+          return target ? text.includes(`@${target.displayName}`) : true
+        })
+      : []
+
+    const fingerprint = payloadFingerprint(text, activeMentions, replyTo?.id)
+    const clientMessageId =
+      retryIdRef.current?.fingerprint === fingerprint
+        ? retryIdRef.current.clientMessageId
+        : generateClientMessageId()
+    retryIdRef.current = { fingerprint, clientMessageId }
+
     setMentionQuery(null)
-    const replyTarget = replyTo
-    onClearReply()
 
     try {
       await onSend({
         type: 'TEXT',
         content: { text },
         mentions: activeMentions.length > 0 ? activeMentions : undefined,
-        replyToId: replyTarget?.id,
-        clientMessageId: generateClientMessageId(),
+        replyToId: replyTo?.id,
+        clientMessageId,
       })
+      retryIdRef.current = null
+      setDraft('')
+      setMentions([])
+      onClearReply()
       onAfterSend?.()
     } catch (err) {
-      setDraft(text)
       toast.error(getErrorMessage(err, '发送消息失败'))
     }
   }
@@ -157,7 +196,7 @@ export function MessageComposer({
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey) {
-      if (mentionCandidates.length > 0 && mentionCandidates[0]) {
+      if (mentionsEnabled && mentionCandidates.length > 0 && mentionCandidates[0]) {
         event.preventDefault()
         insertMention(mentionCandidates[0])
         return
@@ -183,7 +222,7 @@ export function MessageComposer({
         />
 
         <div className="relative rounded-[14px] border border-line-strong bg-surface shadow-[var(--shadow-xs)] transition-shadow focus-within:border-mark focus-within:ring-3 focus-within:ring-mark-soft">
-          {mentionCandidates.length > 0 ? (
+          {mentionsEnabled && mentionCandidates.length > 0 ? (
             <div
               role="listbox"
               aria-label="提及成员补全"
@@ -218,8 +257,9 @@ export function MessageComposer({
               <button
                 type="button"
                 aria-label="取消回复"
+                disabled={sending}
                 onClick={onClearReply}
-                className="text-ink-400 hover:text-ink-900"
+                className="text-ink-400 hover:text-ink-900 disabled:opacity-50"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -229,14 +269,14 @@ export function MessageComposer({
           <textarea
             ref={textareaRef}
             rows={2}
-            disabled={archived}
+            disabled={archived || sending}
             value={draft}
             onChange={(e) => handleDraftChange(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={
               archived ? '项目已归档' : kind === 'topic' ? '发消息，输入 @ 提及…' : '发私聊消息…'
             }
-            className="max-h-[180px] min-h-[54px] w-full resize-none overflow-y-auto bg-transparent px-3.5 pt-3 pb-1 text-[14px] leading-[1.6] text-ink-900 placeholder:text-ink-400 focus:outline-none disabled:cursor-not-allowed"
+            className="max-h-[180px] min-h-[54px] w-full resize-none overflow-y-auto bg-transparent px-3.5 pt-3 pb-1 text-[14px] leading-[1.6] text-ink-900 placeholder:text-ink-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-70"
           />
 
           <div className="flex items-center justify-between px-2.5 pb-2.5">
@@ -245,7 +285,7 @@ export function MessageComposer({
               <Button
                 variant="ghost"
                 size="sm"
-                disabled={archived || uploading}
+                disabled={archived || uploading || sending}
                 leadingIcon={<Paperclip className="h-3.5 w-3.5" aria-hidden="true" />}
                 onClick={() => fileRef.current?.click()}
               >

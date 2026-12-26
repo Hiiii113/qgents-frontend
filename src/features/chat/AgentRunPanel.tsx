@@ -51,7 +51,7 @@ export function AgentRunPanel({
   return (
     <aside
       aria-label="Agent 运行与计划"
-      className="flex h-full w-[340px] shrink-0 flex-col border-l border-line bg-surface-soft"
+      className="flex h-full w-full max-w-[340px] shrink-0 flex-col border-l border-line bg-surface-soft xl:w-[340px]"
     >
       <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-line bg-surface px-4">
         <div className="flex min-w-0 items-center gap-2">
@@ -171,9 +171,19 @@ export function AgentRunPanel({
                       className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-mark"
                       aria-hidden="true"
                     />
-                  ) : step.status === 'COMPLETED' ? (
+                  ) : step.status === 'SUCCEEDED' ? (
                     <CheckCircle2
                       className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ok"
+                      aria-hidden="true"
+                    />
+                  ) : step.status === 'UNKNOWN' ? (
+                    <Circle
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-400"
+                      aria-hidden="true"
+                    />
+                  ) : step.status === 'CANCELLED' ? (
+                    <XCircle
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-400"
                       aria-hidden="true"
                     />
                   ) : (

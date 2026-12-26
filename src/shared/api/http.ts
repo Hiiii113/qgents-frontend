@@ -2,6 +2,9 @@ import { z } from 'zod'
 
 const ACCESS_TOKEN_KEY = 'qgents_access_token'
 const REFRESH_TOKEN_KEY = 'qgents_refresh_token'
+const REFRESH_LOCK_NAME = 'qgents-auth-refresh'
+const REFRESH_LOCK_KEY = 'qgents_auth_refresh_lock'
+const REFRESH_LOCK_TTL_MS = 10_000
 
 export interface SessionTokens {
   accessToken: string
@@ -96,9 +99,23 @@ let refreshInFlight: {
   refreshToken: string
   promise: Promise<SessionTokens | null>
 } | null = null
+let storageListenerInstalled = false
+
+function ensureStorageListener(): void {
+  if (storageListenerInstalled || typeof window === 'undefined') return
+  storageListenerInstalled = true
+  window.addEventListener('storage', (event) => {
+    if (event.key !== ACCESS_TOKEN_KEY && event.key !== REFRESH_TOKEN_KEY) return
+    if (event.newValue === null && !getSessionTokens()) {
+      sessionEpoch += 1
+      onSessionExpired?.()
+    }
+  })
+}
 
 export function setOnSessionExpired(handler: (() => void) | null): void {
   onSessionExpired = handler
+  ensureStorageListener()
 }
 
 export function getSessionTokens(): SessionTokens | null {
@@ -163,10 +180,64 @@ function revokeSupersededRefreshToken(refreshToken: string): void {
   }).catch(() => {})
 }
 
-async function performRefresh(
+async function withCrossTabRefreshLock<T>(task: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+    return navigator.locks.request(REFRESH_LOCK_NAME, { mode: 'exclusive' }, task)
+  }
+
+  const ownerId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  const deadline = Date.now() + REFRESH_LOCK_TTL_MS
+  let acquired = false
+
+  while (Date.now() < deadline) {
+    try {
+      const raw = localStorage.getItem(REFRESH_LOCK_KEY)
+      const existing = raw ? (JSON.parse(raw) as { owner?: string; expiresAt?: number }) : null
+      if (!existing?.expiresAt || existing.expiresAt <= Date.now()) {
+        localStorage.setItem(
+          REFRESH_LOCK_KEY,
+          JSON.stringify({ owner: ownerId, expiresAt: Date.now() + REFRESH_LOCK_TTL_MS }),
+        )
+        const confirmed = localStorage.getItem(REFRESH_LOCK_KEY)
+        if (confirmed?.includes(ownerId)) {
+          acquired = true
+          break
+        }
+      }
+    } catch {
+      break
+    }
+    await new Promise((resolve) => setTimeout(resolve, 40))
+  }
+
+  try {
+    return await task()
+  } finally {
+    if (acquired) {
+      try {
+        const raw = localStorage.getItem(REFRESH_LOCK_KEY)
+        if (raw?.includes(ownerId)) {
+          localStorage.removeItem(REFRESH_LOCK_KEY)
+        }
+      } catch {
+        // ignore storage cleanup errors
+      }
+    }
+  }
+}
+
+async function performRefreshLocked(
   initiatingEpoch: number,
   initiatingRefreshToken: string,
 ): Promise<SessionTokens | null> {
+  const latestBeforeRequest = getSessionTokens()
+  if (sessionEpoch !== initiatingEpoch || !latestBeforeRequest) {
+    return null
+  }
+  if (latestBeforeRequest.refreshToken !== initiatingRefreshToken) {
+    return latestBeforeRequest
+  }
+
   let response: Response
   try {
     response = await fetch(buildApiUrl('/auth/refresh'), {
@@ -179,9 +250,22 @@ async function performRefresh(
   }
 
   if (!response.ok) {
-    if (response.status === 401 && sessionEpoch === initiatingEpoch) {
-      clearSessionTokens()
-      onSessionExpired?.()
+    if (response.status === 401) {
+      const latestAfterFailure = getSessionTokens()
+      if (
+        latestAfterFailure &&
+        latestAfterFailure.refreshToken !== initiatingRefreshToken &&
+        sessionEpoch === initiatingEpoch
+      ) {
+        return latestAfterFailure
+      }
+      if (
+        sessionEpoch === initiatingEpoch &&
+        latestAfterFailure?.refreshToken === initiatingRefreshToken
+      ) {
+        clearSessionTokens()
+        onSessionExpired?.()
+      }
     }
     return null
   }
@@ -210,11 +294,20 @@ async function performRefresh(
     if (nextTokens.refreshToken !== initiatingRefreshToken) {
       revokeSupersededRefreshToken(nextTokens.refreshToken)
     }
-    return null
+    return current && sessionEpoch === initiatingEpoch ? current : null
   }
 
   writeRotatedTokens(nextTokens)
   return nextTokens
+}
+
+async function performRefresh(
+  initiatingEpoch: number,
+  initiatingRefreshToken: string,
+): Promise<SessionTokens | null> {
+  return withCrossTabRefreshLock(() =>
+    performRefreshLocked(initiatingEpoch, initiatingRefreshToken),
+  )
 }
 
 export async function refreshSessionAccessToken(): Promise<string | null> {

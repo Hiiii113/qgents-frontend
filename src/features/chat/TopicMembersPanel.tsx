@@ -73,7 +73,7 @@ export function TopicMembersPanel({
   return (
     <aside
       aria-label="Topic 成员"
-      className="flex h-full w-[320px] shrink-0 flex-col border-l border-line bg-surface-soft"
+      className="flex h-full w-full max-w-[320px] shrink-0 flex-col border-l border-line bg-surface-soft xl:w-[320px]"
     >
       <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-line bg-surface px-4">
         <div className="flex items-center gap-2">

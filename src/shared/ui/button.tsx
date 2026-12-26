@@ -18,7 +18,7 @@ const variantClasses: Record<ButtonVariant, string> = {
   ghost:
     'bg-transparent text-ink-500 hover:bg-surface-sunken hover:text-ink-900 disabled:opacity-50',
   danger:
-    'border border-danger/30 bg-danger-soft text-danger hover:bg-danger hover:text-white disabled:opacity-50',
+    'border border-danger/30 bg-danger-soft text-danger hover:bg-danger hover:text-danger-fg focus-visible:bg-danger focus-visible:text-danger-fg disabled:opacity-50',
 }
 
 const sizeClasses: Record<ButtonSize, string> = {

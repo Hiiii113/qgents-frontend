@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { cn } from '@/shared/lib/cn'
@@ -118,7 +118,13 @@ const components: Components = {
   td: ({ children }) => <td className="border-b border-line px-3 py-2">{children}</td>,
 }
 
-export function Markdown({ content, className }: { content: string; className?: string }) {
+export const Markdown = memo(function Markdown({
+  content,
+  className,
+}: {
+  content: string
+  className?: string
+}) {
   return (
     <div className={cn('text-[15px] text-ink-700 break-words', className)}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
@@ -126,4 +132,4 @@ export function Markdown({ content, className }: { content: string; className?: 
       </ReactMarkdown>
     </div>
   )
-}
+})

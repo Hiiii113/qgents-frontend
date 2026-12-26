@@ -1,21 +1,23 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Activity, ArrowDown, ClipboardList, Hash, Menu, Pencil, Users, X } from 'lucide-react'
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   type ChatMember,
   type ChatMessage,
   chatApi,
+  chatKeys,
   type DirectConversation,
   type Topic,
   useConversationMessagesQuery,
   useSendMessageMutation,
 } from '@/entities/chat'
-import { type AgentRun, isRunActive, runBucketKey, useAgentRunsStore } from '@/entities/runs'
+import { type AgentRun, runBucketKey, useAgentRunsStore } from '@/entities/runs'
 import { Avatar, Button, Input, Skeleton, Tag } from '@/shared/ui'
 import { MessageComposer } from './MessageComposer'
 import { MessageRow } from './MessageRow'
 import { useConversationSync } from './useConversationSync'
 
-const EMPTY_BUCKET = { runs: {} as Record<string, AgentRun>, plans: {} }
+const EMPTY_RUNS_RECORD: Record<string, AgentRun> = {}
 const COMPACT_GAP_MS = 3 * 60 * 1000
 
 function isCompactFollowup(prev: ChatMessage | undefined, curr: ChatMessage): boolean {
@@ -31,6 +33,41 @@ function isCompactFollowup(prev: ChatMessage | undefined, curr: ChatMessage): bo
   const currMs = new Date(curr.createdAt).getTime()
   if (Number.isNaN(prevMs) || Number.isNaN(currMs)) return false
   return currMs - prevMs >= 0 && currMs - prevMs <= COMPACT_GAP_MS
+}
+
+function ConversationHeaderRunsButton({
+  projectId,
+  conversationId,
+  onSelectRun,
+}: {
+  projectId: string
+  conversationId: string
+  onSelectRun: (run: AgentRun) => void
+}) {
+  const runsRecord = useAgentRunsStore(
+    (state) => state.buckets[runBucketKey(projectId, conversationId)]?.runs ?? EMPTY_RUNS_RECORD,
+  )
+  const allRuns = useMemo(
+    () =>
+      Object.values(runsRecord).sort(
+        (a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime(),
+      ),
+    [runsRecord],
+  )
+
+  if (allRuns.length === 0 || !allRuns[0]) return null
+  const firstRun = allRuns[0]
+
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      leadingIcon={<Activity className="h-3.5 w-3.5" aria-hidden="true" />}
+      onClick={() => onSelectRun(firstRun)}
+    >
+      运行 ({allRuns.length})
+    </Button>
+  )
 }
 
 export interface ConversationCanvasProps {
@@ -72,6 +109,7 @@ export function ConversationCanvas({
   onInspectAgent,
   onRenameTopic,
 }: ConversationCanvasProps) {
+  const queryClient = useQueryClient()
   const conversationId = kind === 'topic' ? (topic?.id ?? '') : (conversation?.id ?? '')
   const messagesQuery = useConversationMessagesQuery(projectId, kind, conversationId)
   const sendMessage = useSendMessageMutation(projectId, kind, conversationId)
@@ -80,6 +118,10 @@ export function ConversationCanvas({
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState(topic?.title ?? '')
   const [showScrollBottom, setShowScrollBottom] = useState(false)
+  const [atBottom, setAtBottom] = useState(true)
+  const [docVisible, setDocVisible] = useState(
+    () => typeof document === 'undefined' || document.visibilityState === 'visible',
+  )
 
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -87,6 +129,8 @@ export function ConversationCanvas({
   const titleInputRef = useRef<HTMLInputElement>(null)
   const scrolledConvRef = useRef<string | null>(null)
   const nearBottomRef = useRef(true)
+  const initialSeqRef = useRef<number | null>(null)
+  const ackedMessageIdRef = useRef<string | null>(null)
 
   const messages = useMemo(() => {
     const pages = messagesQuery.data?.pages ?? []
@@ -98,36 +142,34 @@ export function ConversationCanvas({
     })
   }, [messagesQuery.data])
 
-  const latestSequence = messages.reduce((max, m) => Math.max(max, m.sequence ?? 0), 0)
+  if (messagesQuery.isSuccess && initialSeqRef.current === null) {
+    initialSeqRef.current = messages.reduce((max, m) => Math.max(max, m.sequence ?? 0), 0)
+  }
+
   const latestMessageId = messages.at(-1)?.id
 
-  useConversationSync(projectId, kind, conversationId, latestSequence)
-
-  const bucket = useAgentRunsStore(
-    (state) => state.buckets[runBucketKey(projectId, conversationId)] ?? EMPTY_BUCKET,
+  useConversationSync(
+    projectId,
+    kind,
+    conversationId,
+    messagesQuery.isSuccess,
+    initialSeqRef.current ?? 0,
   )
-
-  const allRuns = useMemo(
-    () =>
-      Object.values(bucket.runs).sort(
-        (a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime(),
-      ),
-    [bucket.runs],
-  )
-  const activeRuns = useMemo(() => allRuns.filter((r) => isRunActive(r.status)), [allRuns])
-
-  const runsByTriggerMessage = useMemo(() => {
-    const map = new Map<string, AgentRun[]>()
-    for (const run of allRuns) {
-      if (!run.triggerMessageId) continue
-      const list = map.get(run.triggerMessageId) ?? []
-      list.push(run)
-      map.set(run.triggerMessageId, list)
-    }
-    return map
-  }, [allRuns])
 
   const messageById = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages])
+
+  const handleReply = useCallback((target: ChatMessage) => {
+    setReplyTo(target)
+    textareaRef.current?.focus()
+  }, [])
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      setDocVisible(document.visibilityState === 'visible')
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => document.removeEventListener('visibilitychange', handleVisibility)
+  }, [])
 
   useEffect(() => {
     if (editingTitle) {
@@ -137,17 +179,45 @@ export function ConversationCanvas({
   }, [editingTitle])
 
   useEffect(() => {
-    if (!conversationId || !latestMessageId) return
+    if (!conversationId || !latestMessageId || !atBottom || !docVisible) return
+    if (ackedMessageIdRef.current === latestMessageId) return
+    ackedMessageIdRef.current = latestMessageId
+
     if (kind === 'topic') {
-      void chatApi.markTopicRead(projectId, conversationId, latestMessageId).catch(() => {})
+      void chatApi
+        .markTopicRead(projectId, conversationId)
+        .then((res) => {
+          queryClient.setQueryData<Topic[]>(chatKeys.topics(projectId), (prev) =>
+            prev?.map((item) =>
+              item.id === conversationId
+                ? { ...item, unreadCount: res.unreadCount, mentionedUnread: 0 }
+                : item,
+            ),
+          )
+        })
+        .catch(() => {
+          ackedMessageIdRef.current = null
+        })
     } else {
-      void chatApi.markDirectRead(projectId, conversationId, latestMessageId).catch(() => {})
+      void chatApi
+        .markDirectRead(projectId, conversationId)
+        .then((res) => {
+          queryClient.setQueryData<DirectConversation[]>(chatKeys.dms(projectId), (prev) =>
+            prev?.map((item) =>
+              item.id === conversationId ? { ...item, unreadCount: res.unreadCount } : item,
+            ),
+          )
+        })
+        .catch(() => {
+          ackedMessageIdRef.current = null
+        })
     }
-  }, [projectId, kind, conversationId, latestMessageId])
+  }, [projectId, kind, conversationId, latestMessageId, atBottom, docVisible, queryClient])
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
     bottomRef.current?.scrollIntoView({ behavior })
     nearBottomRef.current = true
+    setAtBottom(true)
     setShowScrollBottom(false)
   }, [])
 
@@ -170,6 +240,7 @@ export function ConversationCanvas({
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight
     const near = distance < 120
     nearBottomRef.current = near
+    setAtBottom(near)
     if (near && showScrollBottom) {
       setShowScrollBottom(false)
     } else if (!near && distance > 280 && !showScrollBottom) {
@@ -280,19 +351,11 @@ export function ConversationCanvas({
             </Button>
           ) : null}
 
-          {allRuns.length > 0 && allRuns[0] ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              leadingIcon={<Activity className="h-3.5 w-3.5" aria-hidden="true" />}
-              onClick={() => {
-                const first = allRuns[0]
-                if (first) onSelectRun(first)
-              }}
-            >
-              运行 ({allRuns.length})
-            </Button>
-          ) : null}
+          <ConversationHeaderRunsButton
+            projectId={projectId}
+            conversationId={conversationId}
+            onSelectRun={onSelectRun}
+          />
 
           {kind === 'topic' ? (
             <Button
@@ -351,14 +414,12 @@ export function ConversationCanvas({
             {messages.map((msg, idx) => (
               <MessageRow
                 key={msg.id}
+                projectId={projectId}
+                conversationId={conversationId}
                 message={msg}
                 replyTarget={msg.replyToId ? messageById.get(msg.replyToId) : undefined}
-                triggeredRuns={runsByTriggerMessage.get(msg.id) ?? []}
                 compact={isCompactFollowup(messages[idx - 1], msg)}
-                onReply={(target) => {
-                  setReplyTo(target)
-                  textareaRef.current?.focus()
-                }}
+                onReply={handleReply}
                 onSelectRun={onSelectRun}
               />
             ))}
@@ -382,6 +443,7 @@ export function ConversationCanvas({
 
       <MessageComposer
         projectId={projectId}
+        conversationId={conversationId}
         kind={kind}
         members={members}
         archived={archived}
@@ -390,7 +452,6 @@ export function ConversationCanvas({
         onClearReply={() => setReplyTo(null)}
         onSend={(payload) => sendMessage.mutateAsync(payload)}
         onAfterSend={() => scrollToBottom('smooth')}
-        activeRuns={activeRuns}
         selectedRunId={selectedRunId}
         currentUserId={currentUserId}
         isProjectAdmin={isProjectAdmin}
