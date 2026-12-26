@@ -8,6 +8,7 @@ import {
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RegisterPage } from '@/features/auth/RegisterPage'
+import { ChatWorkspacePage } from '@/features/chat/ChatWorkspacePage'
 import { ProjectSectionPlaceholder } from '@/features/projects/ProjectSectionPlaceholder'
 import { ProjectsPage } from '@/features/projects/ProjectsPage'
 import { ProfileSettingsPage } from '@/features/settings/ProfileSettingsPage'
@@ -115,9 +116,7 @@ const projectChatRoute = createRoute({
     if (search.view === 'direct') out.view = 'direct'
     return out
   },
-  component: () => (
-    <ProjectSectionPlaceholder title="对话" description="Topic 与私聊工作台将在下一切片接入" />
-  ),
+  component: ChatWorkspacePage,
 })
 
 const projectAgentsRoute = createRoute({
