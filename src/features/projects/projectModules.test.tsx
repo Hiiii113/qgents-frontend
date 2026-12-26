@@ -1,35 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createAppRouter } from '@/app/router'
 import { projectKeys } from '@/entities/project'
 import { clearSessionTokens, setSessionTokens } from '@/shared/api/http'
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
-}
-
-function renderPath(path: string) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  const baseRouter = createAppRouter()
-  const router = createRouter({
-    routeTree: baseRouter.routeTree,
-    history: createMemoryHistory({ initialEntries: [path] }),
-  })
-  const view = render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  )
-  return { ...view, queryClient }
-}
+import { jsonResponse, renderAppAt } from '@/test/renderApp'
 
 describe('Project modules (Memory & Direct Member Settings)', () => {
   const fetchMock = vi.fn<typeof fetch>()
@@ -89,7 +63,7 @@ describe('Project modules (Memory & Direct Member Settings)', () => {
       throw new Error(`Unexpected request: ${url}`)
     })
 
-    renderPath('/projects/p1/memory')
+    renderAppAt('/projects/p1/memory')
     expect(await screen.findByText(/统一使用 React 19/)).toBeInTheDocument()
 
     await user.click(await screen.findByRole('button', { name: '架构讨论' }))
@@ -154,7 +128,7 @@ describe('Project modules (Memory & Direct Member Settings)', () => {
       throw new Error(`Unexpected request: ${method} ${url}`)
     })
 
-    const { queryClient } = renderPath('/projects/p1/settings')
+    const { queryClient } = renderAppAt('/projects/p1/settings')
 
     // 1. Type an unsaved draft into project name, then trigger a server refresh with different server name
     const nameInput = await screen.findByLabelText('项目名称')

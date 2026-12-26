@@ -1,12 +1,14 @@
 import { useNavigate } from '@tanstack/react-router'
 import { Bell, CheckCheck } from 'lucide-react'
 import { useState } from 'react'
+import { toast } from 'sonner'
 import {
   type NotificationItem,
   useMarkAllNotificationsReadMutation,
   useMarkNotificationReadMutation,
   useNotificationsQuery,
 } from '@/entities/notification'
+import { getErrorMessage } from '@/shared/api/http'
 import { cn } from '@/shared/lib/cn'
 import { formatRelativeTime } from '@/shared/lib/format'
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@/shared/ui'
@@ -14,7 +16,7 @@ import { Button, Popover, PopoverContent, PopoverTrigger } from '@/shared/ui'
 export function NotificationsPopover() {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
-  const { data: items = [], isLoading } = useNotificationsQuery()
+  const { data: items = [], isLoading, isError, error, refetch } = useNotificationsQuery()
   const markRead = useMarkNotificationReadMutation()
   const markAllRead = useMarkAllNotificationsReadMutation()
 
@@ -22,19 +24,16 @@ export function NotificationsPopover() {
 
   function handleSelect(item: NotificationItem) {
     if (!item.isRead) {
-      markRead.mutate(item.id)
+      markRead.mutate(item.id, {
+        onError: (err) => toast.error(getErrorMessage(err, '标记已读失败')),
+      })
     }
     setOpen(false)
-    if (item.projectId && item.topicId) {
+    if (item.projectId) {
       void navigate({
         to: '/projects/$projectId/chat',
         params: { projectId: item.projectId },
-        search: { topicId: item.topicId },
-      })
-    } else if (item.projectId) {
-      void navigate({
-        to: '/projects/$projectId/chat',
-        params: { projectId: item.projectId },
+        search: item.topicId ? { topicId: item.topicId } : {},
       })
     }
   }
@@ -63,7 +62,11 @@ export function NotificationsPopover() {
               variant="ghost"
               size="sm"
               leadingIcon={<CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />}
-              onClick={() => markAllRead.mutate()}
+              onClick={() =>
+                markAllRead.mutate(undefined, {
+                  onError: (err) => toast.error(getErrorMessage(err, '全部已读失败')),
+                })
+              }
               disabled={markAllRead.isPending}
             >
               全部已读
@@ -74,6 +77,13 @@ export function NotificationsPopover() {
         <div className="max-h-[360px] overflow-y-auto p-1.5">
           {isLoading ? (
             <p className="py-8 text-center text-[13px] text-ink-400">正在加载通知…</p>
+          ) : isError ? (
+            <div className="flex flex-col items-center gap-2 py-8 text-center">
+              <p className="text-[13px] text-ink-500">{getErrorMessage(error, '通知加载失败')}</p>
+              <Button variant="secondary" size="sm" onClick={() => void refetch()}>
+                重试
+              </Button>
+            </div>
           ) : items.length === 0 ? (
             <p className="py-8 text-center text-[13px] text-ink-400">暂无通知</p>
           ) : (

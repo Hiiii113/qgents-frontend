@@ -1,12 +1,19 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Monitor, Moon, Sun, Upload } from 'lucide-react'
-import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react'
+import { type ChangeEvent, type FormEvent, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { authApi, useMeQuery, useUpdateMeMutation } from '@/entities/auth'
+import {
+  authApi,
+  authKeys,
+  type MeResponse,
+  useMeQuery,
+  useUpdateMeMutation,
+} from '@/entities/auth'
 import { uploadAvatarFlow } from '@/shared/api/avatarUpload'
 import { getErrorMessage } from '@/shared/api/http'
 import { cn } from '@/shared/lib/cn'
 import { type ThemeMode, useTheme } from '@/shared/theme'
-import { Avatar, Button, Field, Input, Skeleton } from '@/shared/ui'
+import { Avatar, Button, EmptyState, Field, Input, Skeleton } from '@/shared/ui'
 
 const THEME_MODES: { mode: ThemeMode; label: string; icon: typeof Sun }[] = [
   { mode: 'light', label: '浅色', icon: Sun },
@@ -14,20 +21,12 @@ const THEME_MODES: { mode: ThemeMode; label: string; icon: typeof Sun }[] = [
   { mode: 'system', label: '跟随系统', icon: Monitor },
 ]
 
-export function ProfileSettingsPage() {
-  const { data: me, isLoading } = useMeQuery()
+function ProfileForm({ user }: { user: MeResponse['user'] }) {
+  const queryClient = useQueryClient()
   const updateMe = useUpdateMeMutation()
-  const { mode: themeMode, setMode: setThemeMode } = useTheme()
   const fileRef = useRef<HTMLInputElement>(null)
-
-  const [displayName, setDisplayName] = useState('')
+  const [displayName, setDisplayName] = useState(user.displayName)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
-
-  useEffect(() => {
-    if (me?.user.displayName) {
-      setDisplayName(me.user.displayName)
-    }
-  }, [me?.user.displayName])
 
   async function handleSave(event: FormEvent) {
     event.preventDefault()
@@ -36,7 +35,8 @@ export function ProfileSettingsPage() {
       return
     }
     try {
-      await updateMe.mutateAsync({ displayName: displayName.trim() })
+      const updated = await updateMe.mutateAsync({ displayName: displayName.trim() })
+      setDisplayName(updated.displayName)
       toast.success('已保存')
     } catch (err) {
       toast.error(getErrorMessage(err, '保存失败'))
@@ -54,7 +54,10 @@ export function ProfileSettingsPage() {
         (input) => authApi.createAvatarCredential(input),
         (objectKey) => authApi.confirmAvatar(objectKey),
       )
-      await updateMe.mutateAsync({ avatarUrl })
+      queryClient.setQueryData<MeResponse>(authKeys.me, (prev) =>
+        prev ? { ...prev, user: { ...prev.user, avatarUrl } } : prev,
+      )
+      void queryClient.invalidateQueries({ queryKey: authKeys.me })
       toast.success('头像已更新')
     } catch (err) {
       toast.error(getErrorMessage(err, '头像上传失败'))
@@ -64,68 +67,85 @@ export function ProfileSettingsPage() {
   }
 
   return (
+    <section className="rounded-[10px] border border-line bg-surface p-5">
+      <div className="flex items-center justify-between gap-4 border-b border-line pb-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <Avatar name={user.displayName} src={user.avatarUrl} size="lg" />
+          <div className="min-w-0">
+            <p className="truncate text-[15px] font-semibold text-ink-900">{user.displayName}</p>
+            <p className="truncate text-[12px] text-ink-400">{user.email}</p>
+          </div>
+        </div>
+        <div>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleAvatarChange}
+          />
+          <Button
+            variant="secondary"
+            size="sm"
+            leadingIcon={<Upload className="h-3.5 w-3.5" aria-hidden="true" />}
+            onClick={() => fileRef.current?.click()}
+            disabled={uploadingAvatar}
+          >
+            {uploadingAvatar ? '上传中…' : '更换头像'}
+          </Button>
+        </div>
+      </div>
+
+      <form onSubmit={handleSave} className="mt-4 space-y-4">
+        <Field label="显示名称" htmlFor="profile-name">
+          <Input
+            id="profile-name"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            maxLength={120}
+            required
+          />
+        </Field>
+
+        <Field label="账号邮箱" htmlFor="profile-email">
+          <Input id="profile-email" value={user.email} disabled />
+        </Field>
+
+        <div className="flex justify-end">
+          <Button type="submit" variant="primary" disabled={updateMe.isPending}>
+            {updateMe.isPending ? '保存中…' : '保存资料'}
+          </Button>
+        </div>
+      </form>
+    </section>
+  )
+}
+
+export function ProfileSettingsPage() {
+  const { data: me, isLoading, isError, error, refetch } = useMeQuery()
+  const { mode: themeMode, setMode: setThemeMode } = useTheme()
+
+  return (
     <div className="mx-auto w-full max-w-[680px] space-y-5 px-6 py-8">
       <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-ink-900">个人设置</h1>
 
-      {isLoading || !me ? (
+      {isLoading ? (
         <div className="space-y-4">
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-32 w-full" />
         </div>
+      ) : isError || !me ? (
+        <EmptyState
+          title="个人资料加载失败"
+          description={getErrorMessage(error)}
+          action={
+            <Button variant="secondary" onClick={() => void refetch()}>
+              重试
+            </Button>
+          }
+        />
       ) : (
-        <section className="rounded-[10px] border border-line bg-surface p-5">
-          <div className="flex items-center justify-between gap-4 border-b border-line pb-4">
-            <div className="flex min-w-0 items-center gap-3">
-              <Avatar name={me.user.displayName} src={me.user.avatarUrl} size="lg" />
-              <div className="min-w-0">
-                <p className="truncate text-[15px] font-semibold text-ink-900">
-                  {me.user.displayName}
-                </p>
-                <p className="truncate text-[12px] text-ink-400">{me.user.email}</p>
-              </div>
-            </div>
-            <div>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={handleAvatarChange}
-              />
-              <Button
-                variant="secondary"
-                size="sm"
-                leadingIcon={<Upload className="h-3.5 w-3.5" aria-hidden="true" />}
-                onClick={() => fileRef.current?.click()}
-                disabled={uploadingAvatar}
-              >
-                {uploadingAvatar ? '上传中…' : '更换头像'}
-              </Button>
-            </div>
-          </div>
-
-          <form onSubmit={handleSave} className="mt-4 space-y-4">
-            <Field label="显示名称" htmlFor="profile-name">
-              <Input
-                id="profile-name"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                maxLength={120}
-                required
-              />
-            </Field>
-
-            <Field label="账号邮箱" htmlFor="profile-email">
-              <Input id="profile-email" value={me.user.email} disabled />
-            </Field>
-
-            <div className="flex justify-end">
-              <Button type="submit" variant="primary" disabled={updateMe.isPending}>
-                {updateMe.isPending ? '保存中…' : '保存资料'}
-              </Button>
-            </div>
-          </form>
-        </section>
+        <ProfileForm key={me.user.id} user={me.user} />
       )}
 
       <section className="rounded-[10px] border border-line bg-surface p-5">

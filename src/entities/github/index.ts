@@ -188,6 +188,23 @@ export function useIssuesQuery(projectId: string, state: string, enabled = true)
   })
 }
 
+export function useSyncInstallationMutation(projectId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (installationId: string) => githubApi.syncInstallation(projectId, installationId),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<GitHubInstallation[]>(
+        githubKeys.installations(projectId),
+        (prev) => prev?.map((item) => (item.id === updated.id ? updated : item)) ?? [updated],
+      )
+      void queryClient.invalidateQueries({ queryKey: githubKeys.repos(projectId) })
+      void queryClient.invalidateQueries({ queryKey: githubKeys.available(projectId) })
+      void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'github', 'prs'] })
+      void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'github', 'issues'] })
+    },
+  })
+}
+
 export function useImportRepoMutation(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({

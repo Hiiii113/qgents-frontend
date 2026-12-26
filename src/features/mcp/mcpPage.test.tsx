@@ -1,33 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router'
-import { render, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createAppRouter } from '@/app/router'
 import { clearSessionTokens, setSessionTokens } from '@/shared/api/http'
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
-}
-
-function renderMcp(path: string) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  const baseRouter = createAppRouter()
-  const router = createRouter({
-    routeTree: baseRouter.routeTree,
-    history: createMemoryHistory({ initialEntries: [path] }),
-  })
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  )
-}
+import { jsonResponse, renderAppAt } from '@/test/renderApp'
 
 describe('McpPage', () => {
   const fetchMock = vi.fn<typeof fetch>()
@@ -140,7 +115,7 @@ describe('McpPage', () => {
       return jsonResponse({ data: {} })
     })
 
-    renderMcp('/projects/p1/mcp')
+    renderAppAt('/projects/p1/mcp')
 
     expect(await screen.findByText('Linear MCP')).toBeInTheDocument()
     expect(screen.getByText('Qgent')).toBeInTheDocument()
@@ -210,7 +185,7 @@ describe('McpPage', () => {
       return jsonResponse({ data: {} })
     })
 
-    renderMcp('/projects/p1/mcp')
+    renderAppAt('/projects/p1/mcp')
 
     await waitFor(() => {
       const completeCall = fetchMock.mock.calls.find(

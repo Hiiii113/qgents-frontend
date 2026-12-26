@@ -274,8 +274,10 @@ export function ChatWorkspacePage() {
           const created = await createTopic.mutateAsync({ title })
           toast.success(`已创建「${created.title}」`)
           selectTopic(created.id)
+          return true
         } catch (err) {
           toast.error(getErrorMessage(err, '创建话题失败'))
+          return false
         }
       }}
       creatingTopic={createTopic.isPending}
@@ -350,8 +352,10 @@ export function ChatWorkspacePage() {
                   try {
                     await renameTopic.mutateAsync({ topicId: selectedTopic.id, title })
                     toast.success('已重命名')
+                    return true
                   } catch (err) {
                     toast.error(getErrorMessage(err, '修改失败'))
+                    return false
                   }
                 }
               : undefined

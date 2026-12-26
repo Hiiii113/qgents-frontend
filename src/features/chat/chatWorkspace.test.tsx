@@ -1,35 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createAppRouter } from '@/app/router'
 import { useAgentRunsStore } from '@/entities/runs'
 import { clearSessionTokens, setSessionTokens } from '@/shared/api/http'
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
-}
-
-function renderChat(path: string) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  const baseRouter = createAppRouter()
-  const router = createRouter({
-    routeTree: baseRouter.routeTree,
-    history: createMemoryHistory({ initialEntries: [path] }),
-  })
-  const view = render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  )
-  return { ...view, router }
-}
+import { jsonResponse, renderAppAt } from '@/test/renderApp'
 
 describe('ChatWorkspacePage', () => {
   const fetchMock = vi.fn<typeof fetch>()
@@ -191,7 +165,7 @@ describe('ChatWorkspacePage', () => {
       return jsonResponse({ data: {} })
     })
 
-    renderChat('/projects/p1/chat?topicId=t1')
+    renderAppAt('/projects/p1/chat?topicId=t1')
 
     expect(await screen.findByText('大家好，开始今天的需求评审')).toBeInTheDocument()
     expect((await screen.findAllByText('正在检索仓库 PR')).length).toBeGreaterThanOrEqual(1)
@@ -404,7 +378,7 @@ describe('ChatWorkspacePage', () => {
       throw new Error(`Unexpected request: ${method} ${url}`)
     })
 
-    const { router } = renderChat('/projects/p1/chat?topicId=t1')
+    const { router } = renderAppAt('/projects/p1/chat?topicId=t1')
     const box = await screen.findByPlaceholderText(/发消息/)
 
     // 1. IME composition Enter must NOT send
@@ -443,5 +417,122 @@ describe('ChatWorkspacePage', () => {
     const dmBox = await screen.findByPlaceholderText('发私聊消息…')
     await user.type(dmBox, '私聊测试{enter}')
     expect(await screen.findByText('私聊测试')).toBeInTheDocument()
+  })
+
+  it('keeps inline Topic create and rename editors open with draft intact when mutations fail', async () => {
+    const user = userEvent.setup()
+    let failCreateOnce = true
+    let failRenameOnce = true
+    let topics = [
+      {
+        id: 't1',
+        projectId: 'p1',
+        title: '默认讨论',
+        defaultTopic: true,
+        pinned: false,
+        memberCount: 2,
+        unreadCount: 0,
+        mentionedUnread: 0,
+      },
+    ]
+
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      if (url === '/api/v1/me' && method === 'GET') {
+        return jsonResponse({
+          data: {
+            user: { id: 'u1', email: 'alice@q.dev', displayName: 'Alice', avatarUrl: null },
+            projects: [],
+          },
+        })
+      }
+      if (url === '/api/v1/notifications' && method === 'GET') return jsonResponse({ data: [] })
+      if (url.startsWith('/api/v1/projects?') && method === 'GET') {
+        return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
+      }
+      if (url === '/api/v1/projects/p1' && method === 'GET') {
+        return jsonResponse({
+          data: {
+            id: 'p1',
+            name: '核心项目',
+            description: '',
+            role: 'PROJECT_ADMIN',
+            status: 'ACTIVE',
+            memberCount: 2,
+            avatarUrl: null,
+          },
+        })
+      }
+      if (url.startsWith('/api/v1/projects/p1/topics?') && method === 'GET') {
+        return jsonResponse({ data: topics, page: { nextCursor: null, hasMore: false } })
+      }
+      if (url === '/api/v1/projects/p1/topics' && method === 'POST') {
+        if (failCreateOnce) {
+          failCreateOnce = false
+          return jsonResponse({ error: { code: 'ERR', message: '创建失败' } }, 500)
+        }
+        const body = JSON.parse(String(init?.body)) as { title: string }
+        const created = {
+          id: 't2',
+          projectId: 'p1',
+          title: body.title,
+          defaultTopic: false,
+          pinned: false,
+          memberCount: 1,
+          unreadCount: 0,
+          mentionedUnread: 0,
+        }
+        topics = [...topics, created]
+        return jsonResponse({ data: created }, 201)
+      }
+      if (url === '/api/v1/projects/p1/topics/t2' && method === 'PATCH') {
+        if (failRenameOnce) {
+          failRenameOnce = false
+          return jsonResponse({ error: { code: 'ERR', message: '重命名失败' } }, 500)
+        }
+        const body = JSON.parse(String(init?.body)) as { title: string }
+        topics = topics.map((t) => (t.id === 't2' ? { ...t, title: body.title } : t))
+        return jsonResponse({ data: topics.find((t) => t.id === 't2') })
+      }
+      if (url.startsWith('/api/v1/projects/p1/direct-messages?') && method === 'GET') {
+        return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
+      }
+      if (url.endsWith('/members') && method === 'GET') return jsonResponse({ data: [] })
+      if (url.includes('/messages') && method === 'GET') {
+        return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
+      }
+      if (url.startsWith('/api/v1/projects/p1/agent-runs?') && method === 'GET') {
+        return jsonResponse({ data: [] })
+      }
+      if (url.startsWith('/api/v1/projects/p1/agent-plans?') && method === 'GET') {
+        return jsonResponse({ data: [] })
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`)
+    })
+
+    renderAppAt('/projects/p1/chat?topicId=t1')
+
+    // 1. Inline topic create fails once -> keeps editor open & draft intact -> retry succeeds
+    await user.click(await screen.findByRole('button', { name: '新建话题' }))
+    const createInput = await screen.findByLabelText('新话题名称')
+    await user.type(createInput, '发布复盘{enter}')
+    await waitFor(() => {
+      expect(screen.getByLabelText('新话题名称')).toHaveValue('发布复盘')
+    })
+    await user.type(createInput, '{enter}')
+    expect(await screen.findByRole('heading', { name: '发布复盘' })).toBeInTheDocument()
+
+    // 2. Inline topic rename fails once -> keeps input open & draft intact -> retry succeeds
+    await user.click(screen.getByRole('button', { name: '重命名' }))
+    const renameInput = await screen.findByLabelText('话题名称')
+    await user.clear(renameInput)
+    await user.type(renameInput, 'Q4 发布复盘')
+    await user.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => {
+      expect(screen.getByLabelText('话题名称')).toHaveValue('Q4 发布复盘')
+    })
+    await user.click(screen.getByRole('button', { name: '保存' }))
+    expect(await screen.findByRole('heading', { name: 'Q4 发布复盘' })).toBeInTheDocument()
   })
 })
