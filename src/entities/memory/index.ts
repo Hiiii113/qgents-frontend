@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { apiRequest } from '@/shared/api/http'
 
@@ -45,5 +45,6 @@ export function useTopicMemoryQuery(projectId: string, topicId: string, enabled 
     queryKey: memoryKeys.topic(projectId, topicId),
     queryFn: ({ signal }) => memoryApi.getTopic(projectId, topicId, signal),
     enabled: Boolean(projectId && topicId && enabled),
+    placeholderData: keepPreviousData,
   })
 }

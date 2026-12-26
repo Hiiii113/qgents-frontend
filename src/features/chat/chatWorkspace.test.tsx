@@ -203,7 +203,7 @@ describe('ChatWorkspacePage', () => {
     })
 
     // Send a message mentioning @Qgent
-    const box = screen.getByPlaceholderText(/输入消息/)
+    const box = screen.getByPlaceholderText(/发消息/)
     await user.type(box, '@Qg')
     const listbox = await screen.findByRole('listbox', { name: '提及成员补全' })
     await user.click(within(listbox).getByRole('button', { name: /Qgent/ }))

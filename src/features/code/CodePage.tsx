@@ -25,6 +25,7 @@ import {
 } from '@/entities/github'
 import { useProjectQuery } from '@/entities/project'
 import { getErrorMessage } from '@/shared/api/http'
+import { cn } from '@/shared/lib/cn'
 import { formatRelativeTime } from '@/shared/lib/format'
 import {
   Button,
@@ -65,7 +66,7 @@ export function CodePage() {
 
   useEffect(() => {
     if (search.installed === '1') {
-      toast.success('GitHub App 已连接至当前项目')
+      toast.success('GitHub App 已连接')
       void queryClient.invalidateQueries({ queryKey: githubKeys.installations(projectId) })
     }
   }, [search.installed, projectId, queryClient])
@@ -83,7 +84,7 @@ export function CodePage() {
     setSyncingId(installationId)
     try {
       await githubApi.syncInstallation(projectId, installationId)
-      toast.success('已同步 GitHub 仓库列表')
+      toast.success('已同步仓库列表')
       void queryClient.invalidateQueries({ queryKey: githubKeys.available(projectId) })
     } catch (err) {
       toast.error(getErrorMessage(err, '同步失败'))
@@ -94,24 +95,17 @@ export function CodePage() {
 
   return (
     <div className="mx-auto w-full max-w-[1040px] px-6 py-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-ink-900">
-            代码与 GitHub
-          </h1>
-          <p className="mt-1 text-[13px] text-ink-500">
-            项目级 GitHub App 连接、仓库导入与 PR / Issue 实时聚合视图。
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-ink-900">代码</h1>
 
         {isAdmin ? (
           <div className="flex items-center gap-2">
             <Button
-              variant="secondary"
+              variant={installations.length > 0 ? 'secondary' : 'primary'}
               leadingIcon={<ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />}
               onClick={() => void handleConnectGitHub()}
             >
-              {installations.length > 0 ? '新增 GitHub 安装' : '连接 GitHub App'}
+              {installations.length > 0 ? '新增安装' : '连接 GitHub'}
             </Button>
             {installations.length > 0 ? (
               <Button
@@ -127,17 +121,16 @@ export function CodePage() {
       </div>
 
       {installations.length > 0 ? (
-        <div className="mt-5 flex flex-wrap items-center gap-2 rounded-[10px] border border-line bg-surface-soft px-4 py-3 text-[13px]">
-          <span className="text-ink-500">已连接安装：</span>
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-[13px]">
           {installations.map((inst) => (
             <div
               key={inst.id}
-              className="inline-flex items-center gap-2 rounded-[7px] border border-line bg-surface px-2.5 py-1"
+              className="inline-flex h-[32px] items-center gap-2 rounded-[8px] border border-line bg-surface-soft px-2.5"
             >
               <span className="font-medium text-ink-900">
                 {inst.accountLogin || `Installation #${inst.id}`}
               </span>
-              {inst.suspended ? <Tag tone="danger">已暂停</Tag> : <Tag tone="ok">正常</Tag>}
+              {inst.suspended ? <Tag tone="danger">已暂停</Tag> : <Tag tone="ok">已连接</Tag>}
               {isAdmin ? (
                 <button
                   type="button"
@@ -146,7 +139,10 @@ export function CodePage() {
                   onClick={() => void handleSync(inst.id)}
                   className="text-ink-400 hover:text-mark disabled:opacity-50"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <RefreshCw
+                    className={cn('h-3.5 w-3.5', syncingId === inst.id && 'animate-spin')}
+                    aria-hidden="true"
+                  />
                 </button>
               ) : null}
             </div>
@@ -157,28 +153,33 @@ export function CodePage() {
       <Tabs
         value={tab}
         onValueChange={(v) => setTab(v as 'repos' | 'prs' | 'issues')}
-        className="mt-6"
+        className="mt-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <TabsList>
-            <TabsTrigger value="repos">仓库 ({repos.length})</TabsTrigger>
+            <TabsTrigger value="repos">
+              仓库
+              {repos.length > 0 ? (
+                <span className="font-mono text-[11px] text-ink-400 tabular-nums">
+                  {repos.length}
+                </span>
+              ) : null}
+            </TabsTrigger>
             <TabsTrigger value="prs">Pull Requests</TabsTrigger>
             <TabsTrigger value="issues">Issues</TabsTrigger>
           </TabsList>
 
           {tab !== 'repos' ? (
-            <div className="flex items-center gap-1">
-              {(['open', 'closed', 'all'] as const).map((s) => (
-                <Button
-                  key={s}
-                  variant={itemState === s ? 'primary' : 'ghost'}
-                  size="sm"
-                  onClick={() => setItemState(s)}
-                >
-                  {s === 'open' ? '进行中' : s === 'closed' ? '已关闭' : '全部'}
-                </Button>
-              ))}
-            </div>
+            <Tabs
+              value={itemState}
+              onValueChange={(v) => setItemState(v as 'open' | 'closed' | 'all')}
+            >
+              <TabsList>
+                <TabsTrigger value="open">进行中</TabsTrigger>
+                <TabsTrigger value="closed">已关闭</TabsTrigger>
+                <TabsTrigger value="all">全部</TabsTrigger>
+              </TabsList>
+            </Tabs>
           ) : null}
         </div>
 
@@ -187,27 +188,24 @@ export function CodePage() {
             <Skeleton className="h-32 w-full" />
           ) : repos.length === 0 ? (
             <EmptyState
-              icon={<GitBranch className="h-7 w-7" aria-hidden="true" />}
-              title="尚未导入代码仓库"
-              description="连接 GitHub App 后即可将仓库导入当前项目，供 Agent 检索和在工作区中协作。"
+              icon={<GitBranch className="h-6 w-6" aria-hidden="true" />}
+              title="暂无已导入仓库"
             />
           ) : (
             <div className="divide-y divide-line overflow-hidden rounded-[10px] border border-line bg-surface">
               {repos.map((repo) => (
-                <div key={repo.id} className="flex items-center justify-between gap-3 px-4 py-3.5">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <a
-                        href={repo.htmlUrl || '#'}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        className="truncate text-[14px] font-semibold text-ink-900 hover:text-mark"
-                      >
-                        {repo.fullName}
-                      </a>
-                      <Tag tone="neutral">{repo.defaultBranch || 'main'}</Tag>
-                      {repo.privateRepository ? <Tag tone="wait">Private</Tag> : null}
-                    </div>
+                <div key={repo.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <a
+                      href={repo.htmlUrl || '#'}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="truncate text-[14px] font-semibold text-ink-900 hover:text-mark"
+                    >
+                      {repo.fullName}
+                    </a>
+                    <Tag tone="neutral">{repo.defaultBranch || 'main'}</Tag>
+                    {repo.privateRepository ? <Tag tone="wait">Private</Tag> : null}
                   </div>
 
                   {isAdmin ? (
@@ -237,11 +235,16 @@ export function CodePage() {
             <Skeleton className="h-32 w-full" />
           ) : (prsQuery.data ?? []).length === 0 ? (
             <EmptyState
-              icon={<GitPullRequest className="h-7 w-7" aria-hidden="true" />}
+              icon={<GitPullRequest className="h-6 w-6" aria-hidden="true" />}
               title="暂无 Pull Requests"
             />
           ) : (
-            <div className="divide-y divide-line overflow-hidden rounded-[10px] border border-line bg-surface">
+            <div
+              className={cn(
+                'divide-y divide-line overflow-hidden rounded-[10px] border border-line bg-surface transition-opacity',
+                prsQuery.isPlaceholderData && 'opacity-60',
+              )}
+            >
               {(prsQuery.data ?? []).map((pr) => (
                 <a
                   key={`${pr.repository}#${pr.number}`}
@@ -275,11 +278,16 @@ export function CodePage() {
             <Skeleton className="h-32 w-full" />
           ) : (issuesQuery.data ?? []).length === 0 ? (
             <EmptyState
-              icon={<CircleDot className="h-7 w-7" aria-hidden="true" />}
+              icon={<CircleDot className="h-6 w-6" aria-hidden="true" />}
               title="暂无 Issues"
             />
           ) : (
-            <div className="divide-y divide-line overflow-hidden rounded-[10px] border border-line bg-surface">
+            <div
+              className={cn(
+                'divide-y divide-line overflow-hidden rounded-[10px] border border-line bg-surface transition-opacity',
+                issuesQuery.isPlaceholderData && 'opacity-60',
+              )}
+            >
               {(issuesQuery.data ?? []).map((issue) => (
                 <a
                   key={`${issue.repository}#${issue.number}`}
@@ -308,10 +316,7 @@ export function CodePage() {
       </Tabs>
 
       <Dialog open={importOpen} onOpenChange={setImportOpen}>
-        <DialogContent
-          title="导入 GitHub 仓库"
-          description="从已授权的 GitHub App 中选择仓库导入当前项目。"
-        >
+        <DialogContent title="导入仓库">
           {availableQuery.isLoading ? (
             <div className="space-y-2 py-4">
               <Skeleton className="h-10 w-full" />

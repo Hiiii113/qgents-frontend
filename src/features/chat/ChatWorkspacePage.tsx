@@ -6,6 +6,7 @@ import type { ChatSearch } from '@/app/router'
 import { useMeQuery } from '@/entities/auth'
 import {
   type ChatMember,
+  useCreateTopicMutation,
   useDirectConversationsQuery,
   usePinTopicMutation,
   useTopicMembersQuery,
@@ -23,7 +24,7 @@ import { getErrorMessage } from '@/shared/api/http'
 import { Dialog, DialogContent, EmptyState } from '@/shared/ui'
 import { AgentRunPanel } from './AgentRunPanel'
 import { ConversationCanvas } from './ConversationCanvas'
-import { NewTopicDialog, RenameTopicDialog, StartDirectDialog } from './ConversationDialogs'
+import { RenameTopicDialog, StartDirectDialog } from './ConversationDialogs'
 import { ConversationSidebar } from './ConversationSidebar'
 import { TopicMembersPanel } from './TopicMembersPanel'
 
@@ -45,8 +46,8 @@ export function ChatWorkspacePage() {
   const topicsQuery = useTopicsQuery(projectId)
   const dmsQuery = useDirectConversationsQuery(projectId)
   const pinTopic = usePinTopicMutation(projectId)
+  const createTopic = useCreateTopicMutation(projectId)
 
-  const [newTopicOpen, setNewTopicOpen] = useState(false)
   const [renameOpen, setRenameOpen] = useState(false)
   const [startDmOpen, setStartDmOpen] = useState(false)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
@@ -181,6 +182,9 @@ export function ChatWorkspacePage() {
     }
   }
 
+  const currentUserId = me?.user.id
+  const isProjectAdmin = project?.role === 'PROJECT_ADMIN'
+
   const sidebar = (
     <ConversationSidebar
       tab={tab}
@@ -195,7 +199,16 @@ export function ChatWorkspacePage() {
           { onError: (err) => toast.error(getErrorMessage(err)) },
         )
       }
-      onNewTopic={() => setNewTopicOpen(true)}
+      onQuickCreateTopic={async (title) => {
+        try {
+          const created = await createTopic.mutateAsync({ title })
+          toast.success(`已创建「${created.title}」`)
+          selectTopic(created.id)
+        } catch (err) {
+          toast.error(getErrorMessage(err, '创建话题失败'))
+        }
+      }}
+      creatingTopic={createTopic.isPending}
       conversations={conversations}
       conversationsLoading={dmsQuery.isLoading}
       selectedDmId={selectedDm?.id}
@@ -226,7 +239,10 @@ export function ChatWorkspacePage() {
           conversation={selectedDm}
           members={members}
           archived={project?.status === 'ARCHIVED'}
+          currentUserId={currentUserId}
+          isProjectAdmin={isProjectAdmin}
           selectedRunId={inspectedRun?.runId}
+          stoppingRunIds={stoppingRunIds}
           onOpenSidebarDrawer={() => setMobileSidebarOpen(true)}
           onOpenMembersPanel={() =>
             setRightPanel((prev) =>
@@ -236,58 +252,90 @@ export function ChatWorkspacePage() {
           onSelectRun={(run) =>
             setRightPanel({ mode: 'run', runId: run.runId, agentId: run.agentId })
           }
+          onStopRun={(run) => void handleStopRun(run)}
           onInspectAgent={(agentId) => setRightPanel({ mode: 'run', agentId })}
           onRenameTopic={() => setRenameOpen(true)}
         />
       ) : (
         <div className="flex flex-1 items-center justify-center p-8">
           <EmptyState
-            icon={<MessageSquare className="h-7 w-7" aria-hidden="true" />}
-            title={tab === 'topics' ? '选择一个话题开始讨论' : '选择或发起一条私聊'}
-            description={
-              tab === 'topics'
-                ? '在左侧选择话题或新建话题，与成员和 Agent 协作。'
-                : '在左侧选择已有私聊，或点击右上角 + 发起新的私聊。'
-            }
+            icon={<MessageSquare className="h-6 w-6" aria-hidden="true" />}
+            title={tab === 'topics' ? '选择一个话题' : '选择或发起私聊'}
           />
         </div>
       )}
 
       {rightPanel.mode === 'members' && selectedTopic ? (
-        <div className="hidden h-full xl:block">
-          <TopicMembersPanel
-            projectId={projectId}
-            topicId={selectedTopic.id}
-            isDefaultTopic={Boolean(selectedTopic.defaultTopic)}
-            members={members}
-            onInspectAgent={(agentId) => setRightPanel({ mode: 'run', agentId })}
-            onClose={() => setRightPanel({ mode: 'none' })}
-          />
-        </div>
+        <>
+          <div className="hidden h-full xl:block">
+            <TopicMembersPanel
+              projectId={projectId}
+              topicId={selectedTopic.id}
+              isDefaultTopic={Boolean(selectedTopic.defaultTopic)}
+              members={members}
+              onInspectAgent={(agentId) => setRightPanel({ mode: 'run', agentId })}
+              onClose={() => setRightPanel({ mode: 'none' })}
+            />
+          </div>
+          <div className="fixed inset-0 z-40 flex justify-end bg-black/45 backdrop-blur-[1px] xl:hidden">
+            <button
+              type="button"
+              aria-label="关闭成员面板"
+              className="flex-1"
+              onClick={() => setRightPanel({ mode: 'none' })}
+            />
+            <TopicMembersPanel
+              projectId={projectId}
+              topicId={selectedTopic.id}
+              isDefaultTopic={Boolean(selectedTopic.defaultTopic)}
+              members={members}
+              onInspectAgent={(agentId) => setRightPanel({ mode: 'run', agentId })}
+              onClose={() => setRightPanel({ mode: 'none' })}
+            />
+          </div>
+        </>
       ) : null}
 
       {rightPanel.mode === 'run' && activeConversationId ? (
-        <div className="hidden h-full xl:block">
-          <AgentRunPanel
-            runs={runs}
-            selectedRun={inspectedRun}
-            plan={inspectedPlan}
-            stoppingRunIds={stoppingRunIds}
-            onSelectRun={(run) =>
-              setRightPanel({ mode: 'run', runId: run.runId, agentId: run.agentId })
-            }
-            onStopRun={(run) => void handleStopRun(run)}
-            onClose={() => setRightPanel({ mode: 'none' })}
-          />
-        </div>
+        <>
+          <div className="hidden h-full xl:block">
+            <AgentRunPanel
+              runs={runs}
+              selectedRun={inspectedRun}
+              plan={inspectedPlan}
+              currentUserId={currentUserId}
+              isProjectAdmin={isProjectAdmin}
+              stoppingRunIds={stoppingRunIds}
+              onSelectRun={(run) =>
+                setRightPanel({ mode: 'run', runId: run.runId, agentId: run.agentId })
+              }
+              onStopRun={(run) => void handleStopRun(run)}
+              onClose={() => setRightPanel({ mode: 'none' })}
+            />
+          </div>
+          <div className="fixed inset-0 z-40 flex justify-end bg-black/45 backdrop-blur-[1px] xl:hidden">
+            <button
+              type="button"
+              aria-label="关闭运行面板"
+              className="flex-1"
+              onClick={() => setRightPanel({ mode: 'none' })}
+            />
+            <AgentRunPanel
+              runs={runs}
+              selectedRun={inspectedRun}
+              plan={inspectedPlan}
+              currentUserId={currentUserId}
+              isProjectAdmin={isProjectAdmin}
+              stoppingRunIds={stoppingRunIds}
+              onSelectRun={(run) =>
+                setRightPanel({ mode: 'run', runId: run.runId, agentId: run.agentId })
+              }
+              onStopRun={(run) => void handleStopRun(run)}
+              onClose={() => setRightPanel({ mode: 'none' })}
+            />
+          </div>
+        </>
       ) : null}
-
-      <NewTopicDialog
-        projectId={projectId}
-        open={newTopicOpen}
-        onOpenChange={setNewTopicOpen}
-        onCreated={selectTopic}
-      />
 
       {selectedTopic ? (
         <RenameTopicDialog

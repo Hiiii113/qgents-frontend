@@ -75,7 +75,7 @@ export function TopicMembersPanel({
       aria-label="Topic 成员"
       className="flex h-full w-[320px] shrink-0 flex-col border-l border-line bg-surface-soft"
     >
-      <div className="flex h-[60px] shrink-0 items-center justify-between border-b border-line bg-surface px-4">
+      <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-line bg-surface px-4">
         <div className="flex items-center gap-2">
           <h2 className="text-[14px] font-semibold text-ink-900">成员</h2>
           <Tag tone="neutral" className="tabular-nums">

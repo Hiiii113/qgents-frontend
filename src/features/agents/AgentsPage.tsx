@@ -49,7 +49,7 @@ export function AgentsPage() {
         description: description.trim() || undefined,
         systemPrompt: systemPrompt.trim(),
       })
-      toast.success('已提交 Agent 申请，请在默认 Topic 中完成审批')
+      toast.success('已提交申请')
       setApplyOpen(false)
       setName('')
       setDescription('')
@@ -61,14 +61,8 @@ export function AgentsPage() {
 
   return (
     <div className="mx-auto w-full max-w-[1040px] px-6 py-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-ink-900">Agent</h1>
-          <p className="mt-1 text-[13px] text-ink-500">
-            Agent 是项目内的一等协作伙伴，拥有独立职责与私有记忆，在 Topic 中被 @
-            提及或在私聊中直接响应。
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-ink-900">Agent</h1>
 
         {!archived ? (
           <Button
@@ -76,16 +70,16 @@ export function AgentsPage() {
             leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
             onClick={() => setApplyOpen(true)}
           >
-            申请自定义 Agent
+            申请 Agent
           </Button>
         ) : null}
       </div>
 
-      <div className="mt-6">
+      <div className="mt-5">
         {isLoading ? (
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            <Skeleton className="h-[132px]" />
-            <Skeleton className="h-[132px]" />
+            <Skeleton className="h-[116px]" />
+            <Skeleton className="h-[116px]" />
           </div>
         ) : isError ? (
           <EmptyState
@@ -98,11 +92,7 @@ export function AgentsPage() {
             }
           />
         ) : agents.length === 0 ? (
-          <EmptyState
-            icon={<Bot className="h-7 w-7" aria-hidden="true" />}
-            title="暂无 Agent"
-            description="申请一个面向测试、评审或文档维护的项目 Agent。"
-          />
+          <EmptyState icon={<Bot className="h-6 w-6" aria-hidden="true" />} title="暂无 Agent" />
         ) : (
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             {agents.map((agent) => (
@@ -115,7 +105,7 @@ export function AgentsPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-[15px] font-semibold text-ink-900">{agent.name}</h2>
-                      {agent.defaultAgent ? <Tag tone="mark">默认 Agent</Tag> : null}
+                      {agent.defaultAgent ? <Tag tone="mark">默认</Tag> : null}
                       <Tag
                         tone={
                           agent.status === 'ACTIVE'
@@ -132,9 +122,9 @@ export function AgentsPage() {
                             : '已停用'}
                       </Tag>
                     </div>
-                    <p className="mt-1.5 text-[13px] text-ink-500">
-                      {agent.description || '项目协作 Agent'}
-                    </p>
+                    {agent.description ? (
+                      <p className="mt-1.5 text-[13px] text-ink-500">{agent.description}</p>
+                    ) : null}
                   </div>
                 </div>
 
@@ -171,46 +161,43 @@ export function AgentsPage() {
       </div>
 
       <Dialog open={applyOpen} onOpenChange={setApplyOpen}>
-        <DialogContent
-          title="申请自定义 Agent"
-          description="提交后将在默认 Topic 发起审批流程，项目管理员批准后自动启用。"
-        >
+        <DialogContent title="申请自定义 Agent">
           <form onSubmit={handleApply} className="space-y-4">
-            <Field label="Agent 名称" htmlFor="agent-apply-name">
+            <Field label="名称" htmlFor="agent-apply-name">
               <Input
                 id="agent-apply-name"
-                placeholder="例如：CodeReviewer"
+                placeholder="CodeReviewer"
                 maxLength={80}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
               />
             </Field>
-            <Field label="职责简介（可选）" htmlFor="agent-apply-desc">
+            <Field label="简介" htmlFor="agent-apply-desc">
               <Input
                 id="agent-apply-desc"
-                placeholder="例如：负责 PR 安全与性能审查"
+                placeholder="可选"
                 maxLength={200}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
             </Field>
-            <Field label="系统提示词（职责与行为规范）" htmlFor="agent-apply-prompt">
+            <Field label="系统提示词" htmlFor="agent-apply-prompt">
               <Textarea
                 id="agent-apply-prompt"
                 rows={5}
-                placeholder="描述该 Agent 的工作边界、输出风格与协作要求…"
+                placeholder="定义职责、边界与输出风格…"
                 value={systemPrompt}
                 onChange={(e) => setSystemPrompt(e.target.value)}
                 required
               />
             </Field>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2 pt-1">
               <Button variant="secondary" onClick={() => setApplyOpen(false)}>
                 取消
               </Button>
               <Button type="submit" variant="primary" disabled={applyAgent.isPending}>
-                {applyAgent.isPending ? '提交中…' : '提交申请'}
+                {applyAgent.isPending ? '提交中…' : '提交'}
               </Button>
             </div>
           </form>

@@ -1,11 +1,13 @@
 import { ChevronDown, Square } from 'lucide-react'
 import { useState } from 'react'
-import type { AgentRun } from '@/entities/runs'
+import { type AgentRun, canStopRun, getRunSummary } from '@/entities/runs'
 import { cn } from '@/shared/lib/cn'
 
 export interface RunStopBarProps {
   runs: AgentRun[]
   selectedRunId?: string | null
+  currentUserId?: string | null
+  isProjectAdmin?: boolean
   stoppingRunIds: ReadonlySet<string>
   onSelect: (run: AgentRun) => void
   onStop: (run: AgentRun) => void
@@ -23,6 +25,8 @@ function PulseBeacon() {
 export function RunStopBar({
   runs,
   selectedRunId,
+  currentUserId,
+  isProjectAdmin,
   stoppingRunIds,
   onSelect,
   onStop,
@@ -72,7 +76,8 @@ export function RunStopBar({
           {runs.map((run) => {
             const stopping = stoppingRunIds.has(run.runId) || run.status === 'CANCELLING'
             const selected = selectedRunId === run.runId
-            const summary = run.activity || run.currentPlanStep || '正在处理中…'
+            const summary = getRunSummary(run)
+            const stoppable = canStopRun(run, currentUserId, isProjectAdmin)
 
             return (
               <div
@@ -94,14 +99,14 @@ export function RunStopBar({
                   <span className="min-w-0 flex-1 truncate text-[12px] text-ink-500">
                     {summary}
                   </span>
-                  {run.planTotalCount > 0 ? (
+                  {run.planAdopted && run.planTotalCount > 0 ? (
                     <span className="shrink-0 font-mono text-[11px] text-ink-400 tabular-nums">
                       {run.planCompletedCount}/{run.planTotalCount}
                     </span>
                   ) : null}
                 </button>
 
-                {run.canCancel ? (
+                {stoppable ? (
                   <button
                     type="button"
                     disabled={stopping}

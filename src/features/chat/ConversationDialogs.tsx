@@ -1,134 +1,10 @@
-import { Bot } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { toast } from 'sonner'
 import { useProjectAgentsQuery } from '@/entities/agent'
-import {
-  useCreateTopicMutation,
-  useOpenDirectConversationMutation,
-  useRenameTopicMutation,
-} from '@/entities/chat'
+import { useOpenDirectConversationMutation, useRenameTopicMutation } from '@/entities/chat'
 import { useProjectMembersQuery } from '@/entities/project'
 import { getErrorMessage } from '@/shared/api/http'
 import { Avatar, Button, Dialog, DialogContent, Field, Input } from '@/shared/ui'
-
-export function NewTopicDialog({
-  projectId,
-  open,
-  onOpenChange,
-  onCreated,
-}: {
-  projectId: string
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  onCreated: (topicId: string) => void
-}) {
-  const [title, setTitle] = useState('')
-  const [userIds, setUserIds] = useState<string[]>([])
-  const [agentIds, setAgentIds] = useState<string[]>([])
-  const { data: members = [] } = useProjectMembersQuery(projectId)
-  const { data: agents = [] } = useProjectAgentsQuery(projectId)
-  const createTopic = useCreateTopicMutation(projectId)
-
-  function toggle(list: string[], id: string, setter: (next: string[]) => void) {
-    setter(list.includes(id) ? list.filter((i) => i !== id) : [...list, id])
-  }
-
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault()
-    if (!title.trim()) {
-      toast.error('请输入话题名称')
-      return
-    }
-    try {
-      const created = await createTopic.mutateAsync({
-        title: title.trim(),
-        userIds,
-        agentIds,
-      })
-      toast.success(`已创建话题「${created.title}」`)
-      setTitle('')
-      setUserIds([])
-      setAgentIds([])
-      onOpenChange(false)
-      onCreated(created.id)
-    } catch (err) {
-      toast.error(getErrorMessage(err, '创建话题失败'))
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="新建话题" description="围绕特定事项组织成员与 Agent 讨论。">
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <Field label="话题名称" htmlFor="new-topic-title">
-            <Input
-              id="new-topic-title"
-              placeholder="例如：支付回调幂等排查"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              maxLength={120}
-              required
-            />
-          </Field>
-
-          {agents.length > 0 ? (
-            <div>
-              <p className="mb-1.5 text-[12px] font-medium text-ink-500">邀请 Agent（可选）</p>
-              <div className="max-h-[120px] space-y-1 overflow-y-auto rounded-[8px] border border-line p-2">
-                {agents
-                  .filter((a) => a.status === 'ACTIVE')
-                  .map((agent) => (
-                    <label
-                      key={agent.id}
-                      className="flex cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1 text-[13px] hover:bg-surface-soft"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={agentIds.includes(agent.id)}
-                        onChange={() => toggle(agentIds, agent.id, setAgentIds)}
-                      />
-                      <Bot className="h-3.5 w-3.5 text-mark" aria-hidden="true" />
-                      <span>{agent.name}</span>
-                    </label>
-                  ))}
-              </div>
-            </div>
-          ) : null}
-
-          {members.length > 0 ? (
-            <div>
-              <p className="mb-1.5 text-[12px] font-medium text-ink-500">邀请成员（可选）</p>
-              <div className="max-h-[140px] space-y-1 overflow-y-auto rounded-[8px] border border-line p-2">
-                {members.map((member) => (
-                  <label
-                    key={member.userId}
-                    className="flex cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1 text-[13px] hover:bg-surface-soft"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={userIds.includes(member.userId)}
-                      onChange={() => toggle(userIds, member.userId, setUserIds)}
-                    />
-                    <span className="truncate">{member.displayName || member.email}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="secondary" onClick={() => onOpenChange(false)}>
-              取消
-            </Button>
-            <Button type="submit" variant="primary" disabled={createTopic.isPending}>
-              {createTopic.isPending ? '创建中…' : '创建话题'}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
 
 export function RenameTopicDialog({
   projectId,
@@ -151,7 +27,7 @@ export function RenameTopicDialog({
     if (!title.trim()) return
     try {
       await rename.mutateAsync({ topicId, title: title.trim() })
-      toast.success('话题名称已更新')
+      toast.success('已重命名')
       onOpenChange(false)
     } catch (err) {
       toast.error(getErrorMessage(err, '修改失败'))
@@ -217,7 +93,7 @@ export function StartDirectDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="发起私聊" description="选择项目内的 Agent 或成员开始一对一会话。">
+      <DialogContent title="发起私聊">
         <div className="max-h-[360px] space-y-4 overflow-y-auto">
           <div>
             <p className="mb-1.5 text-[11px] font-medium text-ink-400">Agent</p>

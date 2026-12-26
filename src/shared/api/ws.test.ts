@@ -65,9 +65,19 @@ describe('RealtimeClient', () => {
       projectId: 'p1',
       topicId: 't1',
       payload: { id: 'm1' },
+      sentAt: 1798264812.698605,
     })
-    expect(received).toHaveLength(1)
+    sockets[0]?.emitMessage({
+      type: 'agent-run.updated',
+      scope: 'project',
+      projectId: 'p1',
+      topicId: 't1',
+      payload: { runId: 'r1', status: 'RUNNING' },
+      sentAt: '2026-12-26T06:00:12.698Z',
+    })
+    expect(received).toHaveLength(2)
     expect(received[0]?.projectId).toBe('p1')
+    expect(received[1]?.type).toBe('agent-run.updated')
 
     client.disconnect()
     expect(client.getStatus()).toBe('idle')

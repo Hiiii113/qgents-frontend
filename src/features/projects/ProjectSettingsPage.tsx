@@ -17,7 +17,7 @@ import {
 } from '@/entities/project'
 import { uploadAvatarFlow } from '@/shared/api/avatarUpload'
 import { getErrorMessage } from '@/shared/api/http'
-import { Avatar, Button, Field, Input, Skeleton, Tag, Textarea } from '@/shared/ui'
+import { Avatar, Button, Field, Input, Select, Skeleton, Tag, Textarea } from '@/shared/ui'
 
 export function ProjectSettingsPage() {
   const { projectId } = useParams({ from: '/_app/projects/$projectId/settings' })
@@ -57,7 +57,7 @@ export function ProjectSettingsPage() {
         name: name.trim(),
         description: description.trim(),
       })
-      toast.success('项目设置已保存')
+      toast.success('已保存')
     } catch (err) {
       toast.error(getErrorMessage(err, '保存失败'))
     }
@@ -87,7 +87,7 @@ export function ProjectSettingsPage() {
     if (!inviteEmail.trim()) return
     try {
       await addMember.mutateAsync({ email: inviteEmail.trim(), role: inviteRole })
-      toast.success(`已添加 ${inviteEmail.trim()} 到项目`)
+      toast.success(`已添加 ${inviteEmail.trim()}`)
       setInviteEmail('')
     } catch (err) {
       toast.error(getErrorMessage(err, '添加成员失败'))
@@ -96,35 +96,32 @@ export function ProjectSettingsPage() {
 
   if (isLoading || !project) {
     return (
-      <div className="mx-auto max-w-[820px] space-y-4 px-6 py-8">
-        <Skeleton className="h-8 w-40" />
+      <div className="mx-auto max-w-[760px] space-y-4 px-6 py-8">
+        <Skeleton className="h-7 w-32" />
         <Skeleton className="h-48 w-full" />
       </div>
     )
   }
 
   return (
-    <div className="mx-auto w-full max-w-[820px] space-y-6 px-6 py-8">
-      <div>
-        <div className="flex items-center gap-2">
-          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-ink-900">项目设置</h1>
-          {archived ? <Tag tone="wait">已归档</Tag> : null}
-        </div>
-        <p className="mt-1 text-[13px] text-ink-500">管理项目基础资料、项目成员权限与归档状态。</p>
+    <div className="mx-auto w-full max-w-[760px] space-y-5 px-6 py-8">
+      <div className="flex items-center gap-2">
+        <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-ink-900">项目设置</h1>
+        {archived ? <Tag tone="wait">已归档</Tag> : null}
       </div>
 
       {/* General Info */}
-      <section className="rounded-[10px] border border-line bg-surface p-6">
-        <h2 className="text-[15px] font-semibold text-ink-900">基本资料</h2>
-
-        <div className="mt-4 flex items-center gap-4 border-b border-line pb-5">
-          <Avatar name={project.name} src={project.avatarUrl} size="lg" />
-          <div>
-            <p className="text-[14px] font-medium text-ink-900">{project.name}</p>
-            <p className="font-mono text-[12px] text-ink-400">ID: {project.id}</p>
+      <section className="rounded-[10px] border border-line bg-surface p-5">
+        <div className="flex items-center justify-between gap-4 border-b border-line pb-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <Avatar name={project.name} src={project.avatarUrl} size="lg" />
+            <div className="min-w-0">
+              <p className="truncate text-[15px] font-semibold text-ink-900">{project.name}</p>
+              <p className="font-mono text-[12px] text-ink-400">#{project.id}</p>
+            </div>
           </div>
           {isAdmin && !archived ? (
-            <div className="ml-auto">
+            <div>
               <input
                 ref={fileRef}
                 type="file"
@@ -145,7 +142,7 @@ export function ProjectSettingsPage() {
           ) : null}
         </div>
 
-        <form onSubmit={handleSaveProject} className="mt-5 max-w-[480px] space-y-4">
+        <form onSubmit={handleSaveProject} className="mt-4 space-y-4">
           <Field label="项目名称" htmlFor="settings-project-name">
             <Input
               id="settings-project-name"
@@ -168,60 +165,56 @@ export function ProjectSettingsPage() {
           </Field>
 
           {isAdmin && !archived ? (
-            <Button type="submit" variant="primary" disabled={updateProject.isPending}>
-              {updateProject.isPending ? '保存中…' : '保存更改'}
-            </Button>
+            <div className="flex justify-end">
+              <Button type="submit" variant="primary" disabled={updateProject.isPending}>
+                {updateProject.isPending ? '保存中…' : '保存更改'}
+              </Button>
+            </div>
           ) : null}
         </form>
       </section>
 
       {/* Members */}
-      <section className="rounded-[10px] border border-line bg-surface p-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-[15px] font-semibold text-ink-900">项目成员</h2>
-            <p className="mt-0.5 text-[12px] text-ink-500">
-              直接按注册邮箱添加成员，无需先加入团队。
-            </p>
-          </div>
+      <section className="rounded-[10px] border border-line bg-surface p-5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[15px] font-semibold text-ink-900">成员</h2>
           <Tag tone="neutral" className="tabular-nums">
             {members.length} 人
           </Tag>
         </div>
 
         {isAdmin && !archived ? (
-          <form onSubmit={handleAddMember} className="mt-4 flex flex-wrap gap-2">
+          <form onSubmit={handleAddMember} className="mt-3.5 flex flex-wrap items-center gap-2">
             <Input
               type="email"
-              placeholder="输入成员注册邮箱…"
+              placeholder="输入成员邮箱…"
               value={inviteEmail}
               onChange={(e) => setInviteEmail(e.target.value)}
-              className="min-w-[220px] flex-1"
+              className="min-w-[200px] flex-1"
               required
             />
-            <select
+            <Select
               aria-label="新成员角色"
               value={inviteRole}
               onChange={(e) => setInviteRole(e.target.value as ProjectRole)}
-              className="h-[36px] rounded-[8px] border border-line-strong bg-surface px-3 text-[13px] text-ink-900 focus:border-mark focus:outline-none"
             >
-              <option value="PROJECT_MEMBER">项目成员</option>
-              <option value="PROJECT_ADMIN">项目管理员</option>
-            </select>
+              <option value="PROJECT_MEMBER">成员</option>
+              <option value="PROJECT_ADMIN">管理员</option>
+            </Select>
             <Button
               type="submit"
               variant="primary"
               leadingIcon={<UserPlus className="h-3.5 w-3.5" aria-hidden="true" />}
               disabled={addMember.isPending}
             >
-              {addMember.isPending ? '添加中…' : '添加成员'}
+              {addMember.isPending ? '添加中…' : '添加'}
             </Button>
           </form>
         ) : null}
 
-        <div className="mt-4 divide-y divide-line overflow-hidden rounded-[8px] border border-line">
+        <div className="mt-3.5 divide-y divide-line overflow-hidden rounded-[8px] border border-line">
           {membersLoading ? (
-            <div className="p-4">
+            <div className="p-3.5">
               <Skeleton className="h-10 w-full" />
             </div>
           ) : (
@@ -230,7 +223,7 @@ export function ProjectSettingsPage() {
               return (
                 <div
                   key={member.userId}
-                  className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5"
+                  className="flex items-center justify-between gap-3 px-3.5 py-2.5"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <Avatar
@@ -251,26 +244,26 @@ export function ProjectSettingsPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-1.5">
                     {isAdmin && !archived && !isSelf ? (
                       <>
-                        <select
+                        <Select
                           aria-label={`${member.displayName || member.email} 的角色`}
                           value={member.role}
                           onChange={(e) =>
                             updateRole.mutate(
                               { userId: member.userId, role: e.target.value as ProjectRole },
                               {
-                                onSuccess: () => toast.success('成员角色已更新'),
+                                onSuccess: () => toast.success('角色已更新'),
                                 onError: (err) => toast.error(getErrorMessage(err)),
                               },
                             )
                           }
-                          className="h-[30px] rounded-[7px] border border-line-strong bg-surface px-2 text-[12px] text-ink-700"
+                          className="h-[30px] text-[12px]"
                         >
                           <option value="PROJECT_MEMBER">成员</option>
                           <option value="PROJECT_ADMIN">管理员</option>
-                        </select>
+                        </Select>
                         <Button
                           variant="ghost"
                           size="icon"
@@ -301,42 +294,44 @@ export function ProjectSettingsPage() {
 
       {/* Lifecycle */}
       {isAdmin ? (
-        <section className="rounded-[10px] border border-line bg-surface p-6">
-          <h2 className="text-[15px] font-semibold text-ink-900">归档与恢复</h2>
-          <p className="mt-1 text-[13px] text-ink-500">
-            归档后项目变为只读，无法发消息或修改配置；可随时恢复。
-          </p>
-          <div className="mt-4">
-            {archived ? (
-              <Button
-                variant="secondary"
-                leadingIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
-                disabled={restoreProject.isPending}
-                onClick={() =>
-                  restoreProject.mutate(undefined, {
-                    onSuccess: () => toast.success('项目已恢复'),
-                    onError: (err) => toast.error(getErrorMessage(err)),
-                  })
-                }
-              >
-                恢复项目
-              </Button>
-            ) : (
-              <Button
-                variant="danger"
-                leadingIcon={<Archive className="h-3.5 w-3.5" aria-hidden="true" />}
-                disabled={archiveProject.isPending}
-                onClick={() =>
-                  archiveProject.mutate(undefined, {
-                    onSuccess: () => toast.success('项目已归档'),
-                    onError: (err) => toast.error(getErrorMessage(err)),
-                  })
-                }
-              >
-                归档项目
-              </Button>
-            )}
+        <section className="flex items-center justify-between gap-4 rounded-[10px] border border-line bg-surface p-5">
+          <div>
+            <h2 className="text-[14px] font-semibold text-ink-900">
+              {archived ? '恢复项目' : '归档项目'}
+            </h2>
+            <p className="mt-0.5 text-[12px] text-ink-500">
+              {archived ? '恢复后可继续协作与修改配置' : '归档后项目变为只读，可随时恢复'}
+            </p>
           </div>
+          {archived ? (
+            <Button
+              variant="secondary"
+              leadingIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+              disabled={restoreProject.isPending}
+              onClick={() =>
+                restoreProject.mutate(undefined, {
+                  onSuccess: () => toast.success('项目已恢复'),
+                  onError: (err) => toast.error(getErrorMessage(err)),
+                })
+              }
+            >
+              恢复
+            </Button>
+          ) : (
+            <Button
+              variant="danger"
+              leadingIcon={<Archive className="h-3.5 w-3.5" aria-hidden="true" />}
+              disabled={archiveProject.isPending}
+              onClick={() =>
+                archiveProject.mutate(undefined, {
+                  onSuccess: () => toast.success('项目已归档'),
+                  onError: (err) => toast.error(getErrorMessage(err)),
+                })
+              }
+            >
+              归档
+            </Button>
+          )}
         </section>
       ) : null}
     </div>
