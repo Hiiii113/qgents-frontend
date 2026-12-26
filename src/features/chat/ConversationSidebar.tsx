@@ -1,11 +1,33 @@
 import { Hash, Pin, Plus, Search, X } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
-import { type DirectConversation, stripMarkdownPreview, type Topic } from '@/entities/chat'
+import { toast } from 'sonner'
+import { useProjectAgentsQuery } from '@/entities/agent'
+import {
+  type DirectConversation,
+  stripMarkdownPreview,
+  type Topic,
+  useOpenDirectConversationMutation,
+} from '@/entities/chat'
+import { useProjectMembersQuery } from '@/entities/project'
+import { getErrorMessage } from '@/shared/api/http'
 import { cn } from '@/shared/lib/cn'
 import { formatRelativeTime } from '@/shared/lib/format'
-import { Avatar, Button, Input, Skeleton, Tabs, TabsList, TabsTrigger } from '@/shared/ui'
+import {
+  Avatar,
+  Button,
+  Input,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Skeleton,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+} from '@/shared/ui'
 
 export interface ConversationSidebarProps {
+  projectId: string
+  currentUserId?: string
   tab: 'topics' | 'direct'
   onTabChange: (tab: 'topics' | 'direct') => void
   topics: Topic[]
@@ -19,10 +41,135 @@ export interface ConversationSidebarProps {
   conversationsLoading: boolean
   selectedDmId?: string
   onSelectDm: (conversationId: string) => void
-  onNewDm: () => void
+}
+
+function StartDmPopover({
+  projectId,
+  currentUserId,
+  onOpened,
+}: {
+  projectId: string
+  currentUserId?: string
+  onOpened: (conversationId: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const { data: agents = [] } = useProjectAgentsQuery(projectId)
+  const { data: members = [] } = useProjectMembersQuery(projectId)
+  const openDm = useOpenDirectConversationMutation(projectId)
+
+  const q = query.trim().toLowerCase()
+  const activeAgents = useMemo(
+    () => agents.filter((a) => a.status === 'ACTIVE' && (!q || a.name.toLowerCase().includes(q))),
+    [agents, q],
+  )
+  const otherMembers = useMemo(
+    () =>
+      members.filter(
+        (m) =>
+          m.userId !== currentUserId &&
+          (!q ||
+            (m.displayName || '').toLowerCase().includes(q) ||
+            m.email.toLowerCase().includes(q)),
+      ),
+    [members, currentUserId, q],
+  )
+
+  async function handlePick(peerType: 'USER' | 'AGENT', peerId: string) {
+    try {
+      const conv = await openDm.mutateAsync({ peerType, peerId })
+      setOpen(false)
+      setQuery('')
+      onOpened(conv.id)
+    } catch (err) {
+      toast.error(getErrorMessage(err, '发起私聊失败'))
+    }
+  }
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) setQuery('')
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button variant="secondary" size="icon" aria-label="发起私聊" title="发起私聊">
+          <Plus className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[264px] p-2">
+        <Input
+          placeholder="搜索 Agent 或成员…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="h-[30px] text-[12px]"
+        />
+        <div className="mt-2 max-h-[280px] space-y-3 overflow-y-auto">
+          {activeAgents.length > 0 ? (
+            <div>
+              <p className="px-1.5 pb-1 text-[11px] font-medium text-ink-400">Agent</p>
+              <div className="space-y-0.5">
+                {activeAgents.map((agent) => (
+                  <button
+                    key={agent.id}
+                    type="button"
+                    disabled={openDm.isPending}
+                    onClick={() => void handlePick('AGENT', agent.id)}
+                    className="flex w-full items-center gap-2 rounded-[7px] px-1.5 py-1.5 text-left hover:bg-surface-soft"
+                  >
+                    <Avatar name={agent.name} src={agent.avatarUrl} size="xs" isAgent />
+                    <span className="truncate text-[13px] font-medium text-ink-900">
+                      {agent.name}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {otherMembers.length > 0 ? (
+            <div>
+              <p className="px-1.5 pb-1 text-[11px] font-medium text-ink-400">项目成员</p>
+              <div className="space-y-0.5">
+                {otherMembers.map((member) => (
+                  <button
+                    key={member.userId}
+                    type="button"
+                    disabled={openDm.isPending}
+                    onClick={() => void handlePick('USER', member.userId)}
+                    className="flex w-full items-center gap-2 rounded-[7px] px-1.5 py-1.5 text-left hover:bg-surface-soft"
+                  >
+                    <Avatar
+                      name={member.displayName || member.email}
+                      src={member.avatarUrl}
+                      size="xs"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-medium text-ink-900">
+                        {member.displayName || member.email}
+                      </p>
+                      <p className="truncate text-[11px] text-ink-400">{member.email}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {activeAgents.length === 0 && otherMembers.length === 0 ? (
+            <p className="py-4 text-center text-[12px] text-ink-400">无匹配对象</p>
+          ) : null}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
 }
 
 export function ConversationSidebar({
+  projectId,
+  currentUserId,
   tab,
   onTabChange,
   topics,
@@ -36,7 +183,6 @@ export function ConversationSidebar({
   conversationsLoading,
   selectedDmId,
   onSelectDm,
-  onNewDm,
 }: ConversationSidebarProps) {
   const [search, setSearch] = useState('')
   const [creatingInline, setCreatingInline] = useState(false)
@@ -119,21 +265,23 @@ export function ConversationSidebar({
           </TabsList>
         </Tabs>
 
-        <Button
-          variant="secondary"
-          size="icon"
-          aria-label={tab === 'topics' ? '新建话题' : '发起私聊'}
-          title={tab === 'topics' ? '新建话题' : '发起私聊'}
-          onClick={() => {
-            if (tab === 'topics') {
-              setCreatingInline((v) => !v)
-            } else {
-              onNewDm()
-            }
-          }}
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-        </Button>
+        {tab === 'topics' ? (
+          <Button
+            variant="secondary"
+            size="icon"
+            aria-label="新建话题"
+            title="新建话题"
+            onClick={() => setCreatingInline((v) => !v)}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        ) : (
+          <StartDmPopover
+            projectId={projectId}
+            currentUserId={currentUserId}
+            onOpened={onSelectDm}
+          />
+        )}
       </div>
 
       <div className="px-3 pt-2.5 pb-1.5">

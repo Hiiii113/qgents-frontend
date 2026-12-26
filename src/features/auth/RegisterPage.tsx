@@ -73,7 +73,6 @@ export function RegisterPage() {
   return (
     <AuthLayout
       title="创建账号"
-      subtitle="验证邮箱后即可创建或加入项目"
       footer={
         <span>
           已有账号？{' '}

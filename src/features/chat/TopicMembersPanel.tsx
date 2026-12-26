@@ -1,12 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Bot, ClipboardList, UserPlus, X } from 'lucide-react'
+import { Bot, Check, ClipboardList, UserPlus, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { useProjectAgentsQuery } from '@/entities/agent'
 import { type ChatMember, chatApi, chatKeys } from '@/entities/chat'
 import { useProjectMembersQuery } from '@/entities/project'
 import { getErrorMessage } from '@/shared/api/http'
-import { Avatar, Button, Dialog, DialogContent, Tag } from '@/shared/ui'
+import { Avatar, Button, Popover, PopoverContent, PopoverTrigger, Tag } from '@/shared/ui'
 
 export interface TopicMembersPanelProps {
   projectId: string
@@ -84,14 +84,123 @@ export function TopicMembersPanel({
         </div>
         <div className="flex items-center gap-1">
           {!isDefaultTopic ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              leadingIcon={<UserPlus className="h-3.5 w-3.5" aria-hidden="true" />}
-              onClick={() => setInviteOpen(true)}
+            <Popover
+              open={inviteOpen}
+              onOpenChange={(next) => {
+                setInviteOpen(next)
+                if (!next) {
+                  setSelectedUserIds([])
+                  setSelectedAgentIds([])
+                }
+              }}
             >
-              邀请
-            </Button>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  leadingIcon={<UserPlus className="h-3.5 w-3.5" aria-hidden="true" />}
+                >
+                  邀请
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-[260px] p-2">
+                {invitableUsers.length === 0 && invitableAgents.length === 0 ? (
+                  <p className="py-4 text-center text-[12px] text-ink-400">全部成员均已加入</p>
+                ) : (
+                  <div className="space-y-2.5">
+                    <div className="max-h-[240px] space-y-2.5 overflow-y-auto">
+                      {invitableAgents.length > 0 ? (
+                        <div>
+                          <p className="px-1.5 pb-1 text-[11px] font-medium text-ink-400">Agent</p>
+                          <div className="space-y-0.5">
+                            {invitableAgents.map((agent) => {
+                              const picked = selectedAgentIds.includes(agent.id)
+                              return (
+                                <button
+                                  key={agent.id}
+                                  type="button"
+                                  onClick={() =>
+                                    toggle(selectedAgentIds, agent.id, setSelectedAgentIds)
+                                  }
+                                  className="flex w-full items-center gap-2 rounded-[7px] px-1.5 py-1.5 text-left text-[13px] text-ink-700 hover:bg-surface-soft hover:text-ink-900"
+                                >
+                                  <Bot
+                                    className="h-3.5 w-3.5 shrink-0 text-mark"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="min-w-0 flex-1 truncate">{agent.name}</span>
+                                  {picked ? (
+                                    <Check
+                                      className="h-3.5 w-3.5 shrink-0 text-mark"
+                                      aria-hidden="true"
+                                    />
+                                  ) : null}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {invitableUsers.length > 0 ? (
+                        <div>
+                          <p className="px-1.5 pb-1 text-[11px] font-medium text-ink-400">
+                            项目成员
+                          </p>
+                          <div className="space-y-0.5">
+                            {invitableUsers.map((user) => {
+                              const picked = selectedUserIds.includes(user.userId)
+                              return (
+                                <button
+                                  key={user.userId}
+                                  type="button"
+                                  onClick={() =>
+                                    toggle(selectedUserIds, user.userId, setSelectedUserIds)
+                                  }
+                                  className="flex w-full items-center gap-2 rounded-[7px] px-1.5 py-1.5 text-left text-[13px] text-ink-700 hover:bg-surface-soft hover:text-ink-900"
+                                >
+                                  <Avatar
+                                    name={user.displayName || user.email}
+                                    src={user.avatarUrl}
+                                    size="xs"
+                                  />
+                                  <span className="min-w-0 flex-1 truncate">
+                                    {user.displayName || user.email}
+                                  </span>
+                                  {picked ? (
+                                    <Check
+                                      className="h-3.5 w-3.5 shrink-0 text-mark"
+                                      aria-hidden="true"
+                                    />
+                                  ) : null}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <div className="flex justify-end gap-1.5 border-t border-line pt-2">
+                      <Button variant="secondary" size="sm" onClick={() => setInviteOpen(false)}>
+                        取消
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={
+                          inviting ||
+                          (selectedUserIds.length === 0 && selectedAgentIds.length === 0)
+                        }
+                        onClick={() => void handleInvite()}
+                      >
+                        {inviting ? '邀请中…' : '邀请'}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </PopoverContent>
+            </Popover>
           ) : null}
           <button
             type="button"
@@ -157,78 +266,6 @@ export function TopicMembersPanel({
           </div>
         </div>
       </div>
-
-      <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
-        <DialogContent title="邀请成员或 Agent 加入 Topic">
-          <div className="space-y-4">
-            {invitableUsers.length > 0 ? (
-              <div>
-                <p className="mb-2 text-[12px] font-medium text-ink-500">项目成员</p>
-                <div className="max-h-[160px] space-y-1 overflow-y-auto rounded-[8px] border border-line p-2">
-                  {invitableUsers.map((user) => (
-                    <label
-                      key={user.userId}
-                      className="flex cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] hover:bg-surface-soft"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedUserIds.includes(user.userId)}
-                        onChange={() => toggle(selectedUserIds, user.userId, setSelectedUserIds)}
-                      />
-                      <span className="truncate font-medium text-ink-900">
-                        {user.displayName || user.email}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            {invitableAgents.length > 0 ? (
-              <div>
-                <p className="mb-2 text-[12px] font-medium text-ink-500">项目 Agent</p>
-                <div className="max-h-[140px] space-y-1 overflow-y-auto rounded-[8px] border border-line p-2">
-                  {invitableAgents.map((agent) => (
-                    <label
-                      key={agent.id}
-                      className="flex cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] hover:bg-surface-soft"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedAgentIds.includes(agent.id)}
-                        onChange={() => toggle(selectedAgentIds, agent.id, setSelectedAgentIds)}
-                      />
-                      <Bot className="h-3.5 w-3.5 text-mark" aria-hidden="true" />
-                      <span className="truncate font-medium text-ink-900">{agent.name}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            {invitableUsers.length === 0 && invitableAgents.length === 0 ? (
-              <p className="py-4 text-center text-[13px] text-ink-400">
-                所有项目成员与 Agent 均已在此 Topic 中。
-              </p>
-            ) : null}
-
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="secondary" onClick={() => setInviteOpen(false)}>
-                取消
-              </Button>
-              <Button
-                variant="primary"
-                disabled={
-                  inviting || (selectedUserIds.length === 0 && selectedAgentIds.length === 0)
-                }
-                onClick={handleInvite}
-              >
-                {inviting ? '邀请中…' : '确认邀请'}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
     </aside>
   )
 }

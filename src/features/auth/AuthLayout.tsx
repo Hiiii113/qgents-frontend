@@ -40,7 +40,7 @@ export function AuthLayout({
   footer,
 }: {
   title: string
-  subtitle: string
+  subtitle?: string
   children: ReactNode
   footer?: ReactNode
 }) {
@@ -134,7 +134,7 @@ export function AuthLayout({
 
           <div className="mb-6">
             <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-ink-900">{title}</h2>
-            <p className="mt-1 text-[13px] text-ink-500">{subtitle}</p>
+            {subtitle ? <p className="mt-1 text-[13px] text-ink-500">{subtitle}</p> : null}
           </div>
 
           {children}
