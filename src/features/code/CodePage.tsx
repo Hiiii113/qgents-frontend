@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import type { CodeSearch } from '@/app/router'
 import {
+  type GitHubInstallation,
   githubApi,
   githubKeys,
   useAvailableReposQuery,
@@ -83,9 +84,16 @@ export function CodePage() {
   async function handleSync(installationId: string) {
     setSyncingId(installationId)
     try {
-      await githubApi.syncInstallation(projectId, installationId)
+      const updated = await githubApi.syncInstallation(projectId, installationId)
+      queryClient.setQueryData<GitHubInstallation[]>(
+        githubKeys.installations(projectId),
+        (prev) => prev?.map((item) => (item.id === updated.id ? updated : item)) ?? [updated],
+      )
       toast.success('已同步仓库列表')
+      void queryClient.invalidateQueries({ queryKey: githubKeys.repos(projectId) })
       void queryClient.invalidateQueries({ queryKey: githubKeys.available(projectId) })
+      void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'github', 'prs'] })
+      void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'github', 'issues'] })
     } catch (err) {
       toast.error(getErrorMessage(err, '同步失败'))
     } finally {

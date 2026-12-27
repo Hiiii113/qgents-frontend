@@ -22,11 +22,12 @@ function renderAt(path: string) {
     routeTree: baseRouter.routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
   })
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
+  return { ...view, router, queryClient }
 }
 
 describe('Auth and Projects flow (No-Team baseline)', () => {
@@ -36,6 +37,7 @@ describe('Auth and Projects flow (No-Team baseline)', () => {
     vi.stubGlobal('fetch', fetchMock)
     fetchMock.mockReset()
     clearSessionTokens()
+    Element.prototype.scrollIntoView = vi.fn()
   })
 
   afterEach(() => {
@@ -44,9 +46,10 @@ describe('Auth and Projects flow (No-Team baseline)', () => {
 
   it('logs in with plain HTTPS password and lands on top-level Projects page', async () => {
     const user = userEvent.setup()
-    fetchMock.mockImplementation(async (input) => {
+    fetchMock.mockImplementation(async (input, init) => {
       const url = String(input)
-      if (url === '/api/v1/auth/login') {
+      const method = (init?.method ?? 'GET').toUpperCase()
+      if (url === '/api/v1/auth/login' && method === 'POST') {
         return jsonResponse({
           data: {
             accessToken: 'atk',
@@ -55,7 +58,7 @@ describe('Auth and Projects flow (No-Team baseline)', () => {
           },
         })
       }
-      if (url === '/api/v1/me') {
+      if (url === '/api/v1/me' && method === 'GET') {
         return jsonResponse({
           data: {
             user: { id: 'u1', email: 'alice@qgents.dev', displayName: 'Alice', avatarUrl: null },
@@ -63,7 +66,7 @@ describe('Auth and Projects flow (No-Team baseline)', () => {
           },
         })
       }
-      if (url.startsWith('/api/v1/projects')) {
+      if (url.startsWith('/api/v1/projects?') && method === 'GET') {
         return jsonResponse({
           data: [
             {
@@ -79,10 +82,10 @@ describe('Auth and Projects flow (No-Team baseline)', () => {
           page: { nextCursor: null, hasMore: false },
         })
       }
-      if (url === '/api/v1/notifications') {
+      if (url === '/api/v1/notifications' && method === 'GET') {
         return jsonResponse({ data: [] })
       }
-      return jsonResponse({ data: {} })
+      throw new Error(`Unexpected request: ${method} ${url}`)
     })
 
     renderAt('/login')
@@ -98,13 +101,26 @@ describe('Auth and Projects flow (No-Team baseline)', () => {
     })
   })
 
-  it('creates a new project directly under /api/v1/projects without teamId', async () => {
+  it('creates a project directly without teamId, navigates to its workspace, and supports search & archived restore', async () => {
     const user = userEvent.setup()
     setSessionTokens({ accessToken: 'atk', refreshToken: 'rtk' })
 
+    let projects = [
+      {
+        id: 'p-arch',
+        name: '历史归档项目',
+        description: '可随时恢复',
+        role: 'PROJECT_ADMIN',
+        status: 'ARCHIVED',
+        memberCount: 2,
+        avatarUrl: null,
+      },
+    ]
+
     fetchMock.mockImplementation(async (input, init) => {
       const url = String(input)
-      if (url === '/api/v1/me') {
+      const method = (init?.method ?? 'GET').toUpperCase()
+      if (url === '/api/v1/me' && method === 'GET') {
         return jsonResponse({
           data: {
             user: { id: 'u1', email: 'alice@qgents.dev', displayName: 'Alice', avatarUrl: null },
@@ -112,42 +128,93 @@ describe('Auth and Projects flow (No-Team baseline)', () => {
           },
         })
       }
-      if (url === '/api/v1/notifications') {
-        return jsonResponse({ data: [] })
+      if (url === '/api/v1/notifications' && method === 'GET') return jsonResponse({ data: [] })
+      if (url.startsWith('/api/v1/projects?') && method === 'GET') {
+        return jsonResponse({ data: projects, page: { nextCursor: null, hasMore: false } })
       }
-      if (url === '/api/v1/projects' && init?.method === 'POST') {
-        return jsonResponse(
-          {
-            data: {
-              id: 'p99',
-              name: 'MCP 测试项目',
-              description: '直连项目',
-              role: 'PROJECT_ADMIN',
-              status: 'ACTIVE',
+      if (url === '/api/v1/projects/p-arch/restore' && method === 'POST') {
+        projects = projects.map((p) => (p.id === 'p-arch' ? { ...p, status: 'ACTIVE' } : p))
+        return jsonResponse({ data: projects.find((p) => p.id === 'p-arch') })
+      }
+      if (url === '/api/v1/projects' && method === 'POST') {
+        const body = JSON.parse(String(init?.body)) as { name: string }
+        const created = {
+          id: 'p99',
+          name: body.name,
+          description: '',
+          role: 'PROJECT_ADMIN',
+          status: 'ACTIVE',
+          memberCount: 1,
+          avatarUrl: null,
+        }
+        projects = [...projects, created]
+        return jsonResponse({ data: created }, 201)
+      }
+      if (url === '/api/v1/projects/p99' && method === 'GET') {
+        return jsonResponse({ data: projects.find((p) => p.id === 'p99') })
+      }
+      if (url.startsWith('/api/v1/projects/p99/topics?') && method === 'GET') {
+        return jsonResponse({
+          data: [
+            {
+              id: 't99',
+              projectId: 'p99',
+              title: '默认讨论',
+              defaultTopic: true,
+              pinned: false,
               memberCount: 1,
-              avatarUrl: null,
+              unreadCount: 0,
+              mentionedUnread: 0,
             },
-          },
-          201,
-        )
+          ],
+          page: { nextCursor: null, hasMore: false },
+        })
       }
-      if (url.startsWith('/api/v1/projects')) {
+      if (url.startsWith('/api/v1/projects/p99/direct-messages?') && method === 'GET') {
         return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
       }
-      return jsonResponse({ data: {} })
+      if (url === '/api/v1/projects/p99/topics/t99/members' && method === 'GET') {
+        return jsonResponse({
+          data: [{ id: 'u1', displayName: 'Alice', memberType: 'USER', email: 'alice@qgents.dev' }],
+        })
+      }
+      if (url.startsWith('/api/v1/projects/p99/topics/t99/messages') && method === 'GET') {
+        return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
+      }
+      if (url.startsWith('/api/v1/projects/p99/agent-runs?') && method === 'GET') {
+        return jsonResponse({ data: [] })
+      }
+      if (url.startsWith('/api/v1/projects/p99/agent-plans?') && method === 'GET') {
+        return jsonResponse({ data: [] })
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`)
     })
 
-    renderAt('/projects')
-    const [newButton] = await screen.findAllByRole('button', { name: '新建项目' })
+    const { router } = renderAt('/projects')
+
+    // 1. Restore archived project from Archived tab -> appears in Active tab
+    await user.click(await screen.findByRole('tab', { name: /已归档/ }))
+    expect(await screen.findByText('历史归档项目')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '恢复' }))
+    await user.click(screen.getByRole('tab', { name: /进行中/ }))
+    expect(await screen.findByText('历史归档项目')).toBeInTheDocument()
+
+    // 2. Unmatched search shows dedicated search-miss state with clear button
+    const searchInput = screen.getByPlaceholderText('搜索项目…')
+    await user.type(searchInput, '不存在的项目名')
+    expect(await screen.findByText('无匹配项目')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '清除搜索' }))
+    expect(await screen.findByText('历史归档项目')).toBeInTheDocument()
+
+    // 3. Create new project -> navigates into its chat workspace and loads default topic
+    const [newButton] = screen.getAllByRole('button', { name: '新建项目' })
     expect(newButton).toBeDefined()
     if (newButton) await user.click(newButton)
     await user.type(await screen.findByLabelText('项目名称'), 'MCP 测试项目{enter}')
 
     await waitFor(() => {
-      const postCall = fetchMock.mock.calls.find(
-        ([u, init]) => String(u) === '/api/v1/projects' && init?.method === 'POST',
-      )
-      expect(postCall).toBeDefined()
+      expect(router.state.location.pathname).toBe('/projects/p99/chat')
     })
+    expect(await screen.findByRole('heading', { name: '默认讨论' })).toBeInTheDocument()
   })
 })

@@ -85,7 +85,7 @@ describe('McpPage', () => {
           },
         })
       }
-      if (url === '/api/v1/projects/p1/agents') {
+      if (url.startsWith('/api/v1/projects/p1/agents')) {
         return jsonResponse({
           data: [
             {
@@ -203,7 +203,7 @@ describe('McpPage', () => {
           },
         })
       }
-      if (url === '/api/v1/projects/p1/agents') return jsonResponse({ data: [] })
+      if (url.startsWith('/api/v1/projects/p1/agents')) return jsonResponse({ data: [] })
       if (url === '/api/v1/projects/p1/mcp') return jsonResponse({ data: [] })
       if (url === '/api/v1/projects/p1/mcp/oauth/complete')
         return new Response(null, { status: 204 })

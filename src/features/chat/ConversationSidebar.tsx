@@ -340,7 +340,16 @@ export function ConversationSidebar({
               <Skeleton className="h-14 w-full" />
             </div>
           ) : sortedTopics.length === 0 ? (
-            <p className="py-10 text-center text-[13px] text-ink-400">暂无话题</p>
+            keyword ? (
+              <div className="flex flex-col items-center gap-2 py-10 text-center">
+                <p className="text-[13px] text-ink-400">无匹配话题</p>
+                <Button variant="secondary" size="sm" onClick={() => setSearch('')}>
+                  清除搜索
+                </Button>
+              </div>
+            ) : (
+              <p className="py-10 text-center text-[13px] text-ink-400">暂无话题</p>
+            )
           ) : (
             sortedTopics.map((topic) => {
               const active = topic.id === selectedTopicId
@@ -421,7 +430,16 @@ export function ConversationSidebar({
             <Skeleton className="h-14 w-full" />
           </div>
         ) : sortedDms.length === 0 ? (
-          <p className="py-10 text-center text-[13px] text-ink-400">暂无私聊</p>
+          keyword ? (
+            <div className="flex flex-col items-center gap-2 py-10 text-center">
+              <p className="text-[13px] text-ink-400">无匹配私聊</p>
+              <Button variant="secondary" size="sm" onClick={() => setSearch('')}>
+                清除搜索
+              </Button>
+            </div>
+          ) : (
+            <p className="py-10 text-center text-[13px] text-ink-400">暂无私聊</p>
+          )
         ) : (
           sortedDms.map((dm) => {
             const active = dm.id === selectedDmId

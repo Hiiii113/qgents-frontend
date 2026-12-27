@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { apiRequest } from '@/shared/api/http'
+import { apiRequest, withQuery } from '@/shared/api/http'
 import { agentSchema } from './schemas'
 
 export interface AgentApplicationInput {
@@ -9,10 +9,14 @@ export interface AgentApplicationInput {
 }
 
 export const agentApi = {
-  list(projectId: string, signal?: AbortSignal) {
-    return apiRequest(`/projects/${encodeURIComponent(projectId)}/agents`, z.array(agentSchema), {
-      signal,
-    })
+  list(projectId: string, options?: { includeDisabled?: boolean }, signal?: AbortSignal) {
+    return apiRequest(
+      withQuery(`/projects/${encodeURIComponent(projectId)}/agents`, {
+        includeDisabled: options?.includeDisabled ? true : undefined,
+      }),
+      z.array(agentSchema),
+      { signal },
+    )
   },
 
   apply(projectId: string, input: AgentApplicationInput) {

@@ -1,7 +1,8 @@
 import { useParams } from '@tanstack/react-router'
-import { Archive, Check, Eye, Send, Sparkles, Upload, XCircle } from 'lucide-react'
+import { Archive, Check, Eye, Pencil, Send, Sparkles, Upload, XCircle } from 'lucide-react'
 import { type DragEvent, useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { useMeQuery } from '@/entities/auth'
 import { useProjectQuery } from '@/entities/project'
 import {
   type Skill,
@@ -10,6 +11,7 @@ import {
   useCreateSkillMutation,
   useSkillActionMutation,
   useSkillsQuery,
+  useUpdateSkillMutation,
 } from '@/entities/skill'
 import { getErrorMessage } from '@/shared/api/http'
 import {
@@ -22,7 +24,12 @@ import {
   Tag,
   type TagTone,
 } from '@/shared/ui'
-import { SkillInspectDialog, SkillRejectDialog, SkillUploadDialog } from './SkillDialogs'
+import {
+  SkillEditDialog,
+  SkillInspectDialog,
+  SkillRejectDialog,
+  SkillUploadDialog,
+} from './SkillDialogs'
 
 const STATUS_META: Record<SkillStatus, { label: string; tone: TagTone }> = {
   DRAFT: { label: '草稿', tone: 'neutral' },
@@ -43,20 +50,24 @@ const FILTER_TABS = [
 
 export function SkillsPage() {
   const { projectId } = useParams({ from: '/_app/projects/$projectId/skills' })
+  const { data: me } = useMeQuery()
   const { data: project } = useProjectQuery(projectId)
   const [statusFilter, setStatusFilter] = useState<string>('ALL')
   const { data: allSkills = [], isLoading, isError, error, refetch } = useSkillsQuery(projectId)
   const createSkill = useCreateSkillMutation(projectId)
+  const updateSkill = useUpdateSkillMutation(projectId)
   const skillAction = useSkillActionMutation(projectId)
 
   const [uploadOpen, setUploadOpen] = useState(false)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [previewName, setPreviewName] = useState('')
   const [inspectSkill, setInspectSkill] = useState<Skill | null>(null)
+  const [editSkill, setEditSkill] = useState<Skill | null>(null)
   const [rejectSkill, setRejectSkill] = useState<Skill | null>(null)
 
   const isAdmin = project?.role === 'PROJECT_ADMIN'
   const archived = project?.status === 'ARCHIVED'
+  const currentUserId = me?.user.id
 
   const counts = useMemo(() => {
     const map: Record<string, number> = { ALL: allSkills.length }
@@ -210,6 +221,20 @@ export function SkillsPage() {
                         查看
                       </Button>
 
+                      {!archived &&
+                      skill.status !== 'ARCHIVED' &&
+                      skill.status !== 'PENDING_REVIEW' &&
+                      (isAdmin || (currentUserId && skill.creator?.id === currentUserId)) ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          leadingIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
+                          onClick={() => setEditSkill(skill)}
+                        >
+                          编辑
+                        </Button>
+                      ) : null}
+
                       {!archived && (skill.status === 'DRAFT' || skill.status === 'REJECTED') ? (
                         <Button
                           variant="primary"
@@ -303,13 +328,39 @@ export function SkillsPage() {
             setUploadOpen(false)
             setSelectedFile(null)
             setPreviewName('')
+            return true
           } catch (err) {
             toast.error(getErrorMessage(err, '上传 Skill 失败'))
+            return false
           }
         }}
       />
 
       <SkillInspectDialog skill={inspectSkill} onClose={() => setInspectSkill(null)} />
+
+      <SkillEditDialog
+        skill={editSkill}
+        pending={updateSkill.isPending}
+        onClose={() => setEditSkill(null)}
+        onSave={async (target, input) => {
+          try {
+            const updated = await updateSkill.mutateAsync({
+              skillId: target.id,
+              content: input.content,
+              tags: input.tags,
+            })
+            if (inspectSkill?.id === updated.id) {
+              setInspectSkill(updated)
+            }
+            toast.success('Skill 已更新')
+            setEditSkill(null)
+            return true
+          } catch (err) {
+            toast.error(getErrorMessage(err, '更新 Skill 失败'))
+            return false
+          }
+        }}
+      />
 
       <SkillRejectDialog
         skill={rejectSkill}
@@ -320,8 +371,10 @@ export function SkillsPage() {
             await skillAction.mutateAsync({ kind: 'reject', skillId: target.id, reason })
             toast.success('已驳回该 Skill')
             setRejectSkill(null)
+            return true
           } catch (err) {
             toast.error(getErrorMessage(err, '驳回失败'))
+            return false
           }
         }}
       />

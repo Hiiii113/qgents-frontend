@@ -88,6 +88,8 @@ export function McpConnectionCard({
 
   const badge = CREDENTIAL_BADGE[conn.credentialStatus]
   const needsCred = conn.credentialStatus !== 'CONNECTED'
+  const activeAgentIds = new Set(activeAgents.map((agent) => agent.id))
+  const inactiveAssignedIds = conn.agentIds.filter((id) => !activeAgentIds.has(id))
 
   async function submitRename(event: FormEvent) {
     event.preventDefault()
@@ -104,7 +106,7 @@ export function McpConnectionCard({
     <article
       className={cn(
         'rounded-[10px] border border-line bg-surface p-4 transition-colors',
-        !conn.enabled && 'opacity-70',
+        !conn.enabled && 'bg-surface-soft',
       )}
     >
       <div className="flex items-start justify-between gap-3">
@@ -285,12 +287,16 @@ export function McpConnectionCard({
         {conn.agentIds.length === 0 ? (
           <span className="text-ink-400">未分配</span>
         ) : (
-          conn.agentIds.map((agentId) => (
-            <Tag key={agentId} tone="mark">
-              <Bot className="h-3 w-3" aria-hidden="true" />
-              {agentNameById.get(agentId) ?? `Agent #${agentId}`}
-            </Tag>
-          ))
+          conn.agentIds.map((agentId) => {
+            const inactive = !activeAgentIds.has(agentId)
+            return (
+              <Tag key={agentId} tone={inactive ? 'neutral' : 'mark'}>
+                <Bot className="h-3 w-3" aria-hidden="true" />
+                {agentNameById.get(agentId) ?? `Agent #${agentId}`}
+                {inactive ? '（已停用）' : ''}
+              </Tag>
+            )
+          })
         )}
 
         {canEdit ? (
@@ -304,8 +310,8 @@ export function McpConnectionCard({
                 分配
               </button>
             </PopoverTrigger>
-            <PopoverContent align="start" className="w-[220px] p-1.5">
-              {activeAgents.length === 0 ? (
+            <PopoverContent align="start" className="w-[240px] p-1.5">
+              {activeAgents.length === 0 && inactiveAssignedIds.length === 0 ? (
                 <p className="px-2 py-3 text-center text-[12px] text-ink-400">暂无已启用 Agent</p>
               ) : (
                 <div className="max-h-[220px] space-y-0.5 overflow-y-auto">
@@ -327,6 +333,26 @@ export function McpConnectionCard({
                       </button>
                     )
                   })}
+                  {inactiveAssignedIds.length > 0 ? (
+                    <div className="mt-1 border-t border-line pt-1">
+                      <p className="px-2 pb-1 text-[11px] font-medium text-ink-400">已停用绑定</p>
+                      {inactiveAssignedIds.map((agentId) => (
+                        <button
+                          key={agentId}
+                          type="button"
+                          disabled={assigning}
+                          onClick={() => onToggleAgent(conn, agentId)}
+                          className="flex w-full items-center gap-2 rounded-[7px] px-2 py-1.5 text-left text-[13px] text-ink-500 hover:bg-surface-soft hover:text-ink-900"
+                        >
+                          <Bot className="h-3.5 w-3.5 shrink-0 text-ink-400" aria-hidden="true" />
+                          <span className="min-w-0 flex-1 truncate">
+                            {agentNameById.get(agentId) ?? `Agent #${agentId}`}
+                          </span>
+                          <X className="h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" />
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               )}
             </PopoverContent>

@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { Menu, MessageSquare } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -6,6 +7,7 @@ import type { ChatSearch } from '@/app/router'
 import { useMeQuery } from '@/entities/auth'
 import {
   type ChatMember,
+  chatKeys,
   useCreateTopicMutation,
   useDirectConversationsQuery,
   usePinTopicMutation,
@@ -22,6 +24,7 @@ import {
   useAgentRunsStore,
 } from '@/entities/runs'
 import { getErrorMessage } from '@/shared/api/http'
+import { realtimeClient } from '@/shared/api/ws'
 import { Button, Dialog, DialogContent, EmptyState } from '@/shared/ui'
 import { AgentRunPanel } from './AgentRunPanel'
 import { ConversationCanvas } from './ConversationCanvas'
@@ -59,7 +62,31 @@ export function ChatWorkspacePage() {
   const { projectId } = useParams({ from: '/_app/projects/$projectId/chat' })
   const search = useSearch({ from: '/_app/projects/$projectId/chat' }) as ChatSearch
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const isXlUp = useMediaQuery('(min-width: 1280px)')
+
+  useEffect(() => {
+    if (!projectId) return
+    const unsubFrame = realtimeClient.onFrame((frame) => {
+      if (frame.scope !== 'project' || frame.projectId !== projectId) return
+      if (frame.type.startsWith('topic.')) {
+        void queryClient.invalidateQueries({ queryKey: chatKeys.topics(projectId) })
+        return
+      }
+      if (frame.type === 'message.created' || frame.type === 'message.updated') {
+        void queryClient.invalidateQueries({ queryKey: chatKeys.topics(projectId) })
+        void queryClient.invalidateQueries({ queryKey: chatKeys.dms(projectId) })
+      }
+    })
+    const unsubReconnect = realtimeClient.onReconnect(() => {
+      void queryClient.invalidateQueries({ queryKey: chatKeys.topics(projectId) })
+      void queryClient.invalidateQueries({ queryKey: chatKeys.dms(projectId) })
+    })
+    return () => {
+      unsubFrame()
+      unsubReconnect()
+    }
+  }, [projectId, queryClient])
 
   const { data: me } = useMeQuery()
   const { data: project } = useProjectQuery(projectId)

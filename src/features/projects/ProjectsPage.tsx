@@ -1,8 +1,12 @@
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { Archive, ArrowRight, Plus, Search, Users } from 'lucide-react'
+import { Archive, ArrowRight, Plus, RotateCcw, Search, Users } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useCreateProjectMutation, useProjectsQuery } from '@/entities/project'
+import {
+  useCreateProjectMutation,
+  useProjectsQuery,
+  useRestoreProjectMutation,
+} from '@/entities/project'
 import { getErrorMessage } from '@/shared/api/http'
 import {
   Avatar,
@@ -15,6 +19,33 @@ import {
   TabsTrigger,
   Tag,
 } from '@/shared/ui'
+
+function RestoreProjectButton({
+  projectId,
+  projectName,
+}: {
+  projectId: string
+  projectName: string
+}) {
+  const restoreProject = useRestoreProjectMutation(projectId)
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      className="h-[26px] px-2 text-[12px]"
+      leadingIcon={<RotateCcw className="h-3 w-3" aria-hidden="true" />}
+      disabled={restoreProject.isPending}
+      onClick={() =>
+        restoreProject.mutate(undefined, {
+          onSuccess: () => toast.success(`已恢复「${projectName}」`),
+          onError: (err) => toast.error(getErrorMessage(err, '恢复项目失败')),
+        })
+      }
+    >
+      {restoreProject.isPending ? '恢复中…' : '恢复'}
+    </Button>
+  )
+}
 
 export function ProjectsPage() {
   const navigate = useNavigate()
@@ -169,6 +200,16 @@ export function ProjectsPage() {
               </Button>
             }
           />
+        ) : keyword.trim() && filtered.length === 0 ? (
+          <EmptyState
+            icon={<Search className="h-6 w-6" aria-hidden="true" />}
+            title="无匹配项目"
+            action={
+              <Button variant="secondary" size="sm" onClick={() => setKeyword('')}>
+                清除搜索
+              </Button>
+            }
+          />
         ) : filter === 'ARCHIVED' && filtered.length === 0 ? (
           <EmptyState
             icon={<Archive className="h-6 w-6" aria-hidden="true" />}
@@ -229,13 +270,15 @@ export function ProjectsPage() {
             ) : null}
 
             {filtered.map((project) => (
-              <Link
+              <article
                 key={project.id}
-                to="/projects/$projectId/chat"
-                params={{ projectId: project.id }}
                 className="group flex min-h-[136px] flex-col justify-between rounded-[10px] border border-line bg-surface p-4 transition-all hover:border-line-strong hover:bg-surface-soft hover:shadow-[var(--shadow-xs)]"
               >
-                <div>
+                <Link
+                  to="/projects/$projectId/chat"
+                  params={{ projectId: project.id }}
+                  className="block flex-1"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <Avatar name={project.name} src={project.avatarUrl} size="md" />
@@ -252,16 +295,23 @@ export function ProjectsPage() {
                       {project.description}
                     </p>
                   ) : null}
-                </div>
+                </Link>
 
-                <div className="mt-4 flex items-center justify-between border-t border-line pt-2.5 text-[12px] text-ink-400">
+                <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-2.5 text-[12px] text-ink-400">
                   <span className="inline-flex items-center gap-1 tabular-nums">
                     <Users className="h-3.5 w-3.5" aria-hidden="true" />
                     {project.memberCount ?? 0} 位成员
                   </span>
-                  {project.status === 'ARCHIVED' ? <Tag tone="wait">已归档</Tag> : null}
+                  {project.status === 'ARCHIVED' ? (
+                    <div className="flex items-center gap-1.5">
+                      <Tag tone="wait">已归档</Tag>
+                      {project.role === 'PROJECT_ADMIN' ? (
+                        <RestoreProjectButton projectId={project.id} projectName={project.name} />
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
-              </Link>
+              </article>
             ))}
 
             {filter === 'ACTIVE' && !creating && !keyword ? (

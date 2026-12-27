@@ -45,16 +45,20 @@ export function TopicMembersPanel({
   const agents = members.filter((m) => m.memberType === 'AGENT')
   const users = members.filter((m) => m.memberType === 'USER')
 
+  const canInviteUsers = !isDefaultTopic
+  const canShowInvite = canInviteUsers || invitableAgents.length > 0
+
   function toggle(list: string[], id: string, setter: (next: string[]) => void) {
     setter(list.includes(id) ? list.filter((item) => item !== id) : [...list, id])
   }
 
   async function handleInvite() {
-    if (selectedUserIds.length === 0 && selectedAgentIds.length === 0) return
+    const userIds = canInviteUsers ? selectedUserIds : []
+    if (userIds.length === 0 && selectedAgentIds.length === 0) return
     setInviting(true)
     try {
       await chatApi.addTopicMembers(projectId, topicId, {
-        userIds: selectedUserIds,
+        userIds,
         agentIds: selectedAgentIds,
       })
       toast.success('已邀请加入 Topic')
@@ -83,7 +87,7 @@ export function TopicMembersPanel({
           </Tag>
         </div>
         <div className="flex items-center gap-1">
-          {!isDefaultTopic ? (
+          {canShowInvite ? (
             <Popover
               open={inviteOpen}
               onOpenChange={(next) => {
@@ -100,12 +104,15 @@ export function TopicMembersPanel({
                   size="sm"
                   leadingIcon={<UserPlus className="h-3.5 w-3.5" aria-hidden="true" />}
                 >
-                  邀请
+                  {canInviteUsers ? '邀请' : '添加 Agent'}
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="end" className="w-[260px] p-2">
-                {invitableUsers.length === 0 && invitableAgents.length === 0 ? (
-                  <p className="py-4 text-center text-[12px] text-ink-400">全部成员均已加入</p>
+                {(!canInviteUsers || invitableUsers.length === 0) &&
+                invitableAgents.length === 0 ? (
+                  <p className="py-4 text-center text-[12px] text-ink-400">
+                    {canInviteUsers ? '全部成员均已加入' : '全部 Agent 均已加入'}
+                  </p>
                 ) : (
                   <div className="space-y-2.5">
                     <div className="max-h-[240px] space-y-2.5 overflow-y-auto">
@@ -142,7 +149,7 @@ export function TopicMembersPanel({
                         </div>
                       ) : null}
 
-                      {invitableUsers.length > 0 ? (
+                      {canInviteUsers && invitableUsers.length > 0 ? (
                         <div>
                           <p className="px-1.5 pb-1 text-[11px] font-medium text-ink-400">
                             项目成员
@@ -190,11 +197,12 @@ export function TopicMembersPanel({
                         size="sm"
                         disabled={
                           inviting ||
-                          (selectedUserIds.length === 0 && selectedAgentIds.length === 0)
+                          ((canInviteUsers ? selectedUserIds.length : 0) === 0 &&
+                            selectedAgentIds.length === 0)
                         }
                         onClick={() => void handleInvite()}
                       >
-                        {inviting ? '邀请中…' : '邀请'}
+                        {inviting ? '添加中…' : canInviteUsers ? '邀请' : '添加'}
                       </Button>
                     </div>
                   </div>

@@ -34,7 +34,8 @@ export function McpPage() {
     error,
     refetch,
   } = useMcpConnectionsQuery(projectId)
-  const { data: agents = [] } = useProjectAgentsQuery(projectId)
+  const canEdit = project?.role === 'PROJECT_ADMIN' && project?.status !== 'ARCHIVED'
+  const { data: agents = [] } = useProjectAgentsQuery(projectId, { includeDisabled: canEdit })
 
   const createMcp = useCreateMcpMutation(projectId)
   const updateMcp = useUpdateMcpMutation(projectId)
@@ -43,8 +44,6 @@ export function McpPage() {
   const disconnectCred = useDisconnectMcpCredentialMutation(projectId)
   const assignAgents = useAssignMcpAgentsMutation(projectId)
   const testConn = useTestMcpConnectionMutation(projectId)
-
-  const canEdit = project?.role === 'PROJECT_ADMIN' && project?.status !== 'ARCHIVED'
 
   const [createOpen, setCreateOpen] = useState(false)
   const [bearerConn, setBearerConn] = useState<McpConnection | null>(null)
@@ -226,8 +225,10 @@ export function McpPage() {
             await createMcp.mutateAsync(input)
             toast.success(`已添加「${input.name}」`)
             setCreateOpen(false)
+            return true
           } catch (err) {
             toast.error(getErrorMessage(err, '添加 MCP 连接失败'))
+            return false
           }
         }}
       />
@@ -241,8 +242,10 @@ export function McpPage() {
             await saveBearer.mutateAsync({ id: target.id, token })
             toast.success('凭证已保存')
             setBearerConn(null)
+            return true
           } catch (err) {
             toast.error(getErrorMessage(err, '保存凭证失败'))
+            return false
           }
         }}
       />
@@ -256,8 +259,10 @@ export function McpPage() {
             await deleteMcp.mutateAsync(target.id)
             toast.success(`已删除「${target.name}」`)
             setDeleteTarget(null)
+            return true
           } catch (err) {
             toast.error(getErrorMessage(err, '删除连接失败'))
+            return false
           }
         }}
       />

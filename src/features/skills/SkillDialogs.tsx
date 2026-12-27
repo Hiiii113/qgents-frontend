@@ -1,10 +1,17 @@
 import { FileText, Upload, X } from 'lucide-react'
-import { type ChangeEvent, type DragEvent, type FormEvent, useRef, useState } from 'react'
+import {
+  type ChangeEvent,
+  type DragEvent,
+  type FormEvent,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import { toast } from 'sonner'
 import type { Skill, SkillVisibility } from '@/entities/skill'
 import { cn } from '@/shared/lib/cn'
 import { formatBytes } from '@/shared/lib/format'
-import { Button, Dialog, DialogContent, Field, Input, Markdown } from '@/shared/ui'
+import { Button, Dialog, DialogContent, Field, Input, Markdown, Textarea } from '@/shared/ui'
 
 export function SkillUploadDialog({
   open,
@@ -23,7 +30,7 @@ export function SkillUploadDialog({
   onOpenChange: (open: boolean) => void
   onPickFile: (file: File) => void
   onClearFile: () => void
-  onUpload: (input: { file: File; visibility: SkillVisibility; tags: string[] }) => Promise<void>
+  onUpload: (input: { file: File; visibility: SkillVisibility; tags: string[] }) => Promise<boolean>
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
@@ -53,8 +60,10 @@ export function SkillUploadDialog({
       .split(/[,，\s]+/)
       .map((s) => s.trim())
       .filter(Boolean)
-    await onUpload({ file: selectedFile, visibility, tags })
-    setTagsText('')
+    const ok = await onUpload({ file: selectedFile, visibility, tags })
+    if (ok) {
+      setTagsText('')
+    }
   }
 
   return (
@@ -178,6 +187,88 @@ export function SkillInspectDialog({
   )
 }
 
+export function SkillEditDialog({
+  skill,
+  pending,
+  onClose,
+  onSave,
+}: {
+  skill: Skill | null
+  pending: boolean
+  onClose: () => void
+  onSave: (skill: Skill, input: { content: string; tags: string[] }) => Promise<boolean>
+}) {
+  const [content, setContent] = useState('')
+  const [tagsText, setTagsText] = useState('')
+
+  useEffect(() => {
+    if (skill) {
+      setContent(skill.content ?? '')
+      setTagsText((skill.tags ?? []).join(', '))
+    }
+  }, [skill])
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    if (!skill) return
+    if (!content.trim()) {
+      toast.error('Skill 内容不能为空')
+      return
+    }
+    const tags = tagsText
+      .split(/[,，\s]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+    await onSave(skill, { content, tags })
+  }
+
+  return (
+    <Dialog open={Boolean(skill)} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        title={`编辑 · ${skill?.name ?? ''}`}
+        className="max-h-[85vh] w-[min(92vw,720px)] overflow-y-auto"
+      >
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+          {skill?.rejectionReason ? (
+            <div className="rounded-[8px] border border-danger/25 bg-danger-soft px-3 py-2 text-[12px] text-danger">
+              驳回原因：{skill.rejectionReason}
+            </div>
+          ) : null}
+
+          <Field label="SKILL.md 内容" htmlFor="skill-edit-content">
+            <Textarea
+              id="skill-edit-content"
+              rows={14}
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              className="font-mono text-[13px] leading-[1.6]"
+              required
+            />
+          </Field>
+
+          <Field label="标签" htmlFor="skill-edit-tags">
+            <Input
+              id="skill-edit-tags"
+              placeholder="review, deploy（可选）"
+              value={tagsText}
+              onChange={(e) => setTagsText(e.target.value)}
+            />
+          </Field>
+
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={onClose}>
+              取消
+            </Button>
+            <Button type="submit" variant="primary" disabled={pending}>
+              {pending ? '保存中…' : '保存修改'}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function SkillRejectDialog({
   skill,
   pending,
@@ -187,15 +278,17 @@ export function SkillRejectDialog({
   skill: Skill | null
   pending: boolean
   onClose: () => void
-  onReject: (skill: Skill, reason: string) => Promise<void>
+  onReject: (skill: Skill, reason: string) => Promise<boolean>
 }) {
   const [reason, setReason] = useState('')
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (!skill || !reason.trim()) return
-    await onReject(skill, reason.trim())
-    setReason('')
+    const ok = await onReject(skill, reason.trim())
+    if (ok) {
+      setReason('')
+    }
   }
 
   return (

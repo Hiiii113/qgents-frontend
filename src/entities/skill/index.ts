@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { apiRequest, withQuery } from '@/shared/api/http'
 
@@ -79,6 +79,14 @@ export const skillApi = {
     })
   },
 
+  update(projectId: string, skillId: string, input: { content?: string; tags?: string[] }) {
+    return apiRequest(
+      `/projects/${encodeURIComponent(projectId)}/skills/${encodeURIComponent(skillId)}`,
+      skillSchema,
+      { method: 'PATCH', body: input },
+    )
+  },
+
   submitReview(projectId: string, skillId: string) {
     return apiRequest(
       `/projects/${encodeURIComponent(projectId)}/skills/${encodeURIComponent(skillId)}/submit-review`,
@@ -117,7 +125,25 @@ export function useSkillsQuery(projectId: string, status?: string) {
     queryKey: skillKeys.list(projectId, status),
     queryFn: ({ signal }) => skillApi.list(projectId, status, signal),
     enabled: Boolean(projectId),
-    placeholderData: keepPreviousData,
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === projectId ? prev : undefined),
+  })
+}
+
+export function useUpdateSkillMutation(projectId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      skillId,
+      content,
+      tags,
+    }: {
+      skillId: string
+      content?: string
+      tags?: string[]
+    }) => skillApi.update(projectId, skillId, { content, tags }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'skills'] })
+    },
   })
 }
 

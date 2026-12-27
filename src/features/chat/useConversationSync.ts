@@ -157,27 +157,18 @@ export function useConversationSync(
       const frameTopicId =
         frame.topicId || (typeof frame.payload.topicId === 'string' ? frame.payload.topicId : null)
 
-      if (frame.type.startsWith('topic.')) {
-        void queryClient.invalidateQueries({ queryKey: chatKeys.topics(projectId) })
-        if (frame.type === 'topic.member.updated' && frameTopicId === conversationId) {
-          void queryClient.invalidateQueries({
-            queryKey: chatKeys.topicMembers(projectId, conversationId),
-          })
-        }
+      if (frame.type === 'topic.member.updated' && frameTopicId === conversationId) {
+        void queryClient.invalidateQueries({
+          queryKey: chatKeys.topicMembers(projectId, conversationId),
+        })
         return
       }
 
       if (frameTopicId !== conversationId) {
-        if (frame.type === 'message.created' || frame.type === 'message.updated') {
-          void queryClient.invalidateQueries({ queryKey: chatKeys.topics(projectId) })
-          void queryClient.invalidateQueries({ queryKey: chatKeys.dms(projectId) })
-        }
         return
       }
 
       if (frame.type === 'message.created' || frame.type === 'message.updated') {
-        void queryClient.invalidateQueries({ queryKey: chatKeys.topics(projectId) })
-        void queryClient.invalidateQueries({ queryKey: chatKeys.dms(projectId) })
         const seq = typeof frame.payload.sequence === 'number' ? frame.payload.sequence : undefined
         void catchUpMessages(seq)
         return
