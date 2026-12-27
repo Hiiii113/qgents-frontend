@@ -23,10 +23,7 @@ import {
 } from './schemas'
 
 export function generateClientMessageId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID()
-  }
-  return `cmid-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+  return crypto.randomUUID()
 }
 
 const topicPinSchema = z.object({
@@ -219,11 +216,10 @@ export const chatApi = {
       },
     )
 
-    const fallbackLocalPath = `/projects/${encodeURIComponent(projectId)}/attachments/${encodeURIComponent(cred.attachmentId)}`
-    const rawTarget = cred.uploadUrl?.trim() || fallbackLocalPath
+    const rawTarget = cred.uploadUrl.trim()
     const isExternalUrl = /^https?:\/\//i.test(rawTarget)
     const uploadUrl = isExternalUrl ? rawTarget : buildApiUrl(rawTarget)
-    const method = (cred.method || 'PUT').toUpperCase()
+    const method = cred.method.toUpperCase()
 
     const sendUpload = (accessToken?: string) => {
       const headers = new Headers(cred.headers)

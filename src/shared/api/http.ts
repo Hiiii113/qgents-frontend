@@ -1,14 +1,20 @@
 import { z } from 'zod'
+import {
+  clearSessionTokens,
+  getSessionEpoch,
+  getSessionTokens,
+  refreshSessionAccessTokenWith,
+  type SessionTokens,
+  setOnSessionExpired,
+  setSessionTokens,
+} from './tokenSession'
 
-const ACCESS_TOKEN_KEY = 'qgents_access_token'
-const REFRESH_TOKEN_KEY = 'qgents_refresh_token'
-const REFRESH_LOCK_NAME = 'qgents-auth-refresh'
-const REFRESH_LOCK_KEY = 'qgents_auth_refresh_lock'
-const REFRESH_LOCK_TTL_MS = 10_000
-
-export interface SessionTokens {
-  accessToken: string
-  refreshToken: string
+export {
+  clearSessionTokens,
+  getSessionTokens,
+  type SessionTokens,
+  setOnSessionExpired,
+  setSessionTokens,
 }
 
 export interface PageMeta {
@@ -58,13 +64,6 @@ const pageMetaSchema = z.object({
   hasMore: z.boolean().optional().default(false),
 })
 
-const refreshResponseSchema = z.object({
-  data: z.object({
-    accessToken: z.string().min(1),
-    refreshToken: z.string().min(1).optional(),
-  }),
-})
-
 export function getApiBaseUrl(): string {
   const configured = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/api/v1'
   return configured.trim().replace(/\/+$/, '') || '/api/v1'
@@ -92,58 +91,8 @@ export function withQuery(
   return `${path}${path.includes('?') ? '&' : '?'}${qs}`
 }
 
-let sessionEpoch = 0
-let onSessionExpired: (() => void) | null = null
-let refreshInFlight: {
-  epoch: number
-  refreshToken: string
-  promise: Promise<SessionTokens | null>
-} | null = null
-let storageListenerInstalled = false
-
-function ensureStorageListener(): void {
-  if (storageListenerInstalled || typeof window === 'undefined') return
-  storageListenerInstalled = true
-  window.addEventListener('storage', (event) => {
-    if (event.key !== ACCESS_TOKEN_KEY && event.key !== REFRESH_TOKEN_KEY) return
-    if (event.newValue === null && !getSessionTokens()) {
-      sessionEpoch += 1
-      onSessionExpired?.()
-    }
-  })
-}
-
-export function setOnSessionExpired(handler: (() => void) | null): void {
-  onSessionExpired = handler
-  ensureStorageListener()
-}
-
-export function getSessionTokens(): SessionTokens | null {
-  try {
-    const accessToken = localStorage.getItem(ACCESS_TOKEN_KEY)
-    const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY)
-    if (!accessToken || !refreshToken) return null
-    return { accessToken, refreshToken }
-  } catch {
-    return null
-  }
-}
-
-export function setSessionTokens(tokens: SessionTokens): void {
-  sessionEpoch += 1
-  localStorage.setItem(ACCESS_TOKEN_KEY, tokens.accessToken)
-  localStorage.setItem(REFRESH_TOKEN_KEY, tokens.refreshToken)
-}
-
-export function clearSessionTokens(): void {
-  sessionEpoch += 1
-  localStorage.removeItem(ACCESS_TOKEN_KEY)
-  localStorage.removeItem(REFRESH_TOKEN_KEY)
-}
-
-function writeRotatedTokens(tokens: SessionTokens): void {
-  localStorage.setItem(ACCESS_TOKEN_KEY, tokens.accessToken)
-  localStorage.setItem(REFRESH_TOKEN_KEY, tokens.refreshToken)
+export function refreshSessionAccessToken(): Promise<string | null> {
+  return refreshSessionAccessTokenWith(buildApiUrl)
 }
 
 async function parseError(response: Response): Promise<ApiError> {
@@ -172,174 +121,6 @@ async function parseError(response: Response): Promise<ApiError> {
   return new ApiError(response.status, 'http_error', raw.slice(0, 200) || fallback)
 }
 
-function revokeSupersededRefreshToken(refreshToken: string): void {
-  void fetch(buildApiUrl('/auth/logout'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refreshToken }),
-  }).catch(() => {})
-}
-
-async function withCrossTabRefreshLock<T>(task: () => Promise<T>): Promise<T> {
-  if (typeof navigator !== 'undefined' && navigator.locks?.request) {
-    return navigator.locks.request(REFRESH_LOCK_NAME, { mode: 'exclusive' }, task)
-  }
-
-  const ownerId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-  const deadline = Date.now() + REFRESH_LOCK_TTL_MS
-  let acquired = false
-
-  while (Date.now() < deadline) {
-    try {
-      const raw = localStorage.getItem(REFRESH_LOCK_KEY)
-      const existing = raw ? (JSON.parse(raw) as { owner?: string; expiresAt?: number }) : null
-      if (!existing?.expiresAt || existing.expiresAt <= Date.now()) {
-        localStorage.setItem(
-          REFRESH_LOCK_KEY,
-          JSON.stringify({ owner: ownerId, expiresAt: Date.now() + REFRESH_LOCK_TTL_MS }),
-        )
-        const confirmed = localStorage.getItem(REFRESH_LOCK_KEY)
-        if (confirmed?.includes(ownerId)) {
-          acquired = true
-          break
-        }
-      }
-    } catch {
-      break
-    }
-    await new Promise((resolve) => setTimeout(resolve, 40))
-  }
-
-  try {
-    return await task()
-  } finally {
-    if (acquired) {
-      try {
-        const raw = localStorage.getItem(REFRESH_LOCK_KEY)
-        if (raw?.includes(ownerId)) {
-          localStorage.removeItem(REFRESH_LOCK_KEY)
-        }
-      } catch {
-        // ignore storage cleanup errors
-      }
-    }
-  }
-}
-
-async function performRefreshLocked(
-  initiatingEpoch: number,
-  initiatingRefreshToken: string,
-): Promise<SessionTokens | null> {
-  const latestBeforeRequest = getSessionTokens()
-  if (sessionEpoch !== initiatingEpoch || !latestBeforeRequest) {
-    return null
-  }
-  if (latestBeforeRequest.refreshToken !== initiatingRefreshToken) {
-    return latestBeforeRequest
-  }
-
-  let response: Response
-  try {
-    response = await fetch(buildApiUrl('/auth/refresh'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: initiatingRefreshToken }),
-    })
-  } catch {
-    return null
-  }
-
-  if (!response.ok) {
-    if (response.status === 401) {
-      const latestAfterFailure = getSessionTokens()
-      if (
-        latestAfterFailure &&
-        latestAfterFailure.refreshToken !== initiatingRefreshToken &&
-        sessionEpoch === initiatingEpoch
-      ) {
-        return latestAfterFailure
-      }
-      if (
-        sessionEpoch === initiatingEpoch &&
-        latestAfterFailure?.refreshToken === initiatingRefreshToken
-      ) {
-        clearSessionTokens()
-        onSessionExpired?.()
-      }
-    }
-    return null
-  }
-
-  let json: unknown
-  try {
-    json = await response.json()
-  } catch {
-    return null
-  }
-
-  const parsed = refreshResponseSchema.safeParse(json)
-  if (!parsed.success) return null
-
-  const nextTokens: SessionTokens = {
-    accessToken: parsed.data.data.accessToken,
-    refreshToken: parsed.data.data.refreshToken ?? initiatingRefreshToken,
-  }
-
-  const current = getSessionTokens()
-  if (
-    sessionEpoch !== initiatingEpoch ||
-    !current ||
-    current.refreshToken !== initiatingRefreshToken
-  ) {
-    if (nextTokens.refreshToken !== initiatingRefreshToken) {
-      revokeSupersededRefreshToken(nextTokens.refreshToken)
-    }
-    return current && sessionEpoch === initiatingEpoch ? current : null
-  }
-
-  writeRotatedTokens(nextTokens)
-  return nextTokens
-}
-
-async function performRefresh(
-  initiatingEpoch: number,
-  initiatingRefreshToken: string,
-): Promise<SessionTokens | null> {
-  return withCrossTabRefreshLock(() =>
-    performRefreshLocked(initiatingEpoch, initiatingRefreshToken),
-  )
-}
-
-export async function refreshSessionAccessToken(): Promise<string | null> {
-  const tokens = getSessionTokens()
-  if (!tokens) return null
-  const initiatingEpoch = sessionEpoch
-
-  if (
-    refreshInFlight &&
-    refreshInFlight.epoch === initiatingEpoch &&
-    refreshInFlight.refreshToken === tokens.refreshToken
-  ) {
-    const res = await refreshInFlight.promise
-    return res?.accessToken ?? null
-  }
-
-  const promise = performRefresh(initiatingEpoch, tokens.refreshToken).finally(() => {
-    if (refreshInFlight?.promise === promise) {
-      refreshInFlight = null
-    }
-  })
-
-  refreshInFlight = {
-    epoch: initiatingEpoch,
-    refreshToken: tokens.refreshToken,
-    promise,
-  }
-
-  const result = await promise
-  return result?.accessToken ?? null
-}
-
 async function rawFetch(
   path: string,
   options: ApiRequestOptions,
@@ -353,7 +134,7 @@ async function rawFetch(
     headers.set('Content-Type', 'application/json')
   }
 
-  const initiatingEpoch = sessionEpoch
+  const initiatingEpoch = getSessionEpoch()
   if (!skipAuth && !headers.has('Authorization')) {
     const tokens = getSessionTokens()
     if (tokens?.accessToken) {
@@ -376,11 +157,11 @@ async function rawFetch(
   }
 
   if (response.status === 401 && !skipAuth && !retrying) {
-    if (sessionEpoch !== initiatingEpoch) {
+    if (getSessionEpoch() !== initiatingEpoch) {
       throw await parseError(response)
     }
     const nextToken = await refreshSessionAccessToken()
-    if (nextToken && sessionEpoch === initiatingEpoch) {
+    if (nextToken && getSessionEpoch() === initiatingEpoch) {
       return rawFetch(path, options, true)
     }
     throw await parseError(response)

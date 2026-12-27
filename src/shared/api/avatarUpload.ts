@@ -1,8 +1,15 @@
-import type { AvatarCredential } from '@/entities/auth/schemas'
+export interface AvatarUploadCredential {
+  objectKey: string
+  uploadUrl: string
+  headers?: Record<string, string>
+}
 
 export async function uploadAvatarFlow(
   file: File,
-  createCredential: (input: { mediaType: string; sizeBytes: number }) => Promise<AvatarCredential>,
+  createCredential: (input: {
+    mediaType: string
+    sizeBytes: number
+  }) => Promise<AvatarUploadCredential>,
   confirm: (objectKey: string) => Promise<{ avatarUrl: string }>,
 ): Promise<string> {
   const credential = await createCredential({
