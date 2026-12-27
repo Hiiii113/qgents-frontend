@@ -56,20 +56,18 @@ const STATUS_META: Record<AgentRun['status'], { label: string; tone: TagTone; do
 
 function StepStatusIcon({ status }: { status: ExecutionStep['status'] }) {
   if (status === 'RUNNING') {
-    return (
-      <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-mark" aria-hidden="true" />
-    )
+    return <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-mark" aria-hidden="true" />
   }
   if (status === 'SUCCEEDED') {
-    return <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ok" aria-hidden="true" />
+    return <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-ok" aria-hidden="true" />
   }
   if (status === 'UNKNOWN') {
-    return <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-400" aria-hidden="true" />
+    return <Circle className="h-3.5 w-3.5 shrink-0 text-ink-400" aria-hidden="true" />
   }
   if (status === 'CANCELLED') {
-    return <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-400" aria-hidden="true" />
+    return <XCircle className="h-3.5 w-3.5 shrink-0 text-ink-400" aria-hidden="true" />
   }
-  return <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" />
+  return <XCircle className="h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" />
 }
 
 function getCollapsedStepSummary(
@@ -385,30 +383,33 @@ export function AgentRunPanel({
             {stepsExpanded ? (
               <ol className="mt-2.5 space-y-2 border-t border-line pt-2.5">
                 {selectedRun.steps.map((step) => (
-                  <li key={step.stepId} className="flex items-start gap-2 text-[12px]">
+                  <li key={step.stepId} className="flex min-w-0 items-center gap-2 text-[12px]">
                     <StepStatusIcon status={step.status} />
-                    <div className="min-w-0 flex-1">
-                      <span className="text-ink-700">{step.summary}</span>
-                      {step.fromSubagent ? (
-                        <Tag tone="neutral" className="ml-1.5 h-[18px] px-1.5 text-[10px]">
-                          子 Agent
-                        </Tag>
-                      ) : null}
-                    </div>
+                    <span title={step.summary} className="min-w-0 flex-1 truncate text-ink-700">
+                      {step.summary}
+                    </span>
+                    {step.fromSubagent ? (
+                      <Tag tone="neutral" className="h-[18px] shrink-0 px-1.5 text-[10px]">
+                        子 Agent
+                      </Tag>
+                    ) : null}
                   </li>
                 ))}
               </ol>
             ) : collapsedSummary ? (
-              <div className="mt-2 flex items-start gap-2 border-t border-line pt-2 text-[12px]">
+              <div className="mt-2 flex min-w-0 items-center gap-2 border-t border-line pt-2 text-[12px]">
                 <StepStatusIcon status={collapsedSummary.status} />
-                <div className="min-w-0 flex-1">
-                  <span className="line-clamp-2 text-ink-700">{collapsedSummary.text}</span>
-                  {collapsedSummary.fromSubagent ? (
-                    <Tag tone="neutral" className="ml-1.5 h-[18px] px-1.5 text-[10px]">
-                      子 Agent
-                    </Tag>
-                  ) : null}
-                </div>
+                <span
+                  title={collapsedSummary.text}
+                  className="min-w-0 flex-1 truncate text-ink-700"
+                >
+                  {collapsedSummary.text}
+                </span>
+                {collapsedSummary.fromSubagent ? (
+                  <Tag tone="neutral" className="h-[18px] shrink-0 px-1.5 text-[10px]">
+                    子 Agent
+                  </Tag>
+                ) : null}
               </div>
             ) : null}
           </section>
