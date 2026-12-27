@@ -781,4 +781,158 @@ describe('ChatWorkspacePage', () => {
     // First message + >5min gap before m3 produce 2 centered time dividers
     expect(document.querySelectorAll('time')).toHaveLength(2)
   })
+
+  it('shows only active agent count in header, renders plan above run when present, hides empty plan, switches runs via dropdown, and toggles step collapse', async () => {
+    const user = userEvent.setup()
+
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      if (url === '/api/v1/me' && method === 'GET') {
+        return jsonResponse({
+          data: {
+            user: { id: 'u1', email: 'alice@q.dev', displayName: 'Alice', avatarUrl: null },
+            projects: [],
+          },
+        })
+      }
+      if (url === '/api/v1/notifications' && method === 'GET') return jsonResponse({ data: [] })
+      if (url.startsWith('/api/v1/projects?') && method === 'GET') {
+        return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
+      }
+      if (url === '/api/v1/projects/p1' && method === 'GET') {
+        return jsonResponse({
+          data: {
+            id: 'p1',
+            name: '核心项目',
+            description: '',
+            role: 'PROJECT_ADMIN',
+            status: 'ACTIVE',
+            memberCount: 2,
+            avatarUrl: null,
+          },
+        })
+      }
+      if (url.startsWith('/api/v1/projects/p1/topics?') && method === 'GET') {
+        return jsonResponse({
+          data: [
+            {
+              id: 't1',
+              projectId: 'p1',
+              title: '默认讨论',
+              defaultTopic: true,
+              pinned: false,
+              memberCount: 2,
+              unreadCount: 0,
+              mentionedUnread: 0,
+            },
+          ],
+          page: { nextCursor: null, hasMore: false },
+        })
+      }
+      if (url.startsWith('/api/v1/projects/p1/direct-messages?') && method === 'GET') {
+        return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
+      }
+      if (url === '/api/v1/projects/p1/topics/t1/members' && method === 'GET') {
+        return jsonResponse({ data: [] })
+      }
+      if (url.startsWith('/api/v1/projects/p1/topics/t1/messages') && method === 'GET') {
+        return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
+      }
+      if (url.startsWith('/api/v1/projects/p1/agent-runs?') && method === 'GET') {
+        return jsonResponse({
+          data: [
+            {
+              runId: 'run-active',
+              projectId: 'p1',
+              topicId: 't1',
+              agentId: 'a1',
+              agentName: 'Qgent',
+              canCancel: true,
+              status: 'RUNNING',
+              activity: '正在分析接口',
+              rounds: 2,
+              promptTokens: 2048,
+              cachedTokens: 1024,
+              cacheHitRate: 0.5,
+              revision: 2,
+              steps: [
+                { stepId: 's1', sequence: 1, summary: '读取控制器源码', status: 'SUCCEEDED' },
+                { stepId: 's2', sequence: 2, summary: '正在执行单元测试', status: 'RUNNING' },
+              ],
+              createdAt: '2026-12-27T11:55:00Z',
+            },
+            {
+              runId: 'run-old',
+              projectId: 'p1',
+              topicId: 't1',
+              agentId: 'a2',
+              agentName: 'Reviewer',
+              canCancel: false,
+              status: 'SUCCEEDED',
+              activity: '审查完成',
+              rounds: 1,
+              promptTokens: 800,
+              cachedTokens: 0,
+              cacheHitRate: 0,
+              revision: 1,
+              steps: [{ stepId: 's3', sequence: 1, summary: '检查 PR diff', status: 'SUCCEEDED' }],
+              createdAt: '2026-12-27T11:40:00Z',
+            },
+          ],
+        })
+      }
+      if (url.startsWith('/api/v1/projects/p1/agent-plans?') && method === 'GET') {
+        return jsonResponse({
+          data: [
+            {
+              projectId: 'p1',
+              topicId: 't1',
+              agentId: 'a1',
+              agentName: 'Qgent',
+              steps: [
+                { content: '梳理运行面板结构', status: 'COMPLETED' },
+                { content: '补齐折叠步骤交互', status: 'IN_PROGRESS' },
+              ],
+              completedCount: 1,
+              totalCount: 2,
+              revision: 1,
+            },
+          ],
+        })
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`)
+    })
+
+    renderAppAt('/projects/p1/chat?topicId=t1')
+
+    // Header counts only active running agents (1, not total 2)
+    const headerRunBtn = await screen.findByRole('button', { name: '运行中 (1)' })
+    await user.click(headerRunBtn)
+
+    const panel = await screen.findByLabelText('Agent 运行与计划')
+
+    // Plan section appears above run overview section
+    const planSection = within(panel).getByRole('region', { name: '计划清单' })
+    const overviewSection = within(panel).getByRole('region', { name: '本次运行概览' })
+    expect(
+      Boolean(
+        planSection.compareDocumentPosition(overviewSection) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true)
+
+    // Execution steps collapsed by default -> shows active step only, hides earlier step
+    expect(within(panel).getByText('正在执行单元测试')).toBeInTheDocument()
+    expect(within(panel).queryByText('读取控制器源码')).not.toBeInTheDocument()
+
+    // Expand steps -> shows full step list
+    await user.click(within(panel).getByRole('button', { name: /执行步骤/ }))
+    expect(within(panel).getByText('读取控制器源码')).toBeInTheDocument()
+
+    // Switch to another run without a plan -> plan section disappears
+    await user.click(within(panel).getByRole('button', { name: '切换近期运行' }))
+    await user.click(await screen.findByRole('button', { name: /Reviewer · 已完成/ }))
+    expect(within(panel).queryByRole('region', { name: '计划清单' })).not.toBeInTheDocument()
+    expect(within(panel).getByText('检查 PR diff')).toBeInTheDocument()
+  })
 })

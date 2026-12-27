@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Activity, ArrowDown, ClipboardList, Hash, Menu, Pencil, Users, X } from 'lucide-react'
+import { Activity, ArrowDown, Hash, Menu, Pencil, Users, X } from 'lucide-react'
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   type ChatMember,
@@ -11,7 +11,13 @@ import {
   useConversationMessagesQuery,
   useSendMessageMutation,
 } from '@/entities/chat'
-import { type AgentRun, runBucketKey, useAgentRunsStore } from '@/entities/runs'
+import {
+  type AgentPlan,
+  type AgentRun,
+  isRunActive,
+  runBucketKey,
+  useAgentRunsStore,
+} from '@/entities/runs'
 import { formatChatDividerTime } from '@/shared/lib/format'
 import { Avatar, Button, Input, Skeleton, Tag } from '@/shared/ui'
 import { MessageComposer } from './MessageComposer'
@@ -19,6 +25,7 @@ import { MessageRow } from './MessageRow'
 import { useConversationSync } from './useConversationSync'
 
 const EMPTY_RUNS_RECORD: Record<string, AgentRun> = {}
+const EMPTY_PLANS_RECORD: Record<string, AgentPlan> = {}
 const COMPACT_GAP_MS = 3 * 60 * 1000
 const TIME_DIVIDER_GAP_MS = 5 * 60 * 1000
 
@@ -59,13 +66,18 @@ function ConversationHeaderRunsButton({
   projectId,
   conversationId,
   onSelectRun,
+  onInspectAgent,
 }: {
   projectId: string
   conversationId: string
   onSelectRun: (run: AgentRun) => void
+  onInspectAgent: (agentId: string) => void
 }) {
   const runsRecord = useAgentRunsStore(
     (state) => state.buckets[runBucketKey(projectId, conversationId)]?.runs ?? EMPTY_RUNS_RECORD,
+  )
+  const plansRecord = useAgentRunsStore(
+    (state) => state.buckets[runBucketKey(projectId, conversationId)]?.plans ?? EMPTY_PLANS_RECORD,
   )
   const allRuns = useMemo(
     () =>
@@ -74,18 +86,39 @@ function ConversationHeaderRunsButton({
       ),
     [runsRecord],
   )
+  const activeRuns = useMemo(() => allRuns.filter((run) => isRunActive(run.status)), [allRuns])
+  const activeAgentCount = useMemo(
+    () => new Set(activeRuns.map((run) => run.agentId)).size,
+    [activeRuns],
+  )
+  const firstPlan = useMemo(
+    () => Object.values(plansRecord).find((plan) => plan.steps.length > 0) ?? null,
+    [plansRecord],
+  )
 
-  if (allRuns.length === 0 || !allRuns[0]) return null
-  const firstRun = allRuns[0]
+  const defaultRun = activeRuns[0] ?? allRuns[0] ?? null
+  if (!defaultRun && !firstPlan) return null
 
   return (
     <Button
       variant="ghost"
       size="sm"
-      leadingIcon={<Activity className="h-3.5 w-3.5" aria-hidden="true" />}
-      onClick={() => onSelectRun(firstRun)}
+      leadingIcon={
+        activeAgentCount > 0 ? (
+          <span className="h-2 w-2 rounded-full bg-mark animate-pulse" aria-hidden="true" />
+        ) : (
+          <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+        )
+      }
+      onClick={() => {
+        if (defaultRun) {
+          onSelectRun(defaultRun)
+        } else if (firstPlan) {
+          onInspectAgent(firstPlan.agentId)
+        }
+      }}
     >
-      运行 ({allRuns.length})
+      {activeAgentCount > 0 ? `运行中 (${activeAgentCount})` : '运行'}
     </Button>
   )
 }
@@ -404,6 +437,7 @@ export function ConversationCanvas({
             projectId={projectId}
             conversationId={conversationId}
             onSelectRun={onSelectRun}
+            onInspectAgent={onInspectAgent}
           />
 
           {kind === 'topic' ? (
@@ -414,15 +448,6 @@ export function ConversationCanvas({
               onClick={onOpenMembersPanel}
             >
               成员 ({members.length})
-            </Button>
-          ) : conversation?.peer.type === 'AGENT' ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              leadingIcon={<ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />}
-              onClick={() => onInspectAgent(conversation.peer.id)}
-            >
-              计划
             </Button>
           ) : null}
         </div>
