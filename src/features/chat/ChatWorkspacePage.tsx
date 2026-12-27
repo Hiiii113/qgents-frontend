@@ -106,10 +106,23 @@ export function ChatWorkspacePage() {
     return topics.find((t) => t.defaultTopic) ?? topics[0]
   }, [tab, search.topicId, topics])
 
-  const selectedDm = useMemo(
-    () => (tab === 'direct' ? conversations.find((c) => c.id === search.dm) : undefined),
-    [tab, search.dm, conversations],
-  )
+  const defaultDm = useMemo(() => {
+    if (conversations.length === 0) return undefined
+    return [...conversations].sort((a, b) => {
+      const aMs = new Date(a.latestActivityAt ?? a.createdAt ?? 0).getTime() || 0
+      const bMs = new Date(b.latestActivityAt ?? b.createdAt ?? 0).getTime() || 0
+      return bMs - aMs
+    })[0]
+  }, [conversations])
+
+  const selectedDm = useMemo(() => {
+    if (tab !== 'direct') return undefined
+    if (search.dm) {
+      const match = conversations.find((c) => c.id === search.dm)
+      if (match) return match
+    }
+    return defaultDm
+  }, [tab, search.dm, conversations, defaultDm])
 
   const activeConversationId = tab === 'topics' ? (selectedTopic?.id ?? '') : (selectedDm?.id ?? '')
   const topicMembersQuery = useTopicMembersQuery(
@@ -191,10 +204,11 @@ export function ChatWorkspacePage() {
         replace: true,
       })
     } else {
+      const targetId = selectedDm?.id ?? defaultDm?.id
       void navigate({
         to: '/projects/$projectId/chat',
         params: { projectId },
-        search: { view: 'direct' },
+        search: targetId ? { dm: targetId } : { view: 'direct' },
         replace: true,
       })
     }

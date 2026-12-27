@@ -535,4 +535,125 @@ describe('ChatWorkspacePage', () => {
     await user.click(screen.getByRole('button', { name: '保存' }))
     expect(await screen.findByRole('heading', { name: 'Q4 发布复盘' })).toBeInTheDocument()
   })
+
+  it('defaults to the most recently active DM when switching to the direct tab', async () => {
+    const user = userEvent.setup()
+
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      if (url === '/api/v1/me' && method === 'GET') {
+        return jsonResponse({
+          data: {
+            user: { id: 'u1', email: 'alice@q.dev', displayName: 'Alice', avatarUrl: null },
+            projects: [],
+          },
+        })
+      }
+      if (url === '/api/v1/notifications' && method === 'GET') return jsonResponse({ data: [] })
+      if (url.startsWith('/api/v1/projects?') && method === 'GET') {
+        return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
+      }
+      if (url === '/api/v1/projects/p1' && method === 'GET') {
+        return jsonResponse({
+          data: {
+            id: 'p1',
+            name: '核心项目',
+            description: '',
+            role: 'PROJECT_ADMIN',
+            status: 'ACTIVE',
+            memberCount: 2,
+            avatarUrl: null,
+          },
+        })
+      }
+      if (url.startsWith('/api/v1/projects/p1/topics?') && method === 'GET') {
+        return jsonResponse({
+          data: [
+            {
+              id: 't1',
+              projectId: 'p1',
+              title: '默认讨论',
+              defaultTopic: true,
+              pinned: false,
+              memberCount: 2,
+              unreadCount: 0,
+              mentionedUnread: 0,
+            },
+          ],
+          page: { nextCursor: null, hasMore: false },
+        })
+      }
+      if (url.startsWith('/api/v1/projects/p1/direct-messages?') && method === 'GET') {
+        return jsonResponse({
+          data: [
+            {
+              id: 'dm-older',
+              projectId: 'p1',
+              peer: { id: 'u2', type: 'USER', displayName: 'Bob', avatarUrl: null },
+              unreadCount: 0,
+              latestActivityAt: '2026-12-26T01:00:00Z',
+            },
+            {
+              id: 'dm-latest',
+              projectId: 'p1',
+              peer: { id: 'a1', type: 'AGENT', displayName: 'Qgent', avatarUrl: null },
+              unreadCount: 0,
+              latestActivityAt: '2026-12-26T04:00:00Z',
+            },
+          ],
+          page: { nextCursor: null, hasMore: false },
+        })
+      }
+      if (url === '/api/v1/projects/p1/topics/t1/members' && method === 'GET') {
+        return jsonResponse({ data: [] })
+      }
+      if (url.startsWith('/api/v1/projects/p1/topics/t1/messages') && method === 'GET') {
+        return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
+      }
+      if (
+        url.startsWith('/api/v1/projects/p1/direct-messages/dm-latest/messages') &&
+        method === 'GET'
+      ) {
+        return jsonResponse({
+          data: [
+            {
+              id: 'dm-msg-1',
+              topicId: 'dm-latest',
+              sequence: 1,
+              type: 'TEXT',
+              content: { text: '你好，这是最近的私聊' },
+              senderId: 'a1',
+              senderType: 'AGENT',
+              senderName: 'Qgent',
+              createdAt: '2026-12-26T04:00:00Z',
+            },
+          ],
+          page: { nextCursor: null, hasMore: false },
+        })
+      }
+      if (url === '/api/v1/projects/p1/direct-messages/dm-latest/read' && method === 'POST') {
+        return jsonResponse({
+          data: { conversationId: 'dm-latest', lastReadSequenceNo: 1, unreadCount: 0 },
+        })
+      }
+      if (url.startsWith('/api/v1/projects/p1/agent-runs?') && method === 'GET') {
+        return jsonResponse({ data: [] })
+      }
+      if (url.startsWith('/api/v1/projects/p1/agent-plans?') && method === 'GET') {
+        return jsonResponse({ data: [] })
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`)
+    })
+
+    const { router } = renderAppAt('/projects/p1/chat?topicId=t1')
+    await screen.findByRole('heading', { name: '默认讨论' })
+
+    await user.click(screen.getByRole('tab', { name: /私聊/ }))
+
+    await waitFor(() => {
+      expect((router.state.location.search as { dm?: string }).dm).toBe('dm-latest')
+    })
+    expect(await screen.findByText('你好，这是最近的私聊')).toBeInTheDocument()
+  })
 })
