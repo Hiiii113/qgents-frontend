@@ -1,17 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createAppRouter } from '@/app/router'
 import { clearSessionTokens, setSessionTokens } from '@/shared/api/http'
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
-}
+import { jsonResponse, renderAppAt } from '@/test/renderApp'
 
 function createMatchMediaController(initialDark: boolean) {
   let matches = initialDark
@@ -43,22 +34,6 @@ function createMatchMediaController(initialDark: boolean) {
       }
     },
   }
-}
-
-function renderApp(path: string) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  const baseRouter = createAppRouter()
-  const router = createRouter({
-    routeTree: baseRouter.routeTree,
-    history: createMemoryHistory({ initialEntries: [path] }),
-  })
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  )
 }
 
 describe('Theme controls through AppShell and ProfileSettingsPage', () => {
@@ -103,7 +78,7 @@ describe('Theme controls through AppShell and ProfileSettingsPage', () => {
     const mm = createMatchMediaController(false)
     vi.stubGlobal('matchMedia', mm.matchMedia)
 
-    renderApp('/settings')
+    renderAppAt('/settings')
 
     // Starts in system mode (light)
     const toggleBtn = await screen.findByRole('button', { name: '切换黑夜模式' })

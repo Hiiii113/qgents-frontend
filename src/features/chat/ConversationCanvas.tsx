@@ -87,7 +87,7 @@ export interface ConversationCanvasProps {
   onSelectRun: (run: AgentRun) => void
   onStopRun: (run: AgentRun) => void
   onInspectAgent: (agentId: string) => void
-  onRenameTopic?: (title: string) => Promise<void>
+  onRenameTopic?: (title: string) => Promise<boolean>
 }
 
 export function ConversationCanvas({
@@ -255,8 +255,10 @@ export function ConversationCanvas({
       setEditingTitle(false)
       return
     }
-    await onRenameTopic(next)
-    setEditingTitle(false)
+    const ok = await onRenameTopic(next)
+    if (ok) {
+      setEditingTitle(false)
+    }
   }
 
   const headerTitle =

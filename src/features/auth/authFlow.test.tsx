@@ -1,34 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router'
-import { render, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createAppRouter } from '@/app/router'
 import { clearSessionTokens, setSessionTokens } from '@/shared/api/http'
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
-}
-
-function renderAt(path: string) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  const baseRouter = createAppRouter()
-  const router = createRouter({
-    routeTree: baseRouter.routeTree,
-    history: createMemoryHistory({ initialEntries: [path] }),
-  })
-  const view = render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  )
-  return { ...view, router, queryClient }
-}
+import { jsonResponse, renderAppAt } from '@/test/renderApp'
 
 describe('Auth and Projects flow (No-Team baseline)', () => {
   const fetchMock = vi.fn<typeof fetch>()
@@ -88,7 +62,7 @@ describe('Auth and Projects flow (No-Team baseline)', () => {
       throw new Error(`Unexpected request: ${method} ${url}`)
     })
 
-    renderAt('/login')
+    renderAppAt('/login')
     await user.type(await screen.findByLabelText('工作邮箱'), 'alice@qgents.dev')
     await user.type(screen.getByLabelText('密码'), 'secret123')
     await user.click(screen.getByRole('button', { name: '登录' }))
@@ -190,7 +164,7 @@ describe('Auth and Projects flow (No-Team baseline)', () => {
       throw new Error(`Unexpected request: ${method} ${url}`)
     })
 
-    const { router } = renderAt('/projects')
+    const { router } = renderAppAt('/projects')
 
     // 1. Restore archived project from Archived tab -> appears in Active tab
     await user.click(await screen.findByRole('tab', { name: /已归档/ }))

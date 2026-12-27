@@ -1,33 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createAppRouter } from '@/app/router'
 import { clearSessionTokens, setSessionTokens } from '@/shared/api/http'
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
-}
-
-function renderSkills(path: string) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  const baseRouter = createAppRouter()
-  const router = createRouter({
-    routeTree: baseRouter.routeTree,
-    history: createMemoryHistory({ initialEntries: [path] }),
-  })
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  )
-}
+import { jsonResponse, renderAppAt } from '@/test/renderApp'
 
 interface MockSkill {
   id: string
@@ -161,7 +136,7 @@ describe('SkillsPage external workflow', () => {
       throw new Error(`Unexpected request: ${method} ${url}`)
     })
 
-    renderSkills('/projects/p1/skills')
+    renderAppAt('/projects/p1/skills')
 
     expect(await screen.findByText('部署检查')).toBeInTheDocument()
     expect(screen.getByText(/请补充回滚步骤/)).toBeInTheDocument()

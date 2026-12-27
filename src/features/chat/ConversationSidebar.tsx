@@ -35,7 +35,7 @@ export interface ConversationSidebarProps {
   selectedTopicId?: string
   onSelectTopic: (topicId: string) => void
   onPinTopic: (topic: Topic) => void
-  onQuickCreateTopic: (title: string) => Promise<void>
+  onQuickCreateTopic: (title: string) => Promise<boolean>
   creatingTopic?: boolean
   conversations: DirectConversation[]
   conversationsLoading: boolean
@@ -233,9 +233,11 @@ export function ConversationSidebar({
     event.preventDefault()
     const title = newTitle.trim()
     if (!title || creatingTopic) return
-    await onQuickCreateTopic(title)
-    setNewTitle('')
-    setCreatingInline(false)
+    const ok = await onQuickCreateTopic(title)
+    if (ok) {
+      setNewTitle('')
+      setCreatingInline(false)
+    }
   }
 
   function handleInlineKeyDown(event: KeyboardEvent<HTMLInputElement>) {

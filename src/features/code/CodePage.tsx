@@ -9,11 +9,10 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import type { CodeSearch } from '@/app/router'
 import {
-  type GitHubInstallation,
   githubApi,
   githubKeys,
   useAvailableReposQuery,
@@ -23,6 +22,7 @@ import {
   useProjectReposQuery,
   usePullRequestsQuery,
   useRemoveRepoMutation,
+  useSyncInstallationMutation,
 } from '@/entities/github'
 import { useProjectQuery } from '@/entities/project'
 import { getErrorMessage } from '@/shared/api/http'
@@ -41,6 +41,92 @@ import {
   Tag,
 } from '@/shared/ui'
 
+interface WorkItemRow {
+  repository: string
+  number: number
+  title: string
+  state: string
+  merged?: boolean
+  author?: string | null
+  htmlUrl: string
+  updatedAt?: string | null
+}
+
+function GitHubWorkItemsList({
+  items,
+  isLoading,
+  isError,
+  error,
+  isPlaceholderData,
+  emptyIcon,
+  emptyTitle,
+  errorTitle,
+  onRetry,
+}: {
+  items: WorkItemRow[]
+  isLoading: boolean
+  isError: boolean
+  error: unknown
+  isPlaceholderData: boolean
+  emptyIcon: ReactNode
+  emptyTitle: string
+  errorTitle: string
+  onRetry: () => void
+}) {
+  if (isLoading) {
+    return <Skeleton className="h-32 w-full" />
+  }
+  if (isError) {
+    return (
+      <EmptyState
+        title={errorTitle}
+        description={getErrorMessage(error)}
+        action={
+          <Button variant="secondary" onClick={onRetry}>
+            重试
+          </Button>
+        }
+      />
+    )
+  }
+  if (items.length === 0) {
+    return <EmptyState icon={emptyIcon} title={emptyTitle} />
+  }
+  return (
+    <div
+      className={cn(
+        'divide-y divide-line overflow-hidden rounded-[10px] border border-line bg-surface transition-opacity',
+        isPlaceholderData && 'opacity-60',
+      )}
+    >
+      {items.map((item) => (
+        <a
+          key={`${item.repository}#${item.number}`}
+          href={item.htmlUrl}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-soft"
+        >
+          <div className="min-w-0">
+            <p className="truncate text-[14px] font-medium text-ink-900">{item.title}</p>
+            <p className="mt-0.5 font-mono text-[12px] text-ink-400">
+              {item.repository} #{item.number} · {item.author}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Tag tone={item.merged ? 'mark' : item.state === 'open' ? 'ok' : 'neutral'}>
+              {item.merged ? 'Merged' : item.state}
+            </Tag>
+            <span className="font-mono text-[11px] text-ink-400 tabular-nums">
+              {formatRelativeTime(item.updatedAt)}
+            </span>
+          </div>
+        </a>
+      ))}
+    </div>
+  )
+}
+
 export function CodePage() {
   const { projectId } = useParams({ from: '/_app/projects/$projectId/code' })
   const search = useSearch({ from: '/_app/projects/$projectId/code' }) as CodeSearch
@@ -58,6 +144,7 @@ export function CodePage() {
   const prsQuery = usePullRequestsQuery(projectId, itemState, tab === 'prs')
   const issuesQuery = useIssuesQuery(projectId, itemState, tab === 'issues')
 
+  const syncInstallation = useSyncInstallationMutation(projectId)
   const importRepo = useImportRepoMutation(projectId)
   const removeRepo = useRemoveRepoMutation(projectId)
 
@@ -84,16 +171,8 @@ export function CodePage() {
   async function handleSync(installationId: string) {
     setSyncingId(installationId)
     try {
-      const updated = await githubApi.syncInstallation(projectId, installationId)
-      queryClient.setQueryData<GitHubInstallation[]>(
-        githubKeys.installations(projectId),
-        (prev) => prev?.map((item) => (item.id === updated.id ? updated : item)) ?? [updated],
-      )
+      await syncInstallation.mutateAsync(installationId)
       toast.success('已同步仓库列表')
-      void queryClient.invalidateQueries({ queryKey: githubKeys.repos(projectId) })
-      void queryClient.invalidateQueries({ queryKey: githubKeys.available(projectId) })
-      void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'github', 'prs'] })
-      void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'github', 'issues'] })
     } catch (err) {
       toast.error(getErrorMessage(err, '同步失败'))
     } finally {
@@ -143,6 +222,7 @@ export function CodePage() {
                 <button
                   type="button"
                   title="同步仓库"
+                  aria-label={`同步 ${inst.accountLogin || inst.id}`}
                   disabled={syncingId === inst.id}
                   onClick={() => void handleSync(inst.id)}
                   className="text-ink-400 hover:text-mark disabled:opacity-50"
@@ -194,6 +274,16 @@ export function CodePage() {
         <TabsContent value="repos" className="mt-4">
           {reposQuery.isLoading ? (
             <Skeleton className="h-32 w-full" />
+          ) : reposQuery.isError ? (
+            <EmptyState
+              title="仓库列表加载失败"
+              description={getErrorMessage(reposQuery.error)}
+              action={
+                <Button variant="secondary" onClick={() => void reposQuery.refetch()}>
+                  重试
+                </Button>
+              }
+            />
           ) : repos.length === 0 ? (
             <EmptyState
               icon={<GitBranch className="h-6 w-6" aria-hidden="true" />}
@@ -239,87 +329,31 @@ export function CodePage() {
         </TabsContent>
 
         <TabsContent value="prs" className="mt-4">
-          {prsQuery.isLoading ? (
-            <Skeleton className="h-32 w-full" />
-          ) : (prsQuery.data ?? []).length === 0 ? (
-            <EmptyState
-              icon={<GitPullRequest className="h-6 w-6" aria-hidden="true" />}
-              title="暂无 Pull Requests"
-            />
-          ) : (
-            <div
-              className={cn(
-                'divide-y divide-line overflow-hidden rounded-[10px] border border-line bg-surface transition-opacity',
-                prsQuery.isPlaceholderData && 'opacity-60',
-              )}
-            >
-              {(prsQuery.data ?? []).map((pr) => (
-                <a
-                  key={`${pr.repository}#${pr.number}`}
-                  href={pr.htmlUrl}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-soft"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-[14px] font-medium text-ink-900">{pr.title}</p>
-                    <p className="mt-0.5 font-mono text-[12px] text-ink-400">
-                      {pr.repository} #{pr.number} · {pr.author}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Tag tone={pr.merged ? 'mark' : pr.state === 'open' ? 'ok' : 'neutral'}>
-                      {pr.merged ? 'Merged' : pr.state}
-                    </Tag>
-                    <span className="font-mono text-[11px] text-ink-400 tabular-nums">
-                      {formatRelativeTime(pr.updatedAt)}
-                    </span>
-                  </div>
-                </a>
-              ))}
-            </div>
-          )}
+          <GitHubWorkItemsList
+            items={prsQuery.data ?? []}
+            isLoading={prsQuery.isLoading}
+            isError={prsQuery.isError}
+            error={prsQuery.error}
+            isPlaceholderData={prsQuery.isPlaceholderData}
+            emptyIcon={<GitPullRequest className="h-6 w-6" aria-hidden="true" />}
+            emptyTitle="暂无 Pull Requests"
+            errorTitle="Pull Requests 加载失败"
+            onRetry={() => void prsQuery.refetch()}
+          />
         </TabsContent>
 
         <TabsContent value="issues" className="mt-4">
-          {issuesQuery.isLoading ? (
-            <Skeleton className="h-32 w-full" />
-          ) : (issuesQuery.data ?? []).length === 0 ? (
-            <EmptyState
-              icon={<CircleDot className="h-6 w-6" aria-hidden="true" />}
-              title="暂无 Issues"
-            />
-          ) : (
-            <div
-              className={cn(
-                'divide-y divide-line overflow-hidden rounded-[10px] border border-line bg-surface transition-opacity',
-                issuesQuery.isPlaceholderData && 'opacity-60',
-              )}
-            >
-              {(issuesQuery.data ?? []).map((issue) => (
-                <a
-                  key={`${issue.repository}#${issue.number}`}
-                  href={issue.htmlUrl}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-soft"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-[14px] font-medium text-ink-900">{issue.title}</p>
-                    <p className="mt-0.5 font-mono text-[12px] text-ink-400">
-                      {issue.repository} #{issue.number} · {issue.author}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Tag tone={issue.state === 'open' ? 'ok' : 'neutral'}>{issue.state}</Tag>
-                    <span className="font-mono text-[11px] text-ink-400 tabular-nums">
-                      {formatRelativeTime(issue.updatedAt)}
-                    </span>
-                  </div>
-                </a>
-              ))}
-            </div>
-          )}
+          <GitHubWorkItemsList
+            items={issuesQuery.data ?? []}
+            isLoading={issuesQuery.isLoading}
+            isError={issuesQuery.isError}
+            error={issuesQuery.error}
+            isPlaceholderData={issuesQuery.isPlaceholderData}
+            emptyIcon={<CircleDot className="h-6 w-6" aria-hidden="true" />}
+            emptyTitle="暂无 Issues"
+            errorTitle="Issues 加载失败"
+            onRetry={() => void issuesQuery.refetch()}
+          />
         </TabsContent>
       </Tabs>
 
@@ -330,6 +364,16 @@ export function CodePage() {
               <Skeleton className="h-10 w-full" />
               <Skeleton className="h-10 w-full" />
             </div>
+          ) : availableQuery.isError ? (
+            <EmptyState
+              title="可导入仓库加载失败"
+              description={getErrorMessage(availableQuery.error)}
+              action={
+                <Button variant="secondary" size="sm" onClick={() => void availableQuery.refetch()}>
+                  重试
+                </Button>
+              }
+            />
           ) : (availableQuery.data ?? []).length === 0 ? (
             <p className="py-6 text-center text-[13px] text-ink-400">暂无可导入仓库</p>
           ) : (
