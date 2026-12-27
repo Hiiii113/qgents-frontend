@@ -87,5 +87,9 @@ export function canStopRun(
 export function getRunSummary(run: AgentRun): string {
   if (run.status === 'CANCELLING') return run.activity || '正在停止…'
   if (run.planAdopted && run.currentPlanStep) return run.currentPlanStep
+  const runningStep = [...run.steps].reverse().find((s) => s.status === 'RUNNING')
+  if (runningStep?.summary) return runningStep.summary
+  const lastStep = run.steps.at(-1)
+  if (lastStep?.summary) return lastStep.summary
   return run.activity || '正在工作'
 }

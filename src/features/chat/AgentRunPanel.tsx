@@ -74,20 +74,13 @@ function StepStatusIcon({ status }: { status: ExecutionStep['status'] }) {
 
 function getCollapsedStepSummary(
   run: AgentRun,
-  active: boolean,
-): { status: ExecutionStep['status']; text: string; fromSubagent?: boolean } {
+): { status: ExecutionStep['status']; text: string; fromSubagent?: boolean } | null {
   const runningStep = [...run.steps].reverse().find((s) => s.status === 'RUNNING')
   if (runningStep) {
     return {
       status: 'RUNNING',
       text: runningStep.summary,
       fromSubagent: runningStep.fromSubagent,
-    }
-  }
-  if (active) {
-    return {
-      status: 'RUNNING',
-      text: getRunSummary(run),
     }
   }
   const lastStep = run.steps.at(-1)
@@ -98,10 +91,7 @@ function getCollapsedStepSummary(
       fromSubagent: lastStep.fromSubagent,
     }
   }
-  return {
-    status: run.status === 'SUCCEEDED' ? 'SUCCEEDED' : 'UNKNOWN',
-    text: run.activity || STATUS_META[run.status].label,
-  }
+  return null
 }
 
 export function AgentRunPanel({
@@ -129,8 +119,7 @@ export function AgentRunPanel({
   const completedStepsCount = selectedRun
     ? selectedRun.steps.filter((s) => s.status === 'SUCCEEDED').length
     : 0
-  const collapsedSummary =
-    selectedRun && hasSteps ? getCollapsedStepSummary(selectedRun, active) : null
+  const collapsedSummary = selectedRun && hasSteps ? getCollapsedStepSummary(selectedRun) : null
 
   return (
     <aside

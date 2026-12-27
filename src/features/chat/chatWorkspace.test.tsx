@@ -850,7 +850,7 @@ describe('ChatWorkspacePage', () => {
               agentName: 'Qgent',
               canCancel: true,
               status: 'RUNNING',
-              activity: '正在分析接口',
+              activity: '正在工作',
               rounds: 2,
               promptTokens: 2048,
               cachedTokens: 1024,
@@ -858,7 +858,7 @@ describe('ChatWorkspacePage', () => {
               revision: 2,
               steps: [
                 { stepId: 's1', sequence: 1, summary: '读取控制器源码', status: 'SUCCEEDED' },
-                { stepId: 's2', sequence: 2, summary: '正在执行单元测试', status: 'RUNNING' },
+                { stepId: 's2', sequence: 2, summary: '执行单元测试', status: 'SUCCEEDED' },
               ],
               createdAt: '2026-12-27T11:55:00Z',
             },
@@ -921,8 +921,9 @@ describe('ChatWorkspacePage', () => {
       ),
     ).toBe(true)
 
-    // Execution steps collapsed by default -> shows active step only, hides earlier step
-    expect(within(panel).getByText('正在执行单元测试')).toBeInTheDocument()
+    // Execution steps collapsed by default -> retains latest step summary instead of reverting to generic "正在工作"
+    expect(within(panel).getByText('执行单元测试')).toBeInTheDocument()
+    expect(within(panel).queryByText('正在工作')).not.toBeInTheDocument()
     expect(within(panel).queryByText('读取控制器源码')).not.toBeInTheDocument()
 
     // Expand steps -> shows full step list
