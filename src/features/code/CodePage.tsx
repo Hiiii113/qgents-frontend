@@ -187,13 +187,6 @@ export function CodePage() {
 
         {isAdmin ? (
           <div className="flex items-center gap-2">
-            <Button
-              variant={installations.length > 0 ? 'secondary' : 'primary'}
-              leadingIcon={<ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />}
-              onClick={() => void handleConnectGitHub()}
-            >
-              {installations.length > 0 ? '新增安装' : '连接 GitHub'}
-            </Button>
             {installations.length > 0 ? (
               <Button
                 variant="primary"
@@ -202,7 +195,15 @@ export function CodePage() {
               >
                 导入仓库
               </Button>
-            ) : null}
+            ) : (
+              <Button
+                variant="primary"
+                leadingIcon={<ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />}
+                onClick={() => void handleConnectGitHub()}
+              >
+                连接 GitHub
+              </Button>
+            )}
           </div>
         ) : null}
       </div>
@@ -235,6 +236,17 @@ export function CodePage() {
               ) : null}
             </div>
           ))}
+          {isAdmin ? (
+            <button
+              type="button"
+              title="连接其他 GitHub 账号或调整仓库授权范围"
+              onClick={() => void handleConnectGitHub()}
+              className="inline-flex h-[32px] items-center gap-1.5 rounded-[8px] border border-line bg-surface px-2.5 text-[13px] font-medium text-ink-500 transition-colors hover:border-line-strong hover:bg-surface-soft hover:text-ink-900"
+            >
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>管理授权</span>
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -412,6 +424,20 @@ export function CodePage() {
               })}
             </div>
           )}
+
+          {isAdmin ? (
+            <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-3 text-[12px]">
+              <span className="text-ink-400">没看到目标仓库？</span>
+              <button
+                type="button"
+                onClick={() => void handleConnectGitHub()}
+                className="inline-flex items-center gap-1 font-medium text-mark transition-colors hover:text-mark-strong"
+              >
+                <span>去 GitHub 调整授权</span>
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
         </DialogContent>
       </Dialog>
     </div>

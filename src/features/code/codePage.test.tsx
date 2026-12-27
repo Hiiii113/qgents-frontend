@@ -178,14 +178,17 @@ describe('CodePage external workflow', () => {
 
     renderAppAt('/projects/p1/code')
 
-    // 1. Sync installation flips badge from 已暂停 to 已连接
+    // 1. Sync installation flips badge from 已暂停 to 已连接 and shows 管理授权 entry
     expect(await screen.findByText('已暂停')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '管理授权' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '新增安装' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '同步 qgents-org' }))
     expect(await screen.findByText('已连接')).toBeInTheDocument()
 
     // 2. Import repository and remove existing repository
     await user.click(screen.getByRole('button', { name: '导入仓库' }))
     const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('button', { name: '去 GitHub 调整授权' })).toBeInTheDocument()
     const frontendRow = (await within(dialog).findByText('qgents-org/frontend')).closest('div')
       ?.parentElement as HTMLElement
     await user.click(within(frontendRow).getByRole('button', { name: '导入' }))
