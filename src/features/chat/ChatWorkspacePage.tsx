@@ -1,6 +1,6 @@
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { MessageSquare } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Menu, MessageSquare } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import type { ChatSearch } from '@/app/router'
 import { useMeQuery } from '@/entities/auth'
@@ -22,7 +22,7 @@ import {
   useAgentRunsStore,
 } from '@/entities/runs'
 import { getErrorMessage } from '@/shared/api/http'
-import { Dialog, DialogContent, EmptyState } from '@/shared/ui'
+import { Button, Dialog, DialogContent, EmptyState } from '@/shared/ui'
 import { AgentRunPanel } from './AgentRunPanel'
 import { ConversationCanvas } from './ConversationCanvas'
 import { ConversationSidebar } from './ConversationSidebar'
@@ -36,10 +36,30 @@ const EMPTY_BUCKET: { runs: Record<string, AgentRun>; plans: Record<string, Agen
   plans: {},
 }
 
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(query).matches
+      : true,
+  )
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mql = window.matchMedia(query)
+    const onChange = (event: MediaQueryListEvent) => setMatches(event.matches)
+    setMatches(mql.matches)
+    mql.addEventListener('change', onChange)
+    return () => mql.removeEventListener('change', onChange)
+  }, [query])
+
+  return matches
+}
+
 export function ChatWorkspacePage() {
   const { projectId } = useParams({ from: '/_app/projects/$projectId/chat' })
   const search = useSearch({ from: '/_app/projects/$projectId/chat' }) as ChatSearch
   const navigate = useNavigate()
+  const isXlUp = useMediaQuery('(min-width: 1280px)')
 
   const { data: me } = useMeQuery()
   const { data: project } = useProjectQuery(projectId)
@@ -80,19 +100,9 @@ export function ChatWorkspacePage() {
   )
 
   const members: ChatMember[] = useMemo(() => {
-    if (tab === 'topics') return topicMembersQuery.data ?? []
-    if (!selectedDm) return []
-    return [
-      {
-        id: selectedDm.peer.id,
-        displayName: selectedDm.peer.displayName,
-        avatarUrl: selectedDm.peer.avatarUrl,
-        memberType: selectedDm.peer.type,
-        email: null,
-        description: null,
-      },
-    ]
-  }, [tab, topicMembersQuery.data, selectedDm])
+    if (tab !== 'topics') return []
+    return topicMembersQuery.data ?? []
+  }, [tab, topicMembersQuery.data])
 
   const bucket = useAgentRunsStore(
     (state) => state.buckets[runBucketKey(projectId, activeConversationId)] ?? EMPTY_BUCKET,
@@ -124,27 +134,33 @@ export function ChatWorkspacePage() {
     return bucket.plans[agentId] ?? null
   }, [rightPanel, inspectedRun, bucket.plans])
 
-  function selectTopic(topicId: string) {
-    setMobileSidebarOpen(false)
-    setRightPanel({ mode: 'none' })
-    void navigate({
-      to: '/projects/$projectId/chat',
-      params: { projectId },
-      search: { topicId },
-      replace: true,
-    })
-  }
+  const selectTopic = useCallback(
+    (topicId: string) => {
+      setMobileSidebarOpen(false)
+      setRightPanel({ mode: 'none' })
+      void navigate({
+        to: '/projects/$projectId/chat',
+        params: { projectId },
+        search: { topicId },
+        replace: true,
+      })
+    },
+    [navigate, projectId],
+  )
 
-  function selectDm(dmId: string) {
-    setMobileSidebarOpen(false)
-    setRightPanel({ mode: 'none' })
-    void navigate({
-      to: '/projects/$projectId/chat',
-      params: { projectId },
-      search: { dm: dmId },
-      replace: true,
-    })
-  }
+  const selectDm = useCallback(
+    (dmId: string) => {
+      setMobileSidebarOpen(false)
+      setRightPanel({ mode: 'none' })
+      void navigate({
+        to: '/projects/$projectId/chat',
+        params: { projectId },
+        search: { dm: dmId },
+        replace: true,
+      })
+    },
+    [navigate, projectId],
+  )
 
   function switchTab(next: 'topics' | 'direct') {
     if (next === 'topics') {
@@ -165,21 +181,47 @@ export function ChatWorkspacePage() {
     }
   }
 
-  async function handleStopRun(run: AgentRun) {
-    setStoppingRunIds((prev) => new Set(prev).add(run.runId))
-    try {
-      await runsApi.cancelRun(projectId, run.runId)
-      toast.success(`已请求停止 ${run.agentName}`)
-    } catch (err) {
-      toast.error(getErrorMessage(err, '停止运行失败'))
-    } finally {
-      setStoppingRunIds((prev) => {
-        const next = new Set(prev)
-        next.delete(run.runId)
-        return next
-      })
-    }
-  }
+  const handleStopRun = useCallback(
+    async (run: AgentRun) => {
+      setStoppingRunIds((prev) => new Set(prev).add(run.runId))
+      try {
+        await runsApi.cancelRun(projectId, run.runId)
+        toast.success(`已请求停止 ${run.agentName}`)
+      } catch (err) {
+        toast.error(getErrorMessage(err, '停止运行失败'))
+      } finally {
+        setStoppingRunIds((prev) => {
+          const next = new Set(prev)
+          next.delete(run.runId)
+          return next
+        })
+      }
+    },
+    [projectId],
+  )
+
+  const handleSelectRun = useCallback((run: AgentRun) => {
+    setRightPanel({ mode: 'run', runId: run.runId, agentId: run.agentId })
+  }, [])
+
+  const handleStopRunVoid = useCallback(
+    (run: AgentRun) => {
+      void handleStopRun(run)
+    },
+    [handleStopRun],
+  )
+
+  const handleOpenMembersPanel = useCallback(() => {
+    setRightPanel((prev) => (prev.mode === 'members' ? { mode: 'none' } : { mode: 'members' }))
+  }, [])
+
+  const handleInspectAgent = useCallback((agentId: string) => {
+    setRightPanel({ mode: 'run', agentId })
+  }, [])
+
+  const handleOpenSidebarDrawer = useCallback(() => {
+    setMobileSidebarOpen(true)
+  }, [])
 
   const currentUserId = me?.user.id
   const isProjectAdmin = project?.role === 'PROJECT_ADMIN'
@@ -217,6 +259,31 @@ export function ChatWorkspacePage() {
     />
   )
 
+  const membersPanel = selectedTopic ? (
+    <TopicMembersPanel
+      projectId={projectId}
+      topicId={selectedTopic.id}
+      isDefaultTopic={Boolean(selectedTopic.defaultTopic)}
+      members={members}
+      onInspectAgent={handleInspectAgent}
+      onClose={() => setRightPanel({ mode: 'none' })}
+    />
+  ) : null
+
+  const runPanel = activeConversationId ? (
+    <AgentRunPanel
+      runs={runs}
+      selectedRun={inspectedRun}
+      plan={inspectedPlan}
+      currentUserId={currentUserId}
+      isProjectAdmin={isProjectAdmin}
+      stoppingRunIds={stoppingRunIds}
+      onSelectRun={handleSelectRun}
+      onStopRun={handleStopRunVoid}
+      onClose={() => setRightPanel({ mode: 'none' })}
+    />
+  ) : null
+
   return (
     <div className="flex h-full min-h-0 min-w-0 overflow-hidden">
       <div className="hidden h-full lg:block">{sidebar}</div>
@@ -224,7 +291,8 @@ export function ChatWorkspacePage() {
       <Dialog open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
         <DialogContent
           title="切换会话"
-          className="h-[80vh] w-[320px] p-0 [&>div:first-child]:sr-only"
+          hideClose
+          className="h-[80dvh] max-h-[80dvh] w-[min(92dvw,320px)] overflow-hidden p-0 [&>div:first-child]:sr-only"
         >
           {sidebar}
         </DialogContent>
@@ -244,17 +312,11 @@ export function ChatWorkspacePage() {
           selectedRunId={inspectedRun?.runId}
           stoppingRunIds={stoppingRunIds}
           renamingTopic={renameTopic.isPending}
-          onOpenSidebarDrawer={() => setMobileSidebarOpen(true)}
-          onOpenMembersPanel={() =>
-            setRightPanel((prev) =>
-              prev.mode === 'members' ? { mode: 'none' } : { mode: 'members' },
-            )
-          }
-          onSelectRun={(run) =>
-            setRightPanel({ mode: 'run', runId: run.runId, agentId: run.agentId })
-          }
-          onStopRun={(run) => void handleStopRun(run)}
-          onInspectAgent={(agentId) => setRightPanel({ mode: 'run', agentId })}
+          onOpenSidebarDrawer={handleOpenSidebarDrawer}
+          onOpenMembersPanel={handleOpenMembersPanel}
+          onSelectRun={handleSelectRun}
+          onStopRun={handleStopRunVoid}
+          onInspectAgent={handleInspectAgent}
           onRenameTopic={
             selectedTopic
               ? async (title) => {
@@ -269,84 +331,79 @@ export function ChatWorkspacePage() {
           }
         />
       ) : (
-        <div className="flex flex-1 items-center justify-center p-8">
-          <EmptyState
-            icon={<MessageSquare className="h-6 w-6" aria-hidden="true" />}
-            title={tab === 'topics' ? '选择一个话题' : '选择或发起私聊'}
-          />
-        </div>
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
+          <header className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-line px-4 lg:hidden">
+            <button
+              type="button"
+              onClick={handleOpenSidebarDrawer}
+              aria-label="打开会话列表"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] text-ink-500 hover:bg-surface-sunken"
+            >
+              <Menu className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <h1 className="text-[15px] font-semibold text-ink-900">
+              {tab === 'topics' ? '话题' : '私聊'}
+            </h1>
+          </header>
+          <div className="flex flex-1 items-center justify-center p-8">
+            <EmptyState
+              icon={<MessageSquare className="h-6 w-6" aria-hidden="true" />}
+              title={tab === 'topics' ? '选择一个话题' : '选择或发起私聊'}
+              action={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="lg:hidden"
+                  onClick={handleOpenSidebarDrawer}
+                >
+                  打开会话列表
+                </Button>
+              }
+            />
+          </div>
+        </section>
       )}
 
-      {rightPanel.mode === 'members' && selectedTopic ? (
-        <>
-          <div className="hidden h-full xl:block">
-            <TopicMembersPanel
-              projectId={projectId}
-              topicId={selectedTopic.id}
-              isDefaultTopic={Boolean(selectedTopic.defaultTopic)}
-              members={members}
-              onInspectAgent={(agentId) => setRightPanel({ mode: 'run', agentId })}
-              onClose={() => setRightPanel({ mode: 'none' })}
-            />
-          </div>
-          <div className="fixed inset-0 z-40 flex justify-end bg-black/45 backdrop-blur-[1px] xl:hidden">
-            <button
-              type="button"
-              aria-label="关闭成员面板"
-              className="flex-1"
-              onClick={() => setRightPanel({ mode: 'none' })}
-            />
-            <TopicMembersPanel
-              projectId={projectId}
-              topicId={selectedTopic.id}
-              isDefaultTopic={Boolean(selectedTopic.defaultTopic)}
-              members={members}
-              onInspectAgent={(agentId) => setRightPanel({ mode: 'run', agentId })}
-              onClose={() => setRightPanel({ mode: 'none' })}
-            />
-          </div>
-        </>
+      {rightPanel.mode === 'members' && membersPanel ? (
+        isXlUp ? (
+          <div className="h-full">{membersPanel}</div>
+        ) : (
+          <Dialog
+            open
+            onOpenChange={(open) => {
+              if (!open) setRightPanel({ mode: 'none' })
+            }}
+          >
+            <DialogContent
+              title="Topic 成员"
+              hideClose
+              className="top-0 right-0 left-auto h-dvh max-h-dvh w-[min(100dvw,320px)] translate-x-0 translate-y-0 overflow-hidden rounded-none border-y-0 border-r-0 p-0 [&>div:first-child]:sr-only"
+            >
+              {membersPanel}
+            </DialogContent>
+          </Dialog>
+        )
       ) : null}
 
-      {rightPanel.mode === 'run' && activeConversationId ? (
-        <>
-          <div className="hidden h-full xl:block">
-            <AgentRunPanel
-              runs={runs}
-              selectedRun={inspectedRun}
-              plan={inspectedPlan}
-              currentUserId={currentUserId}
-              isProjectAdmin={isProjectAdmin}
-              stoppingRunIds={stoppingRunIds}
-              onSelectRun={(run) =>
-                setRightPanel({ mode: 'run', runId: run.runId, agentId: run.agentId })
-              }
-              onStopRun={(run) => void handleStopRun(run)}
-              onClose={() => setRightPanel({ mode: 'none' })}
-            />
-          </div>
-          <div className="fixed inset-0 z-40 flex justify-end bg-black/45 backdrop-blur-[1px] xl:hidden">
-            <button
-              type="button"
-              aria-label="关闭运行面板"
-              className="flex-1"
-              onClick={() => setRightPanel({ mode: 'none' })}
-            />
-            <AgentRunPanel
-              runs={runs}
-              selectedRun={inspectedRun}
-              plan={inspectedPlan}
-              currentUserId={currentUserId}
-              isProjectAdmin={isProjectAdmin}
-              stoppingRunIds={stoppingRunIds}
-              onSelectRun={(run) =>
-                setRightPanel({ mode: 'run', runId: run.runId, agentId: run.agentId })
-              }
-              onStopRun={(run) => void handleStopRun(run)}
-              onClose={() => setRightPanel({ mode: 'none' })}
-            />
-          </div>
-        </>
+      {rightPanel.mode === 'run' && runPanel ? (
+        isXlUp ? (
+          <div className="h-full">{runPanel}</div>
+        ) : (
+          <Dialog
+            open
+            onOpenChange={(open) => {
+              if (!open) setRightPanel({ mode: 'none' })
+            }}
+          >
+            <DialogContent
+              title="Agent 运行与计划"
+              hideClose
+              className="top-0 right-0 left-auto h-dvh max-h-dvh w-[min(100dvw,340px)] translate-x-0 translate-y-0 overflow-hidden rounded-none border-y-0 border-r-0 p-0 [&>div:first-child]:sr-only"
+            >
+              {runPanel}
+            </DialogContent>
+          </Dialog>
+        )
       ) : null}
     </div>
   )

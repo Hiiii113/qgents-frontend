@@ -87,6 +87,35 @@ describe('HTTP client', () => {
     expect(getSessionTokens()).toEqual({ accessToken: 'atk-new', refreshToken: 'rtk-new' })
   })
 
+  it('reuses tokens already rotated by another tab without clearing session on stale 401', async () => {
+    setSessionTokens({ accessToken: 'expired', refreshToken: 'rtk-old' })
+    const onExpired = vi.fn()
+    setOnSessionExpired(onExpired)
+
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url === '/api/v1/auth/refresh') {
+        // Simulate another tab rotating tokens in localStorage while this tab's refresh was in flight
+        localStorage.setItem('qgents_access_token', 'atk-other-tab')
+        localStorage.setItem('qgents_refresh_token', 'rtk-other-tab')
+        return jsonResponse({ error: { code: 'UNAUTHORIZED', message: 'reused' } }, 401)
+      }
+      const authHeader = new Headers(init?.headers).get('Authorization')
+      if (authHeader === 'Bearer expired') {
+        return jsonResponse({ error: { code: 'UNAUTHORIZED', message: 'expired' } }, 401)
+      }
+      return jsonResponse({ data: { ok: authHeader } })
+    })
+
+    const res = await apiRequest('/projects/1', z.object({ ok: z.string() }))
+    expect(res.ok).toBe('Bearer atk-other-tab')
+    expect(onExpired).not.toHaveBeenCalled()
+    expect(getSessionTokens()).toEqual({
+      accessToken: 'atk-other-tab',
+      refreshToken: 'rtk-other-tab',
+    })
+  })
+
   it('fetches all cursor pages via apiRequestAllPages', async () => {
     fetchMock
       .mockResolvedValueOnce(

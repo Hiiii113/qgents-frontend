@@ -4,7 +4,7 @@ export const executionStepSchema = z.object({
   stepId: z.string(),
   sequence: z.number(),
   summary: z.string(),
-  status: z.enum(['RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED']).catch('RUNNING'),
+  status: z.enum(['RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED', 'UNKNOWN']).catch('UNKNOWN'),
   fromSubagent: z.boolean().optional().default(false),
   startedAt: z.string().nullable().optional(),
   finishedAt: z.string().nullable().optional(),

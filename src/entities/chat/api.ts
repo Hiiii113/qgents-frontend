@@ -6,15 +6,19 @@ import {
   apiRequestVoid,
   buildApiUrl,
   getSessionTokens,
+  refreshSessionAccessToken,
   withQuery,
 } from '@/shared/api/http'
 import {
   attachmentConfirmSchema,
   attachmentCredentialSchema,
+  attachmentInfoSchema,
   chatMemberSchema,
   chatMessageSchema,
   directConversationSchema,
+  directReadResponseSchema,
   type SendMessagePayload,
+  topicReadResponseSchema,
   topicSchema,
 } from './schemas'
 
@@ -82,10 +86,11 @@ export const chatApi = {
     )
   },
 
-  markTopicRead(projectId: string, topicId: string, lastReadMessageId?: string) {
-    return apiRequestVoid(
+  markTopicRead(projectId: string, topicId: string) {
+    return apiRequest(
       `/projects/${encodeURIComponent(projectId)}/topics/${encodeURIComponent(topicId)}/read`,
-      { method: 'POST', body: lastReadMessageId ? { lastReadMessageId } : {} },
+      topicReadResponseSchema,
+      { method: 'POST', body: {} },
     )
   },
 
@@ -110,13 +115,14 @@ export const chatApi = {
     topicId: string,
     afterSequence: number,
     signal?: AbortSignal,
+    limit = 100,
   ) {
-    return apiRequest(
+    return apiRequestPage(
       withQuery(
         `/projects/${encodeURIComponent(projectId)}/topics/${encodeURIComponent(topicId)}/messages/incremental`,
-        { afterSequence },
+        { afterSequence, limit },
       ),
-      z.array(chatMessageSchema),
+      chatMessageSchema,
       { signal },
     )
   },
@@ -166,13 +172,14 @@ export const chatApi = {
     conversationId: string,
     afterSequence: number,
     signal?: AbortSignal,
+    limit = 100,
   ) {
-    return apiRequest(
+    return apiRequestPage(
       withQuery(
         `/projects/${encodeURIComponent(projectId)}/direct-messages/${encodeURIComponent(conversationId)}/messages/incremental`,
-        { afterSequence },
+        { afterSequence, limit },
       ),
-      z.array(chatMessageSchema),
+      chatMessageSchema,
       { signal },
     )
   },
@@ -185,47 +192,63 @@ export const chatApi = {
     )
   },
 
-  markDirectRead(projectId: string, conversationId: string, lastReadMessageId?: string) {
-    return apiRequestVoid(
+  markDirectRead(projectId: string, conversationId: string) {
+    return apiRequest(
       `/projects/${encodeURIComponent(projectId)}/direct-messages/${encodeURIComponent(conversationId)}/read`,
-      { method: 'POST', body: lastReadMessageId ? { lastReadMessageId } : {} },
+      directReadResponseSchema,
+      { method: 'POST', body: {} },
+    )
+  },
+
+  getAttachmentInfo(projectId: string, attachmentId: string, signal?: AbortSignal) {
+    return apiRequest(
+      `/projects/${encodeURIComponent(projectId)}/attachments/${encodeURIComponent(attachmentId)}`,
+      attachmentInfoSchema,
+      { signal },
     )
   },
 
   async uploadAttachment(projectId: string, file: File) {
-    const mediaType = file.type || 'application/octet-stream'
+    const contentType = file.type || 'application/octet-stream'
     const cred = await apiRequest(
       `/projects/${encodeURIComponent(projectId)}/attachments`,
       attachmentCredentialSchema,
       {
         method: 'POST',
-        body: { name: file.name, mediaType, sizeBytes: file.size },
+        body: { fileName: file.name, contentType, sizeBytes: file.size },
       },
     )
 
-    if (cred.uploadUrl) {
-      const putRes = await fetch(cred.uploadUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': mediaType, ...cred.headers },
+    const fallbackLocalPath = `/projects/${encodeURIComponent(projectId)}/attachments/${encodeURIComponent(cred.attachmentId)}`
+    const rawTarget = cred.uploadUrl?.trim() || fallbackLocalPath
+    const isExternalUrl = /^https?:\/\//i.test(rawTarget)
+    const uploadUrl = isExternalUrl ? rawTarget : buildApiUrl(rawTarget)
+    const method = (cred.method || 'PUT').toUpperCase()
+
+    const sendUpload = (accessToken?: string) => {
+      const headers = new Headers(cred.headers)
+      if (!headers.has('Content-Type')) {
+        headers.set('Content-Type', contentType)
+      }
+      if (!isExternalUrl && accessToken && !headers.has('Authorization')) {
+        headers.set('Authorization', `Bearer ${accessToken}`)
+      }
+      return fetch(uploadUrl, {
+        method,
+        headers,
         body: file,
       })
-      if (!putRes.ok) throw new Error(`附件上传失败 (${putRes.status})`)
-    } else {
-      const token = getSessionTokens()?.accessToken
-      const putRes = await fetch(
-        buildApiUrl(
-          `/projects/${encodeURIComponent(projectId)}/attachments/${encodeURIComponent(cred.attachmentId)}`,
-        ),
-        {
-          method: 'PUT',
-          headers: {
-            'Content-Type': mediaType,
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: file,
-        },
-      )
-      if (!putRes.ok) throw new Error(`附件上传失败 (${putRes.status})`)
+    }
+
+    let uploadRes = await sendUpload(isExternalUrl ? undefined : getSessionTokens()?.accessToken)
+    if (!isExternalUrl && uploadRes.status === 401) {
+      const refreshedToken = await refreshSessionAccessToken()
+      if (refreshedToken) {
+        uploadRes = await sendUpload(refreshedToken)
+      }
+    }
+    if (!uploadRes.ok) {
+      throw new Error(`附件上传失败 (${uploadRes.status})`)
     }
 
     const confirmed = await apiRequest(
@@ -235,16 +258,10 @@ export const chatApi = {
     )
 
     return {
-      attachmentId: cred.attachmentId,
-      url:
-        confirmed.url ||
-        cred.url ||
-        buildApiUrl(
-          `/projects/${encodeURIComponent(projectId)}/attachments/${encodeURIComponent(cred.attachmentId)}/content`,
-        ),
+      attachmentId: confirmed.attachmentId || cred.attachmentId,
       name: file.name,
       size: file.size,
-      mediaType,
+      mediaType: contentType,
     }
   },
 }
