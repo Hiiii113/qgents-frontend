@@ -71,7 +71,7 @@ export const chatMessageSchema = z.object({
 
 export const attachmentCredentialSchema = z.object({
   attachmentId: z.string(),
-  uploadUrl: z.string().nullable().optional(),
+  uploadUrl: z.string().min(1),
   method: z.string().optional().default('PUT'),
   expiresAt: z.string().nullable().optional(),
   headers: z.record(z.string(), z.string()).optional().default({}),

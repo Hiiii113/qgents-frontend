@@ -1,13 +1,11 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { Menu, MessageSquare } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import type { ChatSearch } from '@/app/router'
 import { useMeQuery } from '@/entities/auth'
 import {
   type ChatMember,
-  chatKeys,
   useCreateTopicMutation,
   useDirectConversationsQuery,
   usePinTopicMutation,
@@ -24,12 +22,13 @@ import {
   useAgentRunsStore,
 } from '@/entities/runs'
 import { getErrorMessage } from '@/shared/api/http'
-import { realtimeClient } from '@/shared/api/ws'
+import { useMediaQuery } from '@/shared/lib/useMediaQuery'
 import { Button, Dialog, DialogContent, EmptyState } from '@/shared/ui'
 import { AgentRunPanel } from './AgentRunPanel'
 import { ConversationCanvas } from './ConversationCanvas'
 import { ConversationSidebar } from './ConversationSidebar'
 import { TopicMembersPanel } from './TopicMembersPanel'
+import { useProjectChatRealtime } from './useProjectChatRealtime'
 
 type RightPanelState =
   { mode: 'none' } | { mode: 'members' } | { mode: 'run'; runId?: string; agentId?: string }
@@ -39,54 +38,47 @@ const EMPTY_BUCKET: { runs: Record<string, AgentRun>; plans: Record<string, Agen
   plans: {},
 }
 
-function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia(query).matches
-      : true,
+function ResponsiveSidePanel({
+  inline,
+  title,
+  widthClass,
+  onClose,
+  children,
+}: {
+  inline: boolean
+  title: string
+  widthClass: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  if (inline) {
+    return <div className="h-full">{children}</div>
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <DialogContent
+        title={title}
+        hideClose
+        className={`top-0 right-0 left-auto h-dvh max-h-dvh ${widthClass} translate-x-0 translate-y-0 overflow-hidden rounded-none border-y-0 border-r-0 p-0 [&>div:first-child]:sr-only`}
+      >
+        {children}
+      </DialogContent>
+    </Dialog>
   )
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-    const mql = window.matchMedia(query)
-    const onChange = (event: MediaQueryListEvent) => setMatches(event.matches)
-    setMatches(mql.matches)
-    mql.addEventListener('change', onChange)
-    return () => mql.removeEventListener('change', onChange)
-  }, [query])
-
-  return matches
 }
 
 export function ChatWorkspacePage() {
   const { projectId } = useParams({ from: '/_app/projects/$projectId/chat' })
   const search = useSearch({ from: '/_app/projects/$projectId/chat' }) as ChatSearch
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const isXlUp = useMediaQuery('(min-width: 1280px)')
 
-  useEffect(() => {
-    if (!projectId) return
-    const unsubFrame = realtimeClient.onFrame((frame) => {
-      if (frame.scope !== 'project' || frame.projectId !== projectId) return
-      if (frame.type.startsWith('topic.')) {
-        void queryClient.invalidateQueries({ queryKey: chatKeys.topics(projectId) })
-        return
-      }
-      if (frame.type === 'message.created' || frame.type === 'message.updated') {
-        void queryClient.invalidateQueries({ queryKey: chatKeys.topics(projectId) })
-        void queryClient.invalidateQueries({ queryKey: chatKeys.dms(projectId) })
-      }
-    })
-    const unsubReconnect = realtimeClient.onReconnect(() => {
-      void queryClient.invalidateQueries({ queryKey: chatKeys.topics(projectId) })
-      void queryClient.invalidateQueries({ queryKey: chatKeys.dms(projectId) })
-    })
-    return () => {
-      unsubFrame()
-      unsubReconnect()
-    }
-  }, [projectId, queryClient])
+  useProjectChatRealtime(projectId)
 
   const { data: me } = useMeQuery()
   const { data: project } = useProjectQuery(projectId)
@@ -396,45 +388,25 @@ export function ChatWorkspacePage() {
       )}
 
       {rightPanel.mode === 'members' && membersPanel ? (
-        isXlUp ? (
-          <div className="h-full">{membersPanel}</div>
-        ) : (
-          <Dialog
-            open
-            onOpenChange={(open) => {
-              if (!open) setRightPanel({ mode: 'none' })
-            }}
-          >
-            <DialogContent
-              title="Topic 成员"
-              hideClose
-              className="top-0 right-0 left-auto h-dvh max-h-dvh w-[min(100dvw,320px)] translate-x-0 translate-y-0 overflow-hidden rounded-none border-y-0 border-r-0 p-0 [&>div:first-child]:sr-only"
-            >
-              {membersPanel}
-            </DialogContent>
-          </Dialog>
-        )
+        <ResponsiveSidePanel
+          inline={isXlUp}
+          title="Topic 成员"
+          widthClass="w-[min(100dvw,320px)]"
+          onClose={() => setRightPanel({ mode: 'none' })}
+        >
+          {membersPanel}
+        </ResponsiveSidePanel>
       ) : null}
 
       {rightPanel.mode === 'run' && runPanel ? (
-        isXlUp ? (
-          <div className="h-full">{runPanel}</div>
-        ) : (
-          <Dialog
-            open
-            onOpenChange={(open) => {
-              if (!open) setRightPanel({ mode: 'none' })
-            }}
-          >
-            <DialogContent
-              title="Agent 运行与计划"
-              hideClose
-              className="top-0 right-0 left-auto h-dvh max-h-dvh w-[min(100dvw,340px)] translate-x-0 translate-y-0 overflow-hidden rounded-none border-y-0 border-r-0 p-0 [&>div:first-child]:sr-only"
-            >
-              {runPanel}
-            </DialogContent>
-          </Dialog>
-        )
+        <ResponsiveSidePanel
+          inline={isXlUp}
+          title="Agent 运行与计划"
+          widthClass="w-[min(100dvw,340px)]"
+          onClose={() => setRightPanel({ mode: 'none' })}
+        >
+          {runPanel}
+        </ResponsiveSidePanel>
       ) : null}
     </div>
   )
