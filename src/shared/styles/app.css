@@ -1,5 +1,45 @@
 @import "tailwindcss";
 
+/*
+ * Scope Geist Sans to Latin/symbol ranges so its narrow fullwidth CJK punctuation
+ * glyphs (e.g. U+3002 "。", U+FF0C "，") fall back to Noto Sans SC Variable.
+ */
+@font-face {
+  font-family: "Geist Sans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src:
+    url("@fontsource/geist-sans/files/geist-sans-latin-400-normal.woff2") format("woff2"),
+    url("@fontsource/geist-sans/files/geist-sans-latin-400-normal.woff") format("woff");
+  unicode-range:
+    U+0000-02FF, U+1E00-1EFF, U+2013, U+2020-2025, U+2030-203A, U+2044, U+2070-20CF, U+2100-27FF;
+}
+
+@font-face {
+  font-family: "Geist Sans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src:
+    url("@fontsource/geist-sans/files/geist-sans-latin-500-normal.woff2") format("woff2"),
+    url("@fontsource/geist-sans/files/geist-sans-latin-500-normal.woff") format("woff");
+  unicode-range:
+    U+0000-02FF, U+1E00-1EFF, U+2013, U+2020-2025, U+2030-203A, U+2044, U+2070-20CF, U+2100-27FF;
+}
+
+@font-face {
+  font-family: "Geist Sans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src:
+    url("@fontsource/geist-sans/files/geist-sans-latin-600-normal.woff2") format("woff2"),
+    url("@fontsource/geist-sans/files/geist-sans-latin-600-normal.woff") format("woff");
+  unicode-range:
+    U+0000-02FF, U+1E00-1EFF, U+2013, U+2020-2025, U+2030-203A, U+2044, U+2070-20CF, U+2100-27FF;
+}
+
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
