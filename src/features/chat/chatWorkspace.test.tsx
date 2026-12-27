@@ -656,4 +656,129 @@ describe('ChatWorkspacePage', () => {
     })
     expect(await screen.findByText('你好，这是最近的私聊')).toBeInTheDocument()
   })
+
+  it('aligns own messages right and others/agents left with centered time dividers', async () => {
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      if (url === '/api/v1/me' && method === 'GET') {
+        return jsonResponse({
+          data: {
+            user: { id: 'u1', email: 'alice@q.dev', displayName: 'Alice', avatarUrl: null },
+            projects: [],
+          },
+        })
+      }
+      if (url === '/api/v1/notifications' && method === 'GET') return jsonResponse({ data: [] })
+      if (url.startsWith('/api/v1/projects?') && method === 'GET') {
+        return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
+      }
+      if (url === '/api/v1/projects/p1' && method === 'GET') {
+        return jsonResponse({
+          data: {
+            id: 'p1',
+            name: '核心项目',
+            description: '',
+            role: 'PROJECT_ADMIN',
+            status: 'ACTIVE',
+            memberCount: 2,
+            avatarUrl: null,
+          },
+        })
+      }
+      if (url.startsWith('/api/v1/projects/p1/topics?') && method === 'GET') {
+        return jsonResponse({
+          data: [
+            {
+              id: 't1',
+              projectId: 'p1',
+              title: '默认讨论',
+              defaultTopic: true,
+              pinned: false,
+              memberCount: 3,
+              unreadCount: 0,
+              mentionedUnread: 0,
+            },
+          ],
+          page: { nextCursor: null, hasMore: false },
+        })
+      }
+      if (url.startsWith('/api/v1/projects/p1/direct-messages?') && method === 'GET') {
+        return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
+      }
+      if (url === '/api/v1/projects/p1/topics/t1/members' && method === 'GET') {
+        return jsonResponse({
+          data: [
+            { id: 'u1', displayName: 'Alice', memberType: 'USER', email: 'alice@q.dev' },
+            { id: 'u2', displayName: 'Bob', memberType: 'USER', email: 'bob@q.dev' },
+            { id: 'a1', displayName: 'Qgent', memberType: 'AGENT', description: '默认助手' },
+          ],
+        })
+      }
+      if (url === '/api/v1/projects/p1/topics/t1/read' && method === 'POST') {
+        return jsonResponse({ data: { topicId: 't1', lastReadSequenceNo: 3, unreadCount: 0 } })
+      }
+      if (url.startsWith('/api/v1/projects/p1/topics/t1/messages') && method === 'GET') {
+        return jsonResponse({
+          data: [
+            {
+              id: 'm1',
+              topicId: 't1',
+              sequence: 1,
+              type: 'TEXT',
+              content: { text: '这是我自己发的消息' },
+              senderId: 'u1',
+              senderType: 'USER',
+              senderName: 'Alice',
+              createdAt: '2026-12-27T05:00:00Z',
+            },
+            {
+              id: 'm2',
+              topicId: 't1',
+              sequence: 2,
+              type: 'TEXT',
+              content: { text: '这是队友发的回复' },
+              senderId: 'u2',
+              senderType: 'USER',
+              senderName: 'Bob',
+              createdAt: '2026-12-27T05:01:00Z',
+            },
+            {
+              id: 'm3',
+              topicId: 't1',
+              sequence: 3,
+              type: 'TEXT',
+              content: { text: '这是 Agent 的总结' },
+              senderId: 'a1',
+              senderType: 'AGENT',
+              senderName: 'Qgent',
+              createdAt: '2026-12-27T05:10:00Z',
+            },
+          ],
+          page: { nextCursor: null, hasMore: false },
+        })
+      }
+      if (url.startsWith('/api/v1/projects/p1/agent-runs?') && method === 'GET') {
+        return jsonResponse({ data: [] })
+      }
+      if (url.startsWith('/api/v1/projects/p1/agent-plans?') && method === 'GET') {
+        return jsonResponse({ data: [] })
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`)
+    })
+
+    renderAppAt('/projects/p1/chat?topicId=t1')
+
+    const ownArticle = (await screen.findByText('这是我自己发的消息')).closest('article')
+    const otherArticle = screen.getByText('这是队友发的回复').closest('article')
+    const agentArticle = screen.getByText('这是 Agent 的总结').closest('article')
+
+    expect(ownArticle).toHaveAttribute('data-align', 'self')
+    expect(otherArticle).toHaveAttribute('data-align', 'other')
+    expect(agentArticle).toHaveAttribute('data-align', 'agent')
+    expect(within(otherArticle as HTMLElement).getByText('Bob')).toBeInTheDocument()
+    expect(within(agentArticle as HTMLElement).getByText('Qgent')).toBeInTheDocument()
+    // First message + >5min gap before m3 produce 2 centered time dividers
+    expect(document.querySelectorAll('time')).toHaveLength(2)
+  })
 })

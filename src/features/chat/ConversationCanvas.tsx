@@ -12,6 +12,7 @@ import {
   useSendMessageMutation,
 } from '@/entities/chat'
 import { type AgentRun, runBucketKey, useAgentRunsStore } from '@/entities/runs'
+import { formatChatDividerTime } from '@/shared/lib/format'
 import { Avatar, Button, Input, Skeleton, Tag } from '@/shared/ui'
 import { MessageComposer } from './MessageComposer'
 import { MessageRow } from './MessageRow'
@@ -19,6 +20,7 @@ import { useConversationSync } from './useConversationSync'
 
 const EMPTY_RUNS_RECORD: Record<string, AgentRun> = {}
 const COMPACT_GAP_MS = 3 * 60 * 1000
+const TIME_DIVIDER_GAP_MS = 5 * 60 * 1000
 
 function isCompactFollowup(prev: ChatMessage | undefined, curr: ChatMessage): boolean {
   if (!prev || curr.replyToId) return false
@@ -33,6 +35,24 @@ function isCompactFollowup(prev: ChatMessage | undefined, curr: ChatMessage): bo
   const currMs = new Date(curr.createdAt).getTime()
   if (Number.isNaN(prevMs) || Number.isNaN(currMs)) return false
   return currMs - prevMs >= 0 && currMs - prevMs <= COMPACT_GAP_MS
+}
+
+function shouldShowTimeDivider(prev: ChatMessage | undefined, curr: ChatMessage): boolean {
+  const currDate = new Date(curr.createdAt)
+  const currMs = currDate.getTime()
+  if (Number.isNaN(currMs)) return false
+  if (!prev) return true
+  const prevDate = new Date(prev.createdAt)
+  const prevMs = prevDate.getTime()
+  if (Number.isNaN(prevMs)) return true
+  if (
+    prevDate.getFullYear() !== currDate.getFullYear() ||
+    prevDate.getMonth() !== currDate.getMonth() ||
+    prevDate.getDate() !== currDate.getDate()
+  ) {
+    return true
+  }
+  return currMs - prevMs >= TIME_DIVIDER_GAP_MS
 }
 
 function ConversationHeaderRunsButton({
@@ -78,6 +98,7 @@ export interface ConversationCanvasProps {
   members: ChatMember[]
   archived: boolean
   currentUserId?: string | null
+  currentUserAvatarUrl?: string | null
   isProjectAdmin?: boolean
   selectedRunId?: string | null
   stoppingRunIds: ReadonlySet<string>
@@ -98,6 +119,7 @@ export function ConversationCanvas({
   members,
   archived,
   currentUserId,
+  currentUserAvatarUrl,
   isProjectAdmin,
   selectedRunId,
   stoppingRunIds,
@@ -157,6 +179,31 @@ export function ConversationCanvas({
   )
 
   const messageById = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages])
+
+  const memberAvatarMap = useMemo(() => {
+    const map = new Map<string, string | null>()
+    for (const member of members) {
+      map.set(`${member.memberType}:${member.id}`, member.avatarUrl ?? null)
+    }
+    return map
+  }, [members])
+
+  const resolveAvatarUrl = useCallback(
+    (msg: ChatMessage, isOwn: boolean): string | null | undefined => {
+      if (isOwn) {
+        return (
+          currentUserAvatarUrl ??
+          (msg.senderId ? memberAvatarMap.get(`USER:${msg.senderId}`) : null)
+        )
+      }
+      if (kind === 'dm') {
+        return conversation?.peer.avatarUrl
+      }
+      if (!msg.senderId) return null
+      return memberAvatarMap.get(`${msg.senderType}:${msg.senderId}`)
+    },
+    [currentUserAvatarUrl, kind, conversation?.peer.avatarUrl, memberAvatarMap],
+  )
 
   const handleReply = useCallback((target: ChatMessage) => {
     setReplyTo(target)
@@ -412,19 +459,37 @@ export function ConversationCanvas({
             </p>
           </div>
         ) : (
-          <div className="mx-auto max-w-[840px]">
-            {messages.map((msg, idx) => (
-              <MessageRow
-                key={msg.id}
-                projectId={projectId}
-                conversationId={conversationId}
-                message={msg}
-                replyTarget={msg.replyToId ? messageById.get(msg.replyToId) : undefined}
-                compact={isCompactFollowup(messages[idx - 1], msg)}
-                onReply={handleReply}
-                onSelectRun={onSelectRun}
-              />
-            ))}
+          <div className="mx-auto max-w-[840px] pb-2">
+            {messages.map((msg, idx) => {
+              const prev = messages[idx - 1]
+              const showDivider = shouldShowTimeDivider(prev, msg)
+              const dividerLabel = showDivider ? formatChatDividerTime(msg.createdAt) : ''
+              const isOwn =
+                msg.senderType === 'USER' &&
+                Boolean(currentUserId) &&
+                msg.senderId === currentUserId
+              return (
+                <div key={msg.id}>
+                  {dividerLabel ? (
+                    <div className="pt-3 pb-1 text-center font-mono text-[11px] text-ink-400 tabular-nums">
+                      <time dateTime={msg.createdAt}>{dividerLabel}</time>
+                    </div>
+                  ) : null}
+                  <MessageRow
+                    projectId={projectId}
+                    conversationId={conversationId}
+                    message={msg}
+                    replyTarget={msg.replyToId ? messageById.get(msg.replyToId) : undefined}
+                    isOwn={isOwn}
+                    showSenderName={kind === 'topic' && !isOwn}
+                    avatarUrl={resolveAvatarUrl(msg, isOwn)}
+                    compact={!showDivider && isCompactFollowup(prev, msg)}
+                    onReply={handleReply}
+                    onSelectRun={onSelectRun}
+                  />
+                </div>
+              )
+            })}
             <div ref={bottomRef} />
           </div>
         )}

@@ -77,6 +77,12 @@
   --color-danger-strong: #a82a2a;
   --color-danger-soft: rgba(200, 55, 55, 0.09);
 
+  /* Message bubbles (soft neutral contrast) */
+  --color-bubble-other: #f6f6f7;
+  --color-bubble-agent: #fafafa;
+  --color-bubble-self: #ebebee;
+  --color-bubble-self-border: rgba(10, 10, 10, 0.1);
+
   /* Typography */
   --font-sans:
     "Geist Sans", "Noto Sans SC Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI",
@@ -122,6 +128,12 @@
   --color-danger-fg: #000000;
   --color-danger-strong: #ef4444;
   --color-danger-soft: rgba(248, 113, 113, 0.14);
+
+  /* Message bubbles (soft neutral contrast) */
+  --color-bubble-other: #141414;
+  --color-bubble-agent: #0d0d0d;
+  --color-bubble-self: #262629;
+  --color-bubble-self-border: rgba(255, 255, 255, 0.14);
 
   /* Pure black elevation */
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.6);

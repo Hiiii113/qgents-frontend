@@ -343,6 +343,7 @@ export function ChatWorkspacePage() {
           members={members}
           archived={project?.status === 'ARCHIVED'}
           currentUserId={currentUserId}
+          currentUserAvatarUrl={me?.user.avatarUrl}
           isProjectAdmin={isProjectAdmin}
           selectedRunId={inspectedRun?.runId}
           stoppingRunIds={stoppingRunIds}
