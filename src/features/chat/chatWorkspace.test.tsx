@@ -169,6 +169,7 @@ describe('ChatWorkspacePage', () => {
 
     expect(await screen.findByText('大家好，开始今天的需求评审')).toBeInTheDocument()
     expect((await screen.findAllByText('正在检索仓库 PR')).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByRole('button', { name: /Qgent.*运行中/ })).toBeInTheDocument()
 
     // Stop active run via RunStopBar
     await user.click(screen.getByRole('button', { name: '停止 Qgent 的运行' }))

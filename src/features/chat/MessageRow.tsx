@@ -168,7 +168,7 @@ const MessageTriggeredRuns = memo(function MessageTriggeredRuns({
           <Activity className="h-3 w-3 text-mark" aria-hidden="true" />
           <span>{run.agentName}</span>
           <span className="text-ink-400">·</span>
-          <span className="text-ink-500">{run.activity || RUN_STATUS_LABEL[run.status]}</span>
+          <span className="text-ink-500">{RUN_STATUS_LABEL[run.status]}</span>
         </button>
       ))}
     </div>
