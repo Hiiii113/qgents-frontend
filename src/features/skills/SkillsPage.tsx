@@ -44,13 +44,12 @@ function ProjectSkills({ projectId }: { projectId: string }) {
   const { data: allSkills = [], isLoading, isError, error, refetch } = useSkillsQuery(projectId)
   const skillAction = useSkillActionMutation(projectId)
 
-  const [upload, setUpload] = useState<{ file?: File } | null>(null)
+  const [uploadDialog, setUploadDialog] = useState<{ file?: File } | null>(null)
   const [inspectSkillId, setInspectSkillId] = useState<string | null>(null)
   const [deleteSkill, setDeleteSkill] = useState<Skill | null>(null)
 
   const archived = project?.status === 'ARCHIVED'
   const canManage = Boolean(project) && !archived
-  const visibleStatusFilter = archived ? 'ALL' : statusFilter
 
   const counts = useMemo(() => {
     const map: Record<string, number> = { ALL: allSkills.length }
@@ -61,17 +60,14 @@ function ProjectSkills({ projectId }: { projectId: string }) {
   }, [allSkills])
 
   const skills = useMemo(
-    () =>
-      visibleStatusFilter === 'ALL'
-        ? allSkills
-        : allSkills.filter((s) => s.status === visibleStatusFilter),
-    [allSkills, visibleStatusFilter],
+    () => (statusFilter === 'ALL' ? allSkills : allSkills.filter((s) => s.status === statusFilter)),
+    [allSkills, statusFilter],
   )
 
   function handlePageDrop(event: DragEvent) {
     event.preventDefault()
     const file = event.dataTransfer.files?.[0]
-    if (file && !upload) setUpload({ file })
+    if (file && !uploadDialog) setUploadDialog({ file })
   }
 
   return (
@@ -88,34 +84,30 @@ function ProjectSkills({ projectId }: { projectId: string }) {
           <Button
             variant="primary"
             leadingIcon={<Upload className="h-4 w-4" aria-hidden="true" />}
-            onClick={() => setUpload({})}
+            onClick={() => setUploadDialog({})}
           >
             上传 Skill
           </Button>
         ) : null}
       </div>
 
-      {canManage ? (
-        <div className="mt-5 overflow-x-auto">
-          <Tabs value={statusFilter} onValueChange={setStatusFilter}>
-            <TabsList>
-              {FILTER_TABS.map((tab) => {
-                const count = counts[tab.value] ?? 0
-                return (
-                  <TabsTrigger key={tab.value} value={tab.value}>
-                    <span>{tab.label}</span>
-                    {count > 0 ? (
-                      <span className="font-mono text-[11px] text-ink-400 tabular-nums">
-                        {count}
-                      </span>
-                    ) : null}
-                  </TabsTrigger>
-                )
-              })}
-            </TabsList>
-          </Tabs>
-        </div>
-      ) : null}
+      <div className="mt-5 overflow-x-auto">
+        <Tabs value={statusFilter} onValueChange={setStatusFilter}>
+          <TabsList>
+            {FILTER_TABS.map((tab) => {
+              const count = counts[tab.value] ?? 0
+              return (
+                <TabsTrigger key={tab.value} value={tab.value}>
+                  <span>{tab.label}</span>
+                  {count > 0 ? (
+                    <span className="font-mono text-[11px] text-ink-400 tabular-nums">{count}</span>
+                  ) : null}
+                </TabsTrigger>
+              )
+            })}
+          </TabsList>
+        </Tabs>
+      </div>
 
       <div className="mt-5">
         {isLoading ? (
@@ -139,7 +131,7 @@ function ProjectSkills({ projectId }: { projectId: string }) {
             title="暂无 Skill"
             action={
               canManage && statusFilter === 'ALL' ? (
-                <Button variant="secondary" onClick={() => setUpload({})}>
+                <Button variant="secondary" onClick={() => setUploadDialog({})}>
                   选择文件
                 </Button>
               ) : undefined
@@ -214,11 +206,11 @@ function ProjectSkills({ projectId }: { projectId: string }) {
         )}
       </div>
 
-      {canManage && upload ? (
+      {canManage && uploadDialog ? (
         <SkillUploadDialog
           projectId={projectId}
-          initialFile={upload.file}
-          onClose={() => setUpload(null)}
+          initialFile={uploadDialog.file}
+          onClose={() => setUploadDialog(null)}
         />
       ) : null}
 

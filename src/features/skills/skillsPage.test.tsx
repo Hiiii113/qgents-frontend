@@ -23,7 +23,7 @@ function skillSummary(id: string, name: string, status: 'ACTIVE' | 'DISABLED' = 
 
 const fetchMock = vi.fn<typeof fetch>()
 
-function mockProject(
+function renderSkillsPage(
   handleSkills: (url: string, method: string, body: RequestInit['body']) => Response | undefined,
   status: 'ACTIVE' | 'ARCHIVED' = 'ACTIVE',
   role: 'PROJECT_MEMBER' | 'PROJECT_ADMIN' = 'PROJECT_MEMBER',
@@ -106,7 +106,7 @@ describe('SkillsPage external workflow', () => {
     const uploadedFiles: Record<string, FormDataEntryValue>[] = []
     let imported = false
 
-    mockProject((url, method, body) => {
+    renderSkillsPage((url, method, body) => {
       if (url === skillsUrl && method === 'GET') {
         return jsonResponse({ data: imported ? [importedSkill] : [] })
       }
@@ -183,13 +183,123 @@ describe('SkillsPage external workflow', () => {
     expect(await screen.findByRole('heading', { name: importedSkill.name })).toBeInTheDocument()
   })
 
+  it('shows an archive-level preview rejection and disables upload', async () => {
+    const message = '无法读取上传文件或 ZIP 已损坏'
+    renderSkillsPage((url, method) => {
+      if (url === skillsUrl && method === 'GET') return jsonResponse({ data: [] })
+      if (url === `${skillsUrl}/preview` && method === 'POST') {
+        return jsonResponse({ error: { code: 'INVALID_SKILL_ARCHIVE', message } }, 422)
+      }
+    })
+
+    await screen.findByRole('button', { name: '上传 Skill' })
+    fireEvent.drop(screen.getByRole('region', { name: 'Skill 列表' }), {
+      dataTransfer: { files: [new File(['invalid archive'], 'skills.zip')] },
+    })
+
+    const dialog = within(await screen.findByRole('dialog', { name: '上传 Skill' }))
+    expect(await dialog.findByRole('alert')).toHaveTextContent(message)
+    expect(dialog.getByRole('button', { name: '上传' })).toBeDisabled()
+  })
+
+  it('uses the selected filename for an unnamed root Skill in preview', async () => {
+    const message = '必须包含 frontmatter 和非空正文'
+    renderSkillsPage((url, method) => {
+      if (url === skillsUrl && method === 'GET') return jsonResponse({ data: [] })
+      if (url === `${skillsUrl}/preview` && method === 'POST') {
+        return jsonResponse({
+          data: {
+            items: [
+              {
+                sourcePath: '.',
+                name: null,
+                description: null,
+                fileCount: 1,
+                valid: false,
+                errorCode: 'INVALID_SKILL_DOCUMENT',
+                errorMessage: message,
+              },
+            ],
+            validCount: 0,
+            invalidCount: 1,
+          },
+        })
+      }
+    })
+
+    await screen.findByRole('button', { name: '上传 Skill' })
+    fireEvent.drop(screen.getByRole('region', { name: 'Skill 列表' }), {
+      dataTransfer: { files: [new File(['archive'], 'root-skill.zip')] },
+    })
+
+    const dialog = within(await screen.findByRole('dialog', { name: '上传 Skill' }))
+    const row = within(await dialog.findByRole('listitem'))
+    expect(row.getByText('root-skill.zip')).toBeInTheDocument()
+    expect(row.getByText(message)).toBeInTheDocument()
+    expect(row.queryByText('.')).not.toBeInTheDocument()
+    expect(dialog.getByRole('button', { name: '上传' })).toBeDisabled()
+  })
+
+  it('shows a failed root import by name without a path subtitle', async () => {
+    const user = userEvent.setup()
+    const skill = skillSummary('s1', '部署检查')
+    const message = '项目内已存在同名 Skill'
+    renderSkillsPage((url, method) => {
+      if (url === skillsUrl && method === 'GET') return jsonResponse({ data: [] })
+      if (url === `${skillsUrl}/preview` && method === 'POST') {
+        return jsonResponse({
+          data: {
+            items: [
+              {
+                sourcePath: '.',
+                name: skill.name,
+                description: skill.description,
+                fileCount: 1,
+                valid: true,
+                errorCode: null,
+                errorMessage: null,
+              },
+            ],
+            validCount: 1,
+            invalidCount: 0,
+          },
+        })
+      }
+      if (url === skillsUrl && method === 'POST') {
+        return jsonResponse({
+          data: {
+            succeeded: [],
+            failed: [{ sourcePath: '.', name: skill.name, code: 'SKILL_NAME_CONFLICT', message }],
+            succeededCount: 0,
+            failedCount: 1,
+          },
+        })
+      }
+    })
+
+    await screen.findByRole('button', { name: '上传 Skill' })
+    fireEvent.drop(screen.getByRole('region', { name: 'Skill 列表' }), {
+      dataTransfer: { files: [new File(['skill'], 'SKILL.md')] },
+    })
+
+    const dialog = within(await screen.findByRole('dialog', { name: '上传 Skill' }))
+    expect(await dialog.findByText(skill.description)).toBeInTheDocument()
+    await user.click(dialog.getByRole('button', { name: '上传' }))
+
+    expect(await dialog.findByText('成功 0 个，失败 1 个')).toBeInTheDocument()
+    const row = within(dialog.getByRole('listitem'))
+    expect(row.getByText(skill.name)).toBeInTheDocument()
+    expect(row.getByText(message)).toBeInTheDocument()
+    expect(row.queryByText('.')).not.toBeInTheDocument()
+  })
+
   it('lets a member filter, enable, disable and confirm deletion of a Skill', async () => {
     const user = userEvent.setup()
     let deployment = skillSummary('s1', '部署检查', 'DISABLED')
     const review = skillSummary('s2', '代码评审')
     let deleted = false
 
-    mockProject((url, method) => {
+    renderSkillsPage((url, method) => {
       if (url === skillsUrl && method === 'GET') {
         return jsonResponse({ data: deleted ? [review] : [deployment, review] })
       }
@@ -253,7 +363,7 @@ describe('SkillsPage external workflow', () => {
     const content = '---\nname: 部署检查\ndescription: 上线前核对清单\n---\n\n## 部署步骤'
     const requestedPaths: string[] = []
 
-    mockProject(
+    renderSkillsPage(
       (url, method) => {
         if (url === skillsUrl && method === 'GET') return jsonResponse({ data: [skill] })
         if (url === `${skillsUrl}/s1` && method === 'GET') {
@@ -315,9 +425,11 @@ describe('SkillsPage external workflow', () => {
   it('keeps an archived project read-only even for an admin', async () => {
     const user = userEvent.setup()
     const skill = skillSummary('s1', '部署检查', 'DISABLED')
-    mockProject(
+    const activeSkill = skillSummary('s2', '代码评审')
+    renderSkillsPage(
       (url, method) => {
-        if (url === skillsUrl && method === 'GET') return jsonResponse({ data: [skill] })
+        if (url === skillsUrl && method === 'GET')
+          return jsonResponse({ data: [skill, activeSkill] })
         if (url === `${skillsUrl}/s1` && method === 'GET') {
           return jsonResponse({
             data: {
@@ -333,14 +445,23 @@ describe('SkillsPage external workflow', () => {
     )
 
     expect(await screen.findByRole('heading', { name: '部署检查' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '查看' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^(上传 Skill|启用|停用|删除|编辑)$/ })).toBeNull()
-    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /全部/ })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('heading', { name: activeSkill.name })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /^(上传 Skill|选择文件|启用|停用|删除|编辑)$/ }),
+    ).not.toBeInTheDocument()
     fireEvent.drop(screen.getByRole('region', { name: 'Skill 列表' }), {
       dataTransfer: { files: [new File(['# Skill'], 'SKILL.md')] },
     })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(fetchMock.mock.calls.some(([url]) => url === `${skillsUrl}/preview`)).toBe(false)
+
+    await user.click(screen.getByRole('tab', { name: /启用中/ }))
+    expect(screen.queryByRole('heading', { name: skill.name })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: activeSkill.name })).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /已停用/ }))
+    expect(screen.queryByRole('heading', { name: activeSkill.name })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: skill.name })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '查看' }))
     const dialog = within(await screen.findByRole('dialog', { name: 'Skill 详情' }))
@@ -367,7 +488,7 @@ describe('SkillsPage external workflow', () => {
     const skill = skillSummary('s1', '部署检查')
     let deleted = false
 
-    mockProject((url, method) => {
+    renderSkillsPage((url, method) => {
       if (url === skillsUrl && method === 'GET')
         return jsonResponse({ data: deleted ? [] : [skill] })
       if (url === `${skillsUrl}/s1` && method === 'GET') {
@@ -390,7 +511,14 @@ describe('SkillsPage external workflow', () => {
           type: 'skill.deleted',
           scope: 'project',
           projectId: 'p1',
-          payload: { skillId: 's1' },
+          resourceId: 's1',
+          payload: {
+            projectId: 'p1',
+            resourceType: 'SKILL',
+            resourceId: 's1',
+            eventVersion: 1,
+            updatedAt: '2026-12-28T00:00:00Z',
+          },
         }),
       }),
     )

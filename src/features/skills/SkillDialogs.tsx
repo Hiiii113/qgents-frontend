@@ -21,6 +21,39 @@ import { cn } from '@/shared/lib/cn'
 import { formatBytes } from '@/shared/lib/format'
 import { Button, Dialog, DialogContent, Markdown } from '@/shared/ui'
 
+const ENTRYPOINT = 'SKILL.md'
+
+function SkillImportList({
+  items,
+  fallbackName,
+}: {
+  items: {
+    sourcePath: string
+    name: string | null
+    valid: boolean
+    description?: string | null
+    errorMessage?: string | null
+  }[]
+  fallbackName: string
+}) {
+  return (
+    <ul className="max-h-60 divide-y divide-line overflow-auto rounded-[8px] border border-line">
+      {items.map((item) => {
+        const sourcePath = item.sourcePath === '.' ? undefined : item.sourcePath
+        const subtitle = item.valid ? item.description : item.name && sourcePath
+
+        return (
+          <li key={item.sourcePath} className="break-all px-3 py-2 text-[13px]">
+            <p className="font-medium text-ink-900">{item.name || sourcePath || fallbackName}</p>
+            {subtitle ? <p className="text-ink-500">{subtitle}</p> : null}
+            {item.errorMessage ? <p className="text-danger">{item.errorMessage}</p> : null}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 export function SkillUploadDialog({
   projectId,
   initialFile,
@@ -33,6 +66,7 @@ export function SkillUploadDialog({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const [selectedFile, setSelectedFile] = useState<File | null>(initialFile ?? null)
+  const fallbackName = selectedFile?.name || ENTRYPOINT
   const [previewState, setPreviewState] = useState<
     { file: File } & ({ data: SkillImportPreview; error?: never } | { data?: never; error: string })
   >()
@@ -92,15 +126,15 @@ export function SkillUploadDialog({
               成功 {create.data.succeededCount} 个，失败 {create.data.failedCount} 个
             </p>
             {create.data.failed.length ? (
-              <ul className="max-h-60 divide-y divide-line overflow-auto rounded-[8px] border border-line">
-                {create.data.failed.map((item) => (
-                  <li key={item.sourcePath} className="break-all px-3 py-2 text-[13px]">
-                    <p className="font-medium text-ink-900">{item.name || item.sourcePath}</p>
-                    {item.name ? <p className="text-ink-500">{item.sourcePath}</p> : null}
-                    <p className="text-danger">{item.message}</p>
-                  </li>
-                ))}
-              </ul>
+              <SkillImportList
+                items={create.data.failed.map(({ sourcePath, name, message }) => ({
+                  sourcePath,
+                  name,
+                  valid: false,
+                  errorMessage: message,
+                }))}
+                fallbackName={fallbackName}
+              />
             ) : null}
             <div className="flex justify-end">
               <Button variant="primary" onClick={onClose}>
@@ -177,21 +211,7 @@ export function SkillUploadDialog({
                 <p role="status" className="text-[13px] font-medium text-ink-700">
                   可导入 {preview.validCount} 个，无法导入 {preview.invalidCount} 个
                 </p>
-                <ul className="max-h-60 divide-y divide-line overflow-auto rounded-[8px] border border-line">
-                  {preview.items.map((item) => (
-                    <li key={item.sourcePath} className="break-all px-3 py-2 text-[13px]">
-                      <p className="font-medium text-ink-900">{item.name || item.sourcePath}</p>
-                      {item.valid ? (
-                        <p className="text-ink-500">{item.description}</p>
-                      ) : (
-                        <>
-                          {item.name ? <p className="text-ink-500">{item.sourcePath}</p> : null}
-                          <p className="text-danger">{item.errorMessage}</p>
-                        </>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+                <SkillImportList items={preview.items} fallbackName={fallbackName} />
               </div>
             ) : null}
 
@@ -220,7 +240,6 @@ export function SkillUploadDialog({
 }
 
 const FRONTMATTER_RE = /^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/
-const ENTRYPOINT = 'SKILL.md'
 
 function stripSkillFrontmatter(content: string): string {
   const match = FRONTMATTER_RE.exec(content)
