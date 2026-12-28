@@ -7,130 +7,220 @@ import {
   useRef,
   useState,
 } from 'react'
-import { toast } from 'sonner'
-import type { Skill } from '@/entities/skill'
+import {
+  type Skill,
+  type SkillImportPreview,
+  skillApi,
+  useCreateSkillMutation,
+  useDeleteSkillMutation,
+  useSkillDetailQuery,
+  useSkillFileQuery,
+} from '@/entities/skill'
+import { getErrorMessage } from '@/shared/api/http'
 import { cn } from '@/shared/lib/cn'
 import { formatBytes } from '@/shared/lib/format'
-import { Button, Dialog, DialogContent, Field, Markdown, Textarea } from '@/shared/ui'
+import { Button, Dialog, DialogContent, Markdown } from '@/shared/ui'
 
 export function SkillUploadDialog({
-  open,
-  pending,
-  selectedFile,
-  previewName,
-  onOpenChange,
-  onPickFile,
-  onClearFile,
-  onUpload,
+  projectId,
+  initialFile,
+  onClose,
 }: {
-  open: boolean
-  pending: boolean
-  selectedFile: File | null
-  previewName: string
-  onOpenChange: (open: boolean) => void
-  onPickFile: (file: File) => void
-  onClearFile: () => void
-  onUpload: (input: { file: File }) => Promise<void>
+  projectId: string
+  initialFile?: File
+  onClose: () => void
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
+  const [selectedFile, setSelectedFile] = useState<File | null>(initialFile ?? null)
+  const [previewState, setPreviewState] = useState<
+    { file: File } & ({ data: SkillImportPreview; error?: never } | { data?: never; error: string })
+  >()
+  const preview = previewState?.file === selectedFile ? previewState?.data : undefined
+  const previewError = previewState?.file === selectedFile ? previewState?.error : undefined
+  const create = useCreateSkillMutation(projectId)
+
+  useEffect(() => {
+    if (!selectedFile) return
+    const controller = new AbortController()
+    void skillApi.preview(projectId, selectedFile, controller.signal).then(
+      (data) => {
+        if (!controller.signal.aborted) setPreviewState({ file: selectedFile, data })
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) {
+          setPreviewState({ file: selectedFile, error: getErrorMessage(error, '预览 Skill 失败') })
+        }
+      },
+    )
+    return () => controller.abort()
+  }, [projectId, selectedFile])
+
+  function selectFile(file: File | null) {
+    setPreviewState(undefined)
+    create.reset()
+    setSelectedFile(file)
+  }
 
   function handleFileInputChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     event.target.value = ''
-    if (file) onPickFile(file)
+    if (file) selectFile(file)
   }
 
   function handleDrop(event: DragEvent) {
     event.preventDefault()
+    event.stopPropagation()
     setDragging(false)
     const file = event.dataTransfer.files?.[0]
-    if (file) onPickFile(file)
+    if (file) selectFile(file)
   }
 
-  async function handleSubmit(event: FormEvent) {
+  function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    if (!selectedFile) {
-      toast.error('请先选择 SKILL.md 文件')
-      return
+    if (selectedFile && preview && preview.validCount > 0 && !create.isPending && !create.data) {
+      create.mutate({ file: selectedFile })
     }
-    await onUpload({ file: selectedFile })
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="上传 Skill">
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".md,text/markdown"
-            className="hidden"
-            onChange={handleFileInputChange}
-          />
+    <Dialog open onOpenChange={(open) => !open && !create.isPending && onClose()}>
+      <DialogContent title="上传 Skill" hideClose={create.isPending}>
+        {create.data ? (
+          <div className="space-y-4">
+            <p role="status" className="text-[14px] font-medium text-ink-900">
+              成功 {create.data.succeededCount} 个，失败 {create.data.failedCount} 个
+            </p>
+            {create.data.failed.length ? (
+              <ul className="max-h-60 divide-y divide-line overflow-auto rounded-[8px] border border-line">
+                {create.data.failed.map((item) => (
+                  <li key={item.sourcePath} className="break-all px-3 py-2 text-[13px]">
+                    <p className="font-medium text-ink-900">{item.name || item.sourcePath}</p>
+                    {item.name ? <p className="text-ink-500">{item.sourcePath}</p> : null}
+                    <p className="text-danger">{item.message}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <div className="flex justify-end">
+              <Button variant="primary" onClick={onClose}>
+                完成
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".md,.zip"
+              aria-label="选择 Skill 文件"
+              className="hidden"
+              onChange={handleFileInputChange}
+            />
 
-          {selectedFile ? (
-            <div className="flex items-center justify-between gap-3 rounded-[10px] border border-mark-line bg-mark-soft/40 px-3.5 py-3">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <FileText className="h-4 w-4 shrink-0 text-mark" aria-hidden="true" />
-                <div className="min-w-0">
-                  <p className="truncate text-[13px] font-medium text-ink-900">
-                    {previewName || selectedFile.name}
-                  </p>
-                  <p className="font-mono text-[11px] text-ink-400">
-                    {selectedFile.name} · {formatBytes(selectedFile.size)}
-                  </p>
+            {selectedFile ? (
+              <div className="flex items-center justify-between gap-3 rounded-[10px] border border-mark-line bg-mark-soft/40 px-3.5 py-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <FileText className="h-4 w-4 shrink-0 text-mark" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-medium text-ink-900">
+                      {selectedFile.name}
+                    </p>
+                    <p className="font-mono text-[11px] text-ink-400">
+                      {formatBytes(selectedFile.size)}
+                    </p>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  aria-label="移除文件"
+                  onClick={() => selectFile(null)}
+                  disabled={create.isPending}
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-ink-400 hover:bg-surface hover:text-ink-900"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
               </div>
+            ) : (
               <button
                 type="button"
-                aria-label="移除文件"
-                onClick={onClearFile}
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-ink-400 hover:bg-surface hover:text-ink-900"
+                onClick={() => fileInputRef.current?.click()}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setDragging(true)
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={handleDrop}
+                className={cn(
+                  'flex w-full flex-col items-center justify-center gap-1.5 rounded-[10px] border border-dashed px-4 py-8 text-center transition-colors',
+                  dragging
+                    ? 'border-mark bg-mark-soft/50 text-mark-strong'
+                    : 'border-line-strong bg-surface-soft/60 text-ink-500 hover:border-mark hover:text-ink-900',
+                )}
               >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <Upload className="h-5 w-5 text-ink-400" aria-hidden="true" />
+                <span className="text-[13px] font-medium text-ink-900">
+                  点击选择或拖放 SKILL.md 或 .zip
+                </span>
               </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              onDragOver={(e) => {
-                e.preventDefault()
-                setDragging(true)
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={handleDrop}
-              className={cn(
-                'flex w-full flex-col items-center justify-center gap-1.5 rounded-[10px] border border-dashed px-4 py-8 text-center transition-colors',
-                dragging
-                  ? 'border-mark bg-mark-soft/50 text-mark-strong'
-                  : 'border-line-strong bg-surface-soft/60 text-ink-500 hover:border-mark hover:text-ink-900',
-              )}
-            >
-              <Upload className="h-5 w-5 text-ink-400" aria-hidden="true" />
-              <span className="text-[13px] font-medium text-ink-900">
-                点击或拖拽 SKILL.md 到此处
-              </span>
-              <span className="text-[12px] text-ink-400">.md</span>
-            </button>
-          )}
+            )}
 
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="secondary" onClick={() => onOpenChange(false)}>
-              取消
-            </Button>
-            <Button type="submit" variant="primary" disabled={!selectedFile || pending}>
-              {pending ? '上传中…' : '上传'}
-            </Button>
-          </div>
-        </form>
+            {selectedFile && !preview && !previewError ? (
+              <p role="status" className="text-[13px] text-ink-500">
+                正在预览…
+              </p>
+            ) : null}
+
+            {preview ? (
+              <div className="space-y-2">
+                <p role="status" className="text-[13px] font-medium text-ink-700">
+                  可导入 {preview.validCount} 个，无法导入 {preview.invalidCount} 个
+                </p>
+                <ul className="max-h-60 divide-y divide-line overflow-auto rounded-[8px] border border-line">
+                  {preview.items.map((item) => (
+                    <li key={item.sourcePath} className="break-all px-3 py-2 text-[13px]">
+                      <p className="font-medium text-ink-900">{item.name || item.sourcePath}</p>
+                      {item.valid ? (
+                        <p className="text-ink-500">{item.description}</p>
+                      ) : (
+                        <>
+                          {item.name ? <p className="text-ink-500">{item.sourcePath}</p> : null}
+                          <p className="text-danger">{item.errorMessage}</p>
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {previewError || create.isError ? (
+              <p role="alert" className="text-[13px] text-danger">
+                {previewError ?? getErrorMessage(create.error, '上传 Skill 失败')}
+              </p>
+            ) : null}
+            <div className="flex justify-end gap-2 pt-1">
+              <Button variant="secondary" onClick={onClose} disabled={create.isPending}>
+                取消
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!preview?.validCount || create.isPending}
+              >
+                {create.isPending ? '上传中…' : '上传'}
+              </Button>
+            </div>
+          </form>
+        )}
       </DialogContent>
     </Dialog>
   )
 }
 
 const FRONTMATTER_RE = /^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/
+const ENTRYPOINT = 'SKILL.md'
 
 function stripSkillFrontmatter(content: string): string {
   const match = FRONTMATTER_RE.exec(content)
@@ -139,105 +229,170 @@ function stripSkillFrontmatter(content: string): string {
 }
 
 export function SkillInspectDialog({
-  skill,
+  projectId,
+  skillId,
   onClose,
 }: {
-  skill: Skill | null
+  projectId: string
+  skillId: string
   onClose: () => void
 }) {
-  const body = stripSkillFrontmatter(skill?.content ?? '')
+  const detail = useSkillDetailQuery(projectId, skillId)
+  const [path, setPath] = useState(ENTRYPOINT)
+  const skill = detail.data
+  const multipleFiles = (skill?.files.length ?? 0) > 1
+  const activePath = skill?.files.some((file) => file.path === path) ? path : ENTRYPOINT
 
   return (
-    <Dialog open={Boolean(skill)} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         title="Skill 详情"
-        className="max-h-[82vh] w-[min(92vw,720px)] overflow-y-auto"
+        className={cn(
+          'max-h-[82vh] overflow-y-auto',
+          multipleFiles ? 'w-[min(92vw,880px)]' : 'w-[min(92vw,720px)]',
+        )}
       >
-        <div className="space-y-4">
-          <dl className="space-y-2 rounded-[8px] border border-line bg-surface-soft px-4 py-3 text-[13.5px]">
-            <div className="grid grid-cols-[52px_minmax(0,1fr)] items-baseline gap-2">
-              <dt className="text-[12px] font-medium text-ink-400">名称</dt>
-              <dd className="min-w-0 break-words font-medium text-ink-900">{skill?.name || '—'}</dd>
-            </div>
-            <div className="grid grid-cols-[52px_minmax(0,1fr)] items-baseline gap-2">
-              <dt className="text-[12px] font-medium text-ink-400">描述</dt>
-              <dd className="min-w-0 break-words font-normal leading-[1.65] text-ink-700">
-                {skill?.description || '暂无描述'}
-              </dd>
-            </div>
-          </dl>
+        {detail.isError ? (
+          <p role="alert" className="text-[13px] text-danger">
+            {getErrorMessage(detail.error, '加载 Skill 详情失败')}
+          </p>
+        ) : !skill ? (
+          <p role="status" className="text-[13px] text-ink-500">
+            正在加载 Skill…
+          </p>
+        ) : (
+          <div className="space-y-4">
+            <dl className="space-y-2 rounded-[8px] border border-line bg-surface-soft px-4 py-3 text-[13.5px]">
+              <div className="grid grid-cols-[52px_minmax(0,1fr)] items-baseline gap-2">
+                <dt className="text-[12px] font-medium text-ink-400">名称</dt>
+                <dd className="min-w-0 break-words font-medium text-ink-900">{skill.name}</dd>
+              </div>
+              <div className="grid grid-cols-[52px_minmax(0,1fr)] items-baseline gap-2">
+                <dt className="text-[12px] font-medium text-ink-400">描述</dt>
+                <dd className="min-w-0 break-words font-normal leading-[1.65] text-ink-700">
+                  {skill.description || '暂无描述'}
+                </dd>
+              </div>
+            </dl>
 
-          <div>
-            <p className="mb-2 text-[12px] font-medium text-ink-400">正文</p>
-            <div className="rounded-[8px] border border-line bg-surface px-4 py-3.5">
-              <Markdown
-                content={body || '无正文内容'}
-                className="text-[14.5px] font-normal leading-[1.75]"
-              />
+            <div
+              className={
+                multipleFiles ? 'grid gap-3 sm:grid-cols-[180px_minmax(0,1fr)]' : undefined
+              }
+            >
+              {multipleFiles ? (
+                <ul
+                  aria-label="Skill 文件"
+                  className="max-h-36 min-w-0 space-y-0.5 overflow-y-auto rounded-[8px] border border-line bg-surface-soft p-1.5 sm:max-h-[50vh]"
+                >
+                  {skill.files.map((file) => (
+                    <li key={file.path}>
+                      <button
+                        type="button"
+                        aria-pressed={activePath === file.path}
+                        onClick={() => setPath(file.path)}
+                        className="w-full break-all rounded-[6px] px-2 py-1.5 text-left font-mono text-[12px] text-ink-700 hover:bg-surface-sunken focus-visible:outline-mark aria-pressed:bg-surface-sunken aria-pressed:text-mark-strong"
+                      >
+                        {file.path}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mb-2 text-[12px] font-medium text-ink-400">正文</p>
+              )}
+              <div className="min-w-0 overflow-auto rounded-[8px] border border-line bg-surface px-4 py-3.5">
+                {multipleFiles && activePath !== ENTRYPOINT ? (
+                  <SkillFilePreview projectId={projectId} skillId={skill.id} path={activePath} />
+                ) : (
+                  <Markdown
+                    content={stripSkillFrontmatter(skill.content) || '无正文内容'}
+                    className="break-words text-[14.5px] font-normal leading-[1.75]"
+                  />
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </DialogContent>
     </Dialog>
   )
 }
 
-export function SkillEditDialog({
-  skill,
-  pending,
-  onClose,
-  onSave,
+function SkillFilePreview({
+  projectId,
+  skillId,
+  path,
 }: {
-  skill: Skill | null
-  pending: boolean
-  onClose: () => void
-  onSave: (skill: Skill, input: { content: string }) => Promise<boolean>
+  projectId: string
+  skillId: string
+  path: string
 }) {
-  const [content, setContent] = useState('')
-
-  useEffect(() => {
-    if (skill) {
-      setContent(skill.content ?? '')
-    }
-  }, [skill])
-
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault()
-    if (!skill) return
-    if (!content.trim()) {
-      toast.error('Skill 内容不能为空')
-      return
-    }
-    await onSave(skill, { content })
+  const { data: file, error, isError } = useSkillFileQuery(projectId, skillId, path)
+  if (isError) {
+    return (
+      <p role="alert" className="text-[13px] text-danger">
+        {getErrorMessage(error, '加载文件失败')}
+      </p>
+    )
   }
+  if (!file) {
+    return (
+      <p role="status" className="text-[13px] text-ink-500">
+        正在加载文件…
+      </p>
+    )
+  }
+  if (file.binary) {
+    return (
+      <p className="text-[13px] text-ink-500">
+        二进制文件或超出文本预览限制 · {formatBytes(file.sizeBytes)}
+      </p>
+    )
+  }
+  if (file.path.toLowerCase().endsWith('.md')) {
+    return (
+      <Markdown content={file.content ?? ''} className="break-words text-[14.5px] leading-[1.75]" />
+    )
+  }
+  return <pre className="overflow-auto font-mono text-[13px] leading-relaxed">{file.content}</pre>
+}
+
+export function SkillDeleteDialog({
+  skill,
+  projectId,
+  onClose,
+}: {
+  skill: Skill
+  projectId: string
+  onClose: () => void
+}) {
+  const remove = useDeleteSkillMutation(projectId)
 
   return (
-    <Dialog open={Boolean(skill)} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !remove.isPending && onClose()}>
       <DialogContent
-        title={`编辑 · ${skill?.name ?? ''}`}
-        className="max-h-[85vh] w-[min(92vw,720px)] overflow-y-auto"
+        title="删除 Skill"
+        description={`删除「${skill.name}」及其全部文件？此操作无法撤销。`}
+        hideClose={remove.isPending}
       >
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-          <Field label="SKILL.md 内容" htmlFor="skill-edit-content">
-            <Textarea
-              id="skill-edit-content"
-              rows={14}
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              className="font-mono text-[13px] leading-[1.6]"
-              required
-            />
-          </Field>
-
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={onClose}>
-              取消
-            </Button>
-            <Button type="submit" variant="primary" disabled={pending}>
-              {pending ? '保存中…' : '保存修改'}
-            </Button>
-          </div>
-        </form>
+        {remove.isError ? (
+          <p role="alert" className="mb-4 text-[13px] text-danger">
+            {getErrorMessage(remove.error, '删除 Skill 失败')}
+          </p>
+        ) : null}
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose} disabled={remove.isPending}>
+            取消
+          </Button>
+          <Button
+            variant="danger"
+            disabled={remove.isPending}
+            onClick={() => remove.mutate(skill.id, { onSuccess: onClose })}
+          >
+            {remove.isPending ? '删除中…' : '确认删除'}
+          </Button>
+        </div>
       </DialogContent>
     </Dialog>
   )
