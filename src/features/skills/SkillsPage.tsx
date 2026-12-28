@@ -1,5 +1,5 @@
 import { useParams } from '@tanstack/react-router'
-import { Archive, Check, Eye, Pencil, Send, Sparkles, Upload, XCircle } from 'lucide-react'
+import { Eye, Pencil, Sparkles, Upload } from 'lucide-react'
 import { type DragEvent, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useMeQuery } from '@/entities/auth'
@@ -24,28 +24,17 @@ import {
   Tag,
   type TagTone,
 } from '@/shared/ui'
-import {
-  SkillEditDialog,
-  SkillInspectDialog,
-  SkillRejectDialog,
-  SkillUploadDialog,
-} from './SkillDialogs'
+import { SkillEditDialog, SkillInspectDialog, SkillUploadDialog } from './SkillDialogs'
 
 const STATUS_META: Record<SkillStatus, { label: string; tone: TagTone }> = {
-  DRAFT: { label: '草稿', tone: 'neutral' },
-  PENDING_REVIEW: { label: '待审核', tone: 'wait' },
-  PUBLISHED: { label: '已发布', tone: 'ok' },
-  REJECTED: { label: '已驳回', tone: 'danger' },
-  ARCHIVED: { label: '已归档', tone: 'neutral' },
+  ACTIVE: { label: '启用中', tone: 'ok' },
+  DISABLED: { label: '已停用', tone: 'neutral' },
 }
 
 const FILTER_TABS = [
   { value: 'ALL', label: '全部' },
-  { value: 'PUBLISHED', label: '已发布' },
-  { value: 'PENDING_REVIEW', label: '待审核' },
-  { value: 'DRAFT', label: '草稿' },
-  { value: 'REJECTED', label: '已驳回' },
-  { value: 'ARCHIVED', label: '已归档' },
+  { value: 'ACTIVE', label: STATUS_META.ACTIVE.label },
+  { value: 'DISABLED', label: STATUS_META.DISABLED.label },
 ] as const
 
 export function SkillsPage() {
@@ -63,7 +52,6 @@ export function SkillsPage() {
   const [previewName, setPreviewName] = useState('')
   const [inspectSkill, setInspectSkill] = useState<Skill | null>(null)
   const [editSkill, setEditSkill] = useState<Skill | null>(null)
-  const [rejectSkill, setRejectSkill] = useState<Skill | null>(null)
 
   const isAdmin = project?.role === 'PROJECT_ADMIN'
   const archived = project?.status === 'ARCHIVED'
@@ -175,6 +163,10 @@ export function SkillsPage() {
           <div className="space-y-3">
             {skills.map((skill) => {
               const meta = STATUS_META[skill.status]
+              const canManage =
+                !archived &&
+                (isAdmin || (currentUserId != null && skill.creator?.id === currentUserId))
+              const active = skill.status === 'ACTIVE'
               return (
                 <article
                   key={skill.id}
@@ -191,11 +183,6 @@ export function SkillsPage() {
                       </div>
                       {skill.description ? (
                         <p className="mt-1 text-[13px] text-ink-500">{skill.description}</p>
-                      ) : null}
-                      {skill.rejectionReason ? (
-                        <p className="mt-1.5 text-[12px] text-danger">
-                          驳回原因：{skill.rejectionReason}
-                        </p>
                       ) : null}
                       {skill.tags && skill.tags.length > 0 ? (
                         <div className="mt-2 flex flex-wrap gap-1.5">
@@ -221,85 +208,34 @@ export function SkillsPage() {
                         查看
                       </Button>
 
-                      {!archived &&
-                      skill.status !== 'ARCHIVED' &&
-                      skill.status !== 'PENDING_REVIEW' &&
-                      (isAdmin || (currentUserId && skill.creator?.id === currentUserId)) ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          leadingIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
-                          onClick={() => setEditSkill(skill)}
-                        >
-                          编辑
-                        </Button>
-                      ) : null}
-
-                      {!archived && (skill.status === 'DRAFT' || skill.status === 'REJECTED') ? (
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          leadingIcon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
-                          onClick={() =>
-                            skillAction.mutate(
-                              { kind: 'submit', skillId: skill.id },
-                              {
-                                onSuccess: () => toast.success('已提交审核'),
-                                onError: (err) => toast.error(getErrorMessage(err)),
-                              },
-                            )
-                          }
-                        >
-                          提交审核
-                        </Button>
-                      ) : null}
-
-                      {!archived && isAdmin && skill.status === 'PENDING_REVIEW' ? (
+                      {canManage ? (
                         <>
                           <Button
-                            variant="primary"
+                            variant="secondary"
                             size="sm"
-                            leadingIcon={<Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                            leadingIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
+                            onClick={() => setEditSkill(skill)}
+                          >
+                            编辑
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={skillAction.isPending}
                             onClick={() =>
                               skillAction.mutate(
-                                { kind: 'approve', skillId: skill.id },
+                                { kind: active ? 'disable' : 'enable', skillId: skill.id },
                                 {
-                                  onSuccess: () => toast.success('已批准发布'),
+                                  onSuccess: () =>
+                                    toast.success(active ? 'Skill 已停用' : 'Skill 已启用'),
                                   onError: (err) => toast.error(getErrorMessage(err)),
                                 },
                               )
                             }
                           >
-                            通过
-                          </Button>
-                          <Button
-                            variant="danger"
-                            size="sm"
-                            leadingIcon={<XCircle className="h-3.5 w-3.5" aria-hidden="true" />}
-                            onClick={() => setRejectSkill(skill)}
-                          >
-                            驳回
+                            {active ? '停用' : '启用'}
                           </Button>
                         </>
-                      ) : null}
-
-                      {!archived && isAdmin && skill.status === 'PUBLISHED' ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          leadingIcon={<Archive className="h-3.5 w-3.5" aria-hidden="true" />}
-                          onClick={() =>
-                            skillAction.mutate(
-                              { kind: 'archive', skillId: skill.id },
-                              {
-                                onSuccess: () => toast.success('已归档'),
-                                onError: (err) => toast.error(getErrorMessage(err)),
-                              },
-                            )
-                          }
-                        >
-                          归档
-                        </Button>
                       ) : null}
                     </div>
                   </div>
@@ -357,23 +293,6 @@ export function SkillsPage() {
             return true
           } catch (err) {
             toast.error(getErrorMessage(err, '更新 Skill 失败'))
-            return false
-          }
-        }}
-      />
-
-      <SkillRejectDialog
-        skill={rejectSkill}
-        pending={skillAction.isPending}
-        onClose={() => setRejectSkill(null)}
-        onReject={async (target, reason) => {
-          try {
-            await skillAction.mutateAsync({ kind: 'reject', skillId: target.id, reason })
-            toast.success('已驳回该 Skill')
-            setRejectSkill(null)
-            return true
-          } catch (err) {
-            toast.error(getErrorMessage(err, '驳回失败'))
             return false
           }
         }}

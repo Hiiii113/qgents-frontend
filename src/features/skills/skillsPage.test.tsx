@@ -12,9 +12,8 @@ interface MockSkill {
   content: string
   tags: string[]
   visibility: 'PRIVATE' | 'PROJECT_SHARED'
-  status: 'DRAFT' | 'PENDING_REVIEW' | 'PUBLISHED' | 'REJECTED' | 'ARCHIVED'
+  status: 'ACTIVE' | 'DISABLED'
   creator: { id: string; displayName: string; avatarUrl: null }
-  rejectionReason: string | null
 }
 
 describe('SkillsPage external workflow', () => {
@@ -31,7 +30,7 @@ describe('SkillsPage external workflow', () => {
     vi.unstubAllGlobals()
   })
 
-  it('uploads, edits (retaining draft on failure), submits for review, rejects, and approves a Skill', async () => {
+  it('uploads an active Skill, retries an edit on a disabled Skill, and toggles its status', async () => {
     const user = userEvent.setup()
     let failNextPatch = true
     let skills: MockSkill[] = [
@@ -43,9 +42,8 @@ describe('SkillsPage external workflow', () => {
         content: '# 部署检查\n- 检查环境变量',
         tags: ['deploy'],
         visibility: 'PROJECT_SHARED',
-        status: 'REJECTED',
+        status: 'DISABLED',
         creator: { id: 'u1', displayName: 'Alice', avatarUrl: null },
-        rejectionReason: '请补充回滚步骤',
       },
     ]
 
@@ -97,9 +95,8 @@ describe('SkillsPage external workflow', () => {
           content: '# 代码评审规范\n先看测试再看实现',
           tags,
           visibility: 'PROJECT_SHARED',
-          status: 'DRAFT',
+          status: 'ACTIVE',
           creator: { id: 'u1', displayName: 'Alice', avatarUrl: null },
-          rejectionReason: null,
         }
         skills = [created, ...skills]
         return jsonResponse({ data: created }, 201)
@@ -115,21 +112,12 @@ describe('SkillsPage external workflow', () => {
         )
         return jsonResponse({ data: skills.find((s) => s.id === 's1') })
       }
-      if (url === '/api/v1/projects/p1/skills/s1/submit-review' && method === 'POST') {
-        skills = skills.map((s) =>
-          s.id === 's1' ? { ...s, status: 'PENDING_REVIEW', rejectionReason: null } : s,
-        )
+      if (url === '/api/v1/projects/p1/skills/s1/enable' && method === 'POST') {
+        skills = skills.map((s) => (s.id === 's1' ? { ...s, status: 'ACTIVE' } : s))
         return jsonResponse({ data: skills.find((s) => s.id === 's1') })
       }
-      if (url === '/api/v1/projects/p1/skills/s1/reject' && method === 'POST') {
-        const body = JSON.parse(String(init?.body)) as { reason: string }
-        skills = skills.map((s) =>
-          s.id === 's1' ? { ...s, status: 'REJECTED', rejectionReason: body.reason } : s,
-        )
-        return jsonResponse({ data: skills.find((s) => s.id === 's1') })
-      }
-      if (url === '/api/v1/projects/p1/skills/s1/approve' && method === 'POST') {
-        skills = skills.map((s) => (s.id === 's1' ? { ...s, status: 'PUBLISHED' } : s))
+      if (url === '/api/v1/projects/p1/skills/s1/disable' && method === 'POST') {
+        skills = skills.map((s) => (s.id === 's1' ? { ...s, status: 'DISABLED' } : s))
         return jsonResponse({ data: skills.find((s) => s.id === 's1') })
       }
 
@@ -139,7 +127,7 @@ describe('SkillsPage external workflow', () => {
     renderAppAt('/projects/p1/skills')
 
     expect(await screen.findByText('部署检查')).toBeInTheDocument()
-    expect(screen.getByText(/请补充回滚步骤/)).toBeInTheDocument()
+    expect(screen.getByText('已停用', { selector: 'article span' })).toBeInTheDocument()
 
     // 1. Upload a new Skill
     await user.click(screen.getByRole('button', { name: '上传 Skill' }))
@@ -155,7 +143,7 @@ describe('SkillsPage external workflow', () => {
     expect(await screen.findByText('代码评审规范')).toBeInTheDocument()
     expect(screen.getByText('#review')).toBeInTheDocument()
 
-    // 2. Edit rejected Skill — first save fails and must preserve edits + keep dialog open
+    // 2. Edit disabled Skill — first save fails and must preserve edits + keep dialog open
     const deployCard = screen.getByText('部署检查').closest('article') as HTMLElement
     await user.click(within(deployCard).getByRole('button', { name: '编辑' }))
     const editDialog = await screen.findByRole('dialog')
@@ -178,18 +166,16 @@ describe('SkillsPage external workflow', () => {
     expect(await screen.findByText(/确认回滚脚本/)).toBeInTheDocument()
     await user.keyboard('{Escape}')
 
-    // 3. Submit for review -> Pending -> Reject -> Resubmit -> Approve -> Published
-    await user.click(within(deployCard).getByRole('button', { name: '提交审核' }))
-    expect(await within(deployCard).findByRole('button', { name: '通过' })).toBeInTheDocument()
+    await user.click(within(deployCard).getByRole('button', { name: '启用' }))
+    expect(await within(deployCard).findByText('启用中')).toBeInTheDocument()
+    await user.click(within(deployCard).getByRole('button', { name: '停用' }))
+    expect(await within(deployCard).findByText('已停用')).toBeInTheDocument()
 
-    await user.click(within(deployCard).getByRole('button', { name: '驳回' }))
-    const rejectDialog = await screen.findByRole('dialog')
-    await user.type(within(rejectDialog).getByLabelText('驳回原因'), '还需补充灰度比例')
-    await user.click(within(rejectDialog).getByRole('button', { name: '确认驳回' }))
-    expect(await screen.findByText(/还需补充灰度比例/)).toBeInTheDocument()
-
-    await user.click(within(deployCard).getByRole('button', { name: '提交审核' }))
-    await user.click(await within(deployCard).findByRole('button', { name: '通过' }))
-    expect(await within(deployCard).findByText('已发布')).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /启用中/ }))
+    expect(screen.queryByText('部署检查')).not.toBeInTheDocument()
+    expect(screen.getByText('代码评审规范')).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /已停用/ }))
+    expect(screen.getByText('部署检查')).toBeInTheDocument()
+    expect(screen.queryByText('代码评审规范')).not.toBeInTheDocument()
   })
 })

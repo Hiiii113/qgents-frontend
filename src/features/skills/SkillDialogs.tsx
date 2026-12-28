@@ -229,12 +229,6 @@ export function SkillEditDialog({
         className="max-h-[85vh] w-[min(92vw,720px)] overflow-y-auto"
       >
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-          {skill?.rejectionReason ? (
-            <div className="rounded-[8px] border border-danger/25 bg-danger-soft px-3 py-2 text-[12px] text-danger">
-              驳回原因：{skill.rejectionReason}
-            </div>
-          ) : null}
-
           <Field label="SKILL.md 内容" htmlFor="skill-edit-content">
             <Textarea
               id="skill-edit-content"
@@ -261,63 +255,6 @@ export function SkillEditDialog({
             </Button>
             <Button type="submit" variant="primary" disabled={pending}>
               {pending ? '保存中…' : '保存修改'}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-export function SkillRejectDialog({
-  skill,
-  pending,
-  onClose,
-  onReject,
-}: {
-  skill: Skill | null
-  pending: boolean
-  onClose: () => void
-  onReject: (skill: Skill, reason: string) => Promise<boolean>
-}) {
-  const [reason, setReason] = useState('')
-
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault()
-    if (!skill || !reason.trim()) return
-    const ok = await onReject(skill, reason.trim())
-    if (ok) {
-      setReason('')
-    }
-  }
-
-  return (
-    <Dialog
-      open={Boolean(skill)}
-      onOpenChange={(open) => {
-        if (!open) {
-          setReason('')
-          onClose()
-        }
-      }}
-    >
-      <DialogContent title={`驳回 · ${skill?.name ?? ''}`}>
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-          <Field label="驳回原因" htmlFor="skill-reject-reason">
-            <Input
-              id="skill-reject-reason"
-              placeholder="说明需要修改的地方"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              required
-            />
-          </Field>
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={onClose}>
-              取消
-            </Button>
-            <Button type="submit" variant="danger" disabled={pending}>
-              确认驳回
             </Button>
           </div>
         </form>

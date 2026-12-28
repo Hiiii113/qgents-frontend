@@ -2,13 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { apiRequest, withQuery } from '@/shared/api/http'
 
-export const skillStatusSchema = z.enum([
-  'DRAFT',
-  'PENDING_REVIEW',
-  'PUBLISHED',
-  'REJECTED',
-  'ARCHIVED',
-])
+export const skillStatusSchema = z.enum(['ACTIVE', 'DISABLED'])
 export const skillVisibilitySchema = z.enum(['PRIVATE', 'PROJECT_SHARED'])
 
 const userSummarySchema = z.object({
@@ -27,9 +21,6 @@ export const skillSchema = z.object({
   visibility: skillVisibilitySchema.optional().default('PROJECT_SHARED'),
   status: skillStatusSchema,
   creator: userSummarySchema.nullable().optional(),
-  reviewer: userSummarySchema.nullable().optional(),
-  rejectionReason: z.string().nullable().optional(),
-  reviewedAt: z.string().nullable().optional(),
   createdAt: z.string().nullable().optional(),
   updatedAt: z.string().nullable().optional(),
 })
@@ -87,33 +78,17 @@ export const skillApi = {
     )
   },
 
-  submitReview(projectId: string, skillId: string) {
+  disable(projectId: string, skillId: string) {
     return apiRequest(
-      `/projects/${encodeURIComponent(projectId)}/skills/${encodeURIComponent(skillId)}/submit-review`,
+      `/projects/${encodeURIComponent(projectId)}/skills/${encodeURIComponent(skillId)}/disable`,
       skillSchema,
       { method: 'POST' },
     )
   },
 
-  approve(projectId: string, skillId: string) {
+  enable(projectId: string, skillId: string) {
     return apiRequest(
-      `/projects/${encodeURIComponent(projectId)}/skills/${encodeURIComponent(skillId)}/approve`,
-      skillSchema,
-      { method: 'POST' },
-    )
-  },
-
-  reject(projectId: string, skillId: string, reason: string) {
-    return apiRequest(
-      `/projects/${encodeURIComponent(projectId)}/skills/${encodeURIComponent(skillId)}/reject`,
-      skillSchema,
-      { method: 'POST', body: { reason } },
-    )
-  },
-
-  archive(projectId: string, skillId: string) {
-    return apiRequest(
-      `/projects/${encodeURIComponent(projectId)}/skills/${encodeURIComponent(skillId)}/archive`,
+      `/projects/${encodeURIComponent(projectId)}/skills/${encodeURIComponent(skillId)}/enable`,
       skillSchema,
       { method: 'POST' },
     )
@@ -150,17 +125,8 @@ export function useUpdateSkillMutation(projectId: string) {
 export function useSkillActionMutation(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (action: {
-      kind: 'submit' | 'approve' | 'reject' | 'archive'
-      skillId: string
-      reason?: string
-    }) => {
-      if (action.kind === 'submit') return skillApi.submitReview(projectId, action.skillId)
-      if (action.kind === 'approve') return skillApi.approve(projectId, action.skillId)
-      if (action.kind === 'reject')
-        return skillApi.reject(projectId, action.skillId, action.reason ?? '')
-      return skillApi.archive(projectId, action.skillId)
-    },
+    mutationFn: ({ kind, skillId }: { kind: 'disable' | 'enable'; skillId: string }) =>
+      skillApi[kind](projectId, skillId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'skills'] })
     },
