@@ -11,7 +11,7 @@ import { toast } from 'sonner'
 import type { Skill, SkillVisibility } from '@/entities/skill'
 import { cn } from '@/shared/lib/cn'
 import { formatBytes } from '@/shared/lib/format'
-import { Button, Dialog, DialogContent, Field, Input, Markdown, Textarea } from '@/shared/ui'
+import { Button, Dialog, DialogContent, Field, Markdown, Textarea } from '@/shared/ui'
 
 export function SkillUploadDialog({
   open,
@@ -30,12 +30,11 @@ export function SkillUploadDialog({
   onOpenChange: (open: boolean) => void
   onPickFile: (file: File) => void
   onClearFile: () => void
-  onUpload: (input: { file: File; visibility: SkillVisibility; tags: string[] }) => Promise<boolean>
+  onUpload: (input: { file: File; visibility: SkillVisibility }) => Promise<void>
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const [visibility, setVisibility] = useState<SkillVisibility>('PROJECT_SHARED')
-  const [tagsText, setTagsText] = useState('')
 
   function handleFileInputChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -56,14 +55,7 @@ export function SkillUploadDialog({
       toast.error('请先选择 SKILL.md 文件')
       return
     }
-    const tags = tagsText
-      .split(/[,，\s]+/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-    const ok = await onUpload({ file: selectedFile, visibility, tags })
-    if (ok) {
-      setTagsText('')
-    }
+    await onUpload({ file: selectedFile, visibility })
   }
 
   return (
@@ -145,15 +137,6 @@ export function SkillUploadDialog({
             </div>
           </Field>
 
-          <Field label="标签" htmlFor="skill-tags">
-            <Input
-              id="skill-tags"
-              placeholder="review, deploy（可选）"
-              value={tagsText}
-              onChange={(e) => setTagsText(e.target.value)}
-            />
-          </Field>
-
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="secondary" onClick={() => onOpenChange(false)}>
               取消
@@ -196,15 +179,13 @@ export function SkillEditDialog({
   skill: Skill | null
   pending: boolean
   onClose: () => void
-  onSave: (skill: Skill, input: { content: string; tags: string[] }) => Promise<boolean>
+  onSave: (skill: Skill, input: { content: string }) => Promise<boolean>
 }) {
   const [content, setContent] = useState('')
-  const [tagsText, setTagsText] = useState('')
 
   useEffect(() => {
     if (skill) {
       setContent(skill.content ?? '')
-      setTagsText((skill.tags ?? []).join(', '))
     }
   }, [skill])
 
@@ -215,11 +196,7 @@ export function SkillEditDialog({
       toast.error('Skill 内容不能为空')
       return
     }
-    const tags = tagsText
-      .split(/[,，\s]+/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-    await onSave(skill, { content, tags })
+    await onSave(skill, { content })
   }
 
   return (
@@ -237,15 +214,6 @@ export function SkillEditDialog({
               onChange={(e) => setContent(e.target.value)}
               className="font-mono text-[13px] leading-[1.6]"
               required
-            />
-          </Field>
-
-          <Field label="标签" htmlFor="skill-edit-tags">
-            <Input
-              id="skill-edit-tags"
-              placeholder="review, deploy（可选）"
-              value={tagsText}
-              onChange={(e) => setTagsText(e.target.value)}
             />
           </Field>
 

@@ -184,18 +184,6 @@ export function SkillsPage() {
                       {skill.description ? (
                         <p className="mt-1 text-[13px] text-ink-500">{skill.description}</p>
                       ) : null}
-                      {skill.tags && skill.tags.length > 0 ? (
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          {skill.tags.map((tag) => (
-                            <span
-                              key={tag}
-                              className="rounded-[5px] bg-surface-soft px-2 py-0.5 font-mono text-[11px] text-ink-500"
-                            >
-                              #{tag}
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -264,10 +252,8 @@ export function SkillsPage() {
             setUploadOpen(false)
             setSelectedFile(null)
             setPreviewName('')
-            return true
           } catch (err) {
             toast.error(getErrorMessage(err, '上传 Skill 失败'))
-            return false
           }
         }}
       />
@@ -283,7 +269,6 @@ export function SkillsPage() {
             const updated = await updateSkill.mutateAsync({
               skillId: target.id,
               content: input.content,
-              tags: input.tags,
             })
             if (inspectSkill?.id === updated.id) {
               setInspectSkill(updated)

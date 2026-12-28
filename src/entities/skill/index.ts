@@ -17,7 +17,6 @@ export const skillSchema = z.object({
   name: z.string(),
   description: z.string().nullable().optional().default(''),
   content: z.string().nullable().optional().default(''),
-  tags: z.array(z.string()).nullable().optional().default([]),
   visibility: skillVisibilitySchema.optional().default('PROJECT_SHARED'),
   status: skillStatusSchema,
   creator: userSummarySchema.nullable().optional(),
@@ -59,22 +58,21 @@ export const skillApi = {
     )
   },
 
-  create(projectId: string, input: { file: File; visibility: SkillVisibility; tags: string[] }) {
+  create(projectId: string, input: { file: File; visibility: SkillVisibility }) {
     const formData = new FormData()
     formData.append('file', input.file)
     formData.append('visibility', input.visibility)
-    formData.append('tags', JSON.stringify(input.tags))
     return apiRequest(`/projects/${encodeURIComponent(projectId)}/skills`, skillSchema, {
       method: 'POST',
       body: formData,
     })
   },
 
-  update(projectId: string, skillId: string, input: { content?: string; tags?: string[] }) {
+  update(projectId: string, skillId: string, { content }: { content: string }) {
     return apiRequest(
       `/projects/${encodeURIComponent(projectId)}/skills/${encodeURIComponent(skillId)}`,
       skillSchema,
-      { method: 'PATCH', body: input },
+      { method: 'PATCH', body: { content } },
     )
   },
 
@@ -107,15 +105,8 @@ export function useSkillsQuery(projectId: string, status?: string) {
 export function useUpdateSkillMutation(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({
-      skillId,
-      content,
-      tags,
-    }: {
-      skillId: string
-      content?: string
-      tags?: string[]
-    }) => skillApi.update(projectId, skillId, { content, tags }),
+    mutationFn: ({ skillId, content }: { skillId: string; content: string }) =>
+      skillApi.update(projectId, skillId, { content }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'skills'] })
     },
@@ -136,7 +127,7 @@ export function useSkillActionMutation(projectId: string) {
 export function useCreateSkillMutation(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: { file: File; visibility: SkillVisibility; tags: string[] }) =>
+    mutationFn: (input: { file: File; visibility: SkillVisibility }) =>
       skillApi.create(projectId, input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'skills'] })
