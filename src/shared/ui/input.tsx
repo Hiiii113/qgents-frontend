@@ -3,7 +3,7 @@ import type { InputHTMLAttributes, Ref, SelectHTMLAttributes, TextareaHTMLAttrib
 import { cn } from '@/shared/lib/cn'
 
 const baseControl =
-  'w-full rounded-[8px] border border-line-strong bg-surface text-[13px] text-ink-900 placeholder:text-ink-400 transition-colors focus:border-mark focus:outline-none focus:ring-3 focus:ring-mark-soft disabled:cursor-not-allowed disabled:bg-surface-soft disabled:text-ink-400'
+  'w-full rounded-[8px] border border-line-strong bg-surface-elevated text-[13.5px] text-ink-900 placeholder:text-ink-400 focus:border-ink-400 focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-soft disabled:text-ink-400'
 
 export function Input({
   className,

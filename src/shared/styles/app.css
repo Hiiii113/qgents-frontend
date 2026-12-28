@@ -43,45 +43,45 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* Pure neutral light surfaces */
-  --color-surface: #ffffff;
-  --color-surface-soft: #fafafa;
-  --color-surface-rail: #f5f5f5;
-  --color-surface-sunken: #ededed;
+  /* Soft neutral paper light surfaces (clean, low-glare reading palette) */
+  --color-surface: #fbfbfa;
+  --color-surface-soft: #f4f4f2;
+  --color-surface-rail: #efefec;
+  --color-surface-sunken: #e8e8e4;
   --color-surface-elevated: #ffffff;
 
-  /* Pure neutral ink hierarchy */
-  --color-ink-900: #0a0a0a;
-  --color-ink-700: #2e2e2e;
-  --color-ink-500: #525252;
-  --color-ink-400: #6b6b6b;
-  --color-ink-300: #a3a3a3;
+  /* Crisp neutral ink hierarchy (WCAG AA >= 4.5:1 on #fbfbfa) */
+  --color-ink-900: #181818;
+  --color-ink-700: #2b2b2b;
+  --color-ink-500: #636363;
+  --color-ink-400: #787878;
+  --color-ink-300: #a6a6a6;
 
-  /* Architectural hairline borders */
-  --color-line: rgba(10, 10, 10, 0.08);
-  --color-line-strong: rgba(10, 10, 10, 0.16);
+  /* Quiet hairline borders */
+  --color-line: rgba(24, 24, 24, 0.08);
+  --color-line-strong: rgba(24, 24, 24, 0.15);
 
-  /* Monochrome precision accent (no blue tint) */
-  --color-mark: #141414;
-  --color-mark-strong: #000000;
-  --color-mark-soft: rgba(10, 10, 10, 0.06);
-  --color-mark-line: rgba(10, 10, 10, 0.22);
+  /* Calm misty slate-blue accent */
+  --color-mark: #325d88;
+  --color-mark-strong: #23476b;
+  --color-mark-soft: rgba(50, 93, 136, 0.09);
+  --color-mark-line: rgba(50, 93, 136, 0.22);
 
-  /* Semantic tones (reserved strictly for status) */
-  --color-ok: #157a4b;
-  --color-ok-soft: rgba(21, 122, 75, 0.09);
-  --color-wait: #a16207;
-  --color-wait-soft: rgba(161, 98, 7, 0.1);
-  --color-danger: #c83737;
+  /* Semantic tones (muted) */
+  --color-ok: #236b48;
+  --color-ok-soft: rgba(35, 107, 72, 0.09);
+  --color-wait: #9a5d12;
+  --color-wait-soft: rgba(154, 93, 18, 0.1);
+  --color-danger: #b93838;
   --color-danger-fg: #ffffff;
-  --color-danger-strong: #a82a2a;
-  --color-danger-soft: rgba(200, 55, 55, 0.09);
+  --color-danger-strong: #9a2b2b;
+  --color-danger-soft: rgba(185, 56, 56, 0.09);
 
-  /* Message bubbles (soft neutral contrast) */
-  --color-bubble-other: #f6f6f7;
-  --color-bubble-agent: #fafafa;
-  --color-bubble-self: #ebebee;
-  --color-bubble-self-border: rgba(10, 10, 10, 0.1);
+  /* Message bubbles (calm, quiet card contrast) */
+  --color-bubble-other: #f4f4f2;
+  --color-bubble-agent: #ffffff;
+  --color-bubble-self: #efefec;
+  --color-bubble-self-border: rgba(24, 24, 24, 0.09);
 
   /* Typography */
   --font-sans:
@@ -89,55 +89,55 @@
     system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
 
-  /* Elevation */
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
-  --shadow-popover: 0 16px 40px -12px rgba(0, 0, 0, 0.14), 0 4px 12px rgba(0, 0, 0, 0.05);
+  /* Elevation (reserved only for popovers/dialogs) */
+  --shadow-xs: none;
+  --shadow-popover: 0 10px 28px -10px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.05);
 }
 
 :root.dark {
-  /* True pure-black surfaces — zero blue tint */
-  --color-surface: #000000;
-  --color-surface-soft: #0a0a0a;
-  --color-surface-rail: #050505;
-  --color-surface-sunken: #171717;
-  --color-surface-elevated: #111111;
+  /* Crisp matte graphite surfaces (matches #1b1b1b reading canvas, zero glare) */
+  --color-surface: #1b1b1b;
+  --color-surface-soft: #222222;
+  --color-surface-rail: #171717;
+  --color-surface-sunken: #2c2c2c;
+  --color-surface-elevated: #282828;
 
-  /* Pure neutral dark-mode ink hierarchy (WCAG AA >= 4.5:1) */
-  --color-ink-900: #fafafa;
-  --color-ink-700: #d4d4d4;
-  --color-ink-500: #a3a3a3;
-  --color-ink-400: #8a8a8a;
-  --color-ink-300: #525252;
+  /* High-legibility neutral ink hierarchy */
+  --color-ink-900: #f3f3f3;
+  --color-ink-700: #e5e5e5;
+  --color-ink-500: #a6a6a6;
+  --color-ink-400: #858585;
+  --color-ink-300: #575757;
 
-  /* Crisp neutral hairline borders */
-  --color-line: rgba(255, 255, 255, 0.1);
-  --color-line-strong: rgba(255, 255, 255, 0.18);
+  /* Quiet hairline borders */
+  --color-line: rgba(255, 255, 255, 0.08);
+  --color-line-strong: rgba(255, 255, 255, 0.14);
 
-  /* Pure monochrome highlight */
-  --color-mark: #f5f5f5;
-  --color-mark-strong: #ffffff;
-  --color-mark-soft: rgba(255, 255, 255, 0.09);
-  --color-mark-line: rgba(255, 255, 255, 0.26);
+  /* Misty slate-blue accent */
+  --color-mark: #9cc2e2;
+  --color-mark-strong: #b6d4ee;
+  --color-mark-soft: rgba(156, 194, 226, 0.12);
+  --color-mark-line: rgba(156, 194, 226, 0.24);
 
-  /* Semantic tones calibrated for pure black */
-  --color-ok: #34d399;
-  --color-ok-soft: rgba(52, 211, 153, 0.13);
-  --color-wait: #fbbf24;
-  --color-wait-soft: rgba(251, 191, 36, 0.13);
-  --color-danger: #f87171;
-  --color-danger-fg: #000000;
-  --color-danger-strong: #ef4444;
-  --color-danger-soft: rgba(248, 113, 113, 0.14);
+  /* Semantic tones calibrated for graphite */
+  --color-ok: #5bc28e;
+  --color-ok-soft: rgba(91, 194, 142, 0.12);
+  --color-wait: #e0aa4f;
+  --color-wait-soft: rgba(224, 170, 79, 0.12);
+  --color-danger: #e27272;
+  --color-danger-fg: #1b1b1b;
+  --color-danger-strong: #d35b5b;
+  --color-danger-soft: rgba(226, 114, 114, 0.13);
 
-  /* Message bubbles (soft neutral contrast) */
-  --color-bubble-other: #141414;
-  --color-bubble-agent: #0d0d0d;
-  --color-bubble-self: #262629;
-  --color-bubble-self-border: rgba(255, 255, 255, 0.14);
+  /* Message bubbles */
+  --color-bubble-other: #242424;
+  --color-bubble-agent: #222222;
+  --color-bubble-self: #2a2a2a;
+  --color-bubble-self-border: rgba(255, 255, 255, 0.09);
 
-  /* Pure black elevation */
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.6);
-  --shadow-popover: 0 20px 48px -10px rgba(0, 0, 0, 0.85), 0 4px 16px rgba(0, 0, 0, 0.6);
+  /* Elevation (reserved only for popovers/dialogs) */
+  --shadow-xs: none;
+  --shadow-popover: 0 14px 36px -10px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.32);
 }
 
 @layer base {
@@ -153,7 +153,8 @@
     color: var(--color-ink-700);
     font-family: var(--font-sans);
     font-size: 14px;
-    line-height: 1.55;
+    line-height: 1.6;
+    text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }

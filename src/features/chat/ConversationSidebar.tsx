@@ -305,7 +305,7 @@ export function ConversationSidebar({
         {tab === 'topics' && creatingInline ? (
           <form
             onSubmit={handleInlineCreate}
-            className="flex items-center gap-1.5 rounded-[8px] border border-mark bg-surface px-2.5 py-1.5 ring-2 ring-mark-soft"
+            className="flex items-center gap-1.5 rounded-[8px] border border-line-strong bg-surface-elevated px-2.5 py-1.5"
           >
             <Hash className="h-3.5 w-3.5 shrink-0 text-mark" aria-hidden="true" />
             <input
@@ -365,7 +365,7 @@ export function ConversationSidebar({
                 <div
                   key={topic.id}
                   className={cn(
-                    'group relative rounded-[8px] border transition-colors',
+                    'group relative rounded-[8px] border',
                     active
                       ? 'border-line bg-surface-elevated shadow-[var(--shadow-xs)]'
                       : 'border-transparent hover:bg-surface-sunken/80',
@@ -384,7 +384,7 @@ export function ConversationSidebar({
                           <Pin className="h-3 w-3 shrink-0 text-mark" aria-hidden="true" />
                         ) : null}
                       </span>
-                      <span className="shrink-0 font-mono text-[11px] text-ink-400 tabular-nums transition-opacity group-hover:opacity-0">
+                      <span className="shrink-0 font-mono text-[11px] text-ink-400 tabular-nums group-hover:opacity-0">
                         {formatRelativeTime(topic.latestActivityAt)}
                       </span>
                     </div>
@@ -414,7 +414,7 @@ export function ConversationSidebar({
                       onPinTopic(topic)
                     }}
                     className={cn(
-                      'absolute top-1.5 right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-[5px] opacity-0 transition-opacity group-hover:opacity-100',
+                      'absolute top-1.5 right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-[5px] opacity-0 group-hover:opacity-100',
                       topic.pinned
                         ? 'text-mark hover:bg-mark-soft'
                         : 'text-ink-400 hover:bg-surface hover:text-ink-900',

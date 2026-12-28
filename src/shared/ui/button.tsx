@@ -40,7 +40,7 @@ export function Button({
     <button
       type={type}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center whitespace-nowrap font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mark/40 disabled:cursor-not-allowed',
+        'inline-flex shrink-0 items-center justify-center whitespace-nowrap font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mark/40 disabled:cursor-not-allowed',
         variantClasses[variant],
         sizeClasses[size],
         className,

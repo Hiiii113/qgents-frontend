@@ -213,8 +213,8 @@ export function MessageComposer({
   }
 
   return (
-    <div className="shrink-0 px-5 pb-4">
-      <div className="mx-auto max-w-[840px]">
+    <div className="shrink-0 px-6 pb-4">
+      <div className="mx-auto max-w-[800px]">
         <RunStopBar
           runs={activeRuns}
           selectedRunId={selectedRunId}
@@ -225,7 +225,7 @@ export function MessageComposer({
           onStop={onStopRun}
         />
 
-        <div className="relative rounded-[14px] border border-line-strong bg-surface shadow-[var(--shadow-xs)] transition-shadow focus-within:border-mark focus-within:ring-3 focus-within:ring-mark-soft">
+        <div className="relative rounded-[10px] border border-line-strong bg-surface-elevated focus-within:border-ink-400">
           {mentionsEnabled && mentionCandidates.length > 0 ? (
             <div
               role="listbox"
@@ -286,7 +286,7 @@ export function MessageComposer({
             placeholder={
               archived ? '项目已归档' : kind === 'topic' ? '发消息，输入 @ 提及…' : '发私聊消息…'
             }
-            className="max-h-[180px] min-h-[54px] w-full resize-none overflow-y-auto bg-transparent px-3.5 pt-3 pb-1 text-[14px] leading-[1.6] text-ink-900 placeholder:text-ink-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-70"
+            className="max-h-[180px] min-h-[54px] w-full resize-none overflow-y-auto bg-transparent px-4 pt-3 pb-1 text-[15px] leading-[1.65] text-ink-900 placeholder:text-ink-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-70"
           />
 
           <div className="flex items-center justify-between px-2.5 pb-2.5">
@@ -308,7 +308,7 @@ export function MessageComposer({
               aria-label="发送消息"
               disabled={archived || !draft.trim() || sending}
               onClick={() => void handleSend()}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-ink-900 text-surface transition-opacity hover:opacity-90 disabled:bg-surface-sunken disabled:text-ink-300"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] bg-ink-900 text-surface hover:bg-ink-700 disabled:bg-transparent disabled:text-ink-300"
             >
               <ArrowUp className="h-4 w-4" aria-hidden="true" />
             </button>

@@ -272,7 +272,7 @@ export function ProjectsPage() {
             {filtered.map((project) => (
               <article
                 key={project.id}
-                className="group flex min-h-[136px] flex-col justify-between rounded-[10px] border border-line bg-surface p-4 transition-all hover:border-line-strong hover:bg-surface-soft hover:shadow-[var(--shadow-xs)]"
+                className="group flex min-h-[136px] flex-col justify-between rounded-[10px] border border-line bg-surface-elevated p-4 hover:border-line-strong hover:bg-surface-soft"
               >
                 <Link
                   to="/projects/$projectId/chat"

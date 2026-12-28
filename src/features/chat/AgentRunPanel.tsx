@@ -5,8 +5,8 @@ import {
   ChevronRight,
   ChevronsUpDown,
   Circle,
+  CircleDot,
   FolderGit2,
-  Loader2,
   Square,
   X,
   XCircle,
@@ -47,8 +47,8 @@ export interface AgentRunPanelProps {
 
 const STATUS_META: Record<AgentRun['status'], { label: string; tone: TagTone; dotClass: string }> =
   {
-    RUNNING: { label: '运行中', tone: 'mark', dotClass: 'bg-mark animate-pulse' },
-    CANCELLING: { label: '停止中', tone: 'wait', dotClass: 'bg-wait animate-pulse' },
+    RUNNING: { label: '运行中', tone: 'mark', dotClass: 'bg-mark' },
+    CANCELLING: { label: '停止中', tone: 'wait', dotClass: 'bg-wait' },
     SUCCEEDED: { label: '已完成', tone: 'ok', dotClass: 'bg-ok' },
     CANCELLED: { label: '已停止', tone: 'neutral', dotClass: 'bg-ink-300' },
     FAILED: { label: '失败', tone: 'danger', dotClass: 'bg-danger' },
@@ -56,7 +56,7 @@ const STATUS_META: Record<AgentRun['status'], { label: string; tone: TagTone; do
 
 function StepStatusIcon({ status }: { status: ExecutionStep['status'] }) {
   if (status === 'RUNNING') {
-    return <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-mark" aria-hidden="true" />
+    return <CircleDot className="h-3.5 w-3.5 shrink-0 text-mark" aria-hidden="true" />
   }
   if (status === 'SUCCEEDED') {
     return <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-ok" aria-hidden="true" />
@@ -176,8 +176,8 @@ export function AgentRunPanel({
                       aria-hidden="true"
                     />
                   ) : step.status === 'IN_PROGRESS' ? (
-                    <Loader2
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-mark"
+                    <CircleDot
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-mark"
                       aria-hidden="true"
                     />
                   ) : step.status === 'CANCELLED' || step.status === 'SKIPPED' ? (

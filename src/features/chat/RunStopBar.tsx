@@ -13,13 +13,8 @@ export interface RunStopBarProps {
   onStop: (run: AgentRun) => void
 }
 
-function PulseBeacon() {
-  return (
-    <span className="relative inline-grid h-3 w-3 shrink-0 place-items-center" aria-hidden="true">
-      <span className="absolute h-3 w-3 animate-ping rounded-full bg-mark/25" />
-      <span className="relative h-1.5 w-1.5 rounded-full bg-mark" />
-    </span>
-  )
+function StatusDot() {
+  return <span className="h-2 w-2 shrink-0 rounded-full bg-mark" aria-hidden="true" />
 }
 
 export function RunStopBar({
@@ -51,13 +46,10 @@ export function RunStopBar({
             onClick={() => setExpanded((v) => !v)}
             className="flex items-center gap-2 text-[12px] font-medium text-ink-700 hover:text-ink-900"
           >
-            <PulseBeacon />
+            <StatusDot />
             <span className="tabular-nums">{runs.length} 个 Agent 正在运行</span>
             <ChevronDown
-              className={cn(
-                'h-3.5 w-3.5 text-ink-400 transition-transform',
-                expanded && 'rotate-180',
-              )}
+              className={cn('h-3.5 w-3.5 text-ink-400', expanded && 'rotate-180')}
               aria-hidden="true"
             />
           </button>
@@ -82,17 +74,14 @@ export function RunStopBar({
             return (
               <div
                 key={run.runId}
-                className={cn(
-                  'flex items-center gap-2 px-3 py-1.5 transition-colors',
-                  selected && 'bg-mark-soft/70',
-                )}
+                className={cn('flex items-center gap-2 px-3 py-1.5', selected && 'bg-mark-soft/70')}
               >
                 <button
                   type="button"
                   onClick={() => onSelect(run)}
                   className="flex min-w-0 flex-1 items-center gap-2 text-left"
                 >
-                  {runs.length === 1 ? <PulseBeacon /> : null}
+                  {runs.length === 1 ? <StatusDot /> : null}
                   <span className="shrink-0 text-[13px] font-semibold text-ink-900">
                     {run.agentName}
                   </span>
@@ -112,7 +101,7 @@ export function RunStopBar({
                     disabled={stopping}
                     onClick={() => onStop(run)}
                     aria-label={`停止 ${run.agentName} 的运行`}
-                    className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface px-2.5 text-[12px] font-medium text-ink-700 transition-colors hover:border-danger hover:bg-danger-soft hover:text-danger disabled:opacity-50"
+                    className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface px-2.5 text-[12px] font-medium text-ink-700 hover:border-danger hover:bg-danger-soft hover:text-danger disabled:opacity-50"
                   >
                     <Square className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
                     {stopping ? '停止中' : '停止'}

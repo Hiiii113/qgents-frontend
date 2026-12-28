@@ -105,7 +105,7 @@ function ConversationHeaderRunsButton({
       size="sm"
       leadingIcon={
         activeAgentCount > 0 ? (
-          <span className="h-2 w-2 rounded-full bg-mark animate-pulse" aria-hidden="true" />
+          <span className="h-2 w-2 rounded-full bg-mark" aria-hidden="true" />
         ) : (
           <Activity className="h-3.5 w-3.5" aria-hidden="true" />
         )
@@ -294,7 +294,7 @@ export function ConversationCanvas({
     }
   }, [projectId, kind, conversationId, latestMessageId, atBottom, docVisible, queryClient])
 
-  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
     bottomRef.current?.scrollIntoView({ behavior })
     nearBottomRef.current = true
     setAtBottom(true)
@@ -308,7 +308,7 @@ export function ConversationCanvas({
     if (isFirstForConversation) {
       scrollToBottom('auto')
     } else if (nearBottomRef.current) {
-      scrollToBottom('smooth')
+      scrollToBottom('auto')
     } else {
       setShowScrollBottom(true)
     }
@@ -456,7 +456,7 @@ export function ConversationCanvas({
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        className="relative flex-1 overflow-y-auto px-5 py-4"
+        className="relative flex-1 overflow-y-auto px-6 py-5"
       >
         {messagesQuery.hasNextPage ? (
           <div className="mb-4 text-center">
@@ -472,7 +472,7 @@ export function ConversationCanvas({
         ) : null}
 
         {messagesQuery.isLoading ? (
-          <div className="mx-auto max-w-[820px] space-y-4">
+          <div className="mx-auto max-w-[768px] space-y-4">
             <Skeleton className="h-16 w-2/3" />
             <Skeleton className="h-20 w-3/4" />
             <Skeleton className="h-16 w-1/2" />
@@ -484,7 +484,7 @@ export function ConversationCanvas({
             </p>
           </div>
         ) : (
-          <div className="mx-auto max-w-[840px] pb-2">
+          <div className="mx-auto max-w-[768px] pb-6">
             {messages.map((msg, idx) => {
               const prev = messages[idx - 1]
               const showDivider = shouldShowTimeDivider(prev, msg)
@@ -496,7 +496,7 @@ export function ConversationCanvas({
               return (
                 <div key={msg.id}>
                   {dividerLabel ? (
-                    <div className="pt-3 pb-1 text-center font-mono text-[11px] text-ink-400 tabular-nums">
+                    <div className="pt-5 pb-2 text-center font-mono text-[11.5px] text-ink-400 tabular-nums">
                       <time dateTime={msg.createdAt}>{dividerLabel}</time>
                     </div>
                   ) : null}
@@ -524,8 +524,8 @@ export function ConversationCanvas({
         <div className="pointer-events-none absolute right-0 bottom-[132px] left-0 z-10 flex justify-center">
           <button
             type="button"
-            onClick={() => scrollToBottom('smooth')}
-            className="pointer-events-auto inline-flex h-8 items-center gap-1.5 rounded-full border border-line-strong bg-surface-elevated px-3 text-[12px] font-medium text-ink-900 shadow-[var(--shadow-popover)] transition-colors hover:bg-surface-sunken"
+            onClick={() => scrollToBottom('auto')}
+            className="pointer-events-auto inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-line-strong bg-surface-elevated px-3 text-[12px] font-medium text-ink-900 hover:bg-surface-sunken"
           >
             <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
             回到底部
@@ -543,7 +543,7 @@ export function ConversationCanvas({
         replyTo={replyTo}
         onClearReply={() => setReplyTo(null)}
         onSend={(payload) => sendMessage.mutateAsync(payload)}
-        onAfterSend={() => scrollToBottom('smooth')}
+        onAfterSend={() => scrollToBottom('auto')}
         selectedRunId={selectedRunId}
         currentUserId={currentUserId}
         isProjectAdmin={isProjectAdmin}

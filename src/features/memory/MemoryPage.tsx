@@ -93,8 +93,8 @@ export function MemoryPage() {
 
         <section
           className={cn(
-            'min-w-0 rounded-[10px] border border-line bg-surface p-6 transition-opacity',
-            query.isPlaceholderData && 'opacity-60',
+            'min-w-0 rounded-[10px] border border-line bg-surface-elevated p-7',
+            query.isPlaceholderData && 'opacity-70',
           )}
         >
           <div className="mb-4 flex items-center justify-between gap-3 border-b border-line pb-3">
@@ -131,7 +131,7 @@ export function MemoryPage() {
               title={isProjectScope ? '暂无项目记忆' : '暂无话题记忆'}
             />
           ) : (
-            <Markdown content={content} />
+            <Markdown content={content} className="max-w-[72ch]" />
           )}
         </section>
 

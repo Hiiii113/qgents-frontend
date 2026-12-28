@@ -1,39 +1,38 @@
 # Design System: Qgents Web
 
-Quiet Neutral Desktop AI Workspace（Linear / Notion / Claude Desktop 桌面工作台水准）：人机同屏协作，高密度可读，克制留白。
+Calm Editorial Desktop AI Workspace（中性柔灰纸感 / 哑光石墨灰 + 舒展阅读排版 + 零浮动克制控件）：人机同屏协作，低眩光护眼，无多余动效。
 
 ## 色彩真源（Tailwind v4 `@theme`）
 
-- 表面层级：
-  - `--color-surface: #FFFFFF`（主画布、激活卡片、弹窗、输入框）
-  - `--color-surface-soft: #F8F9FB`（会话侧栏、工作状态条、右侧详情栏、悬停消息背景）
-  - `--color-surface-rail: #F5F6F8`（64px 左侧导轨、顶栏搜索框）
-  - `--color-surface-sunken: #EFF1F4`（行悬停、行内代码、禁用按钮、Segmented Tabs 槽底）
-- 墨色层级（保证正文与次级标签对比度 >= 4.5:1）：
-  - `--color-ink-900: #101114`（主标题、正文重点、实心主按钮底色）
-  - `--color-ink-700: #3F3F46`（正文）
-  - `--color-ink-500: #52525B`（次级标签、未激活导轨图标）
-  - `--color-ink-400: #686D76`（元数据、时间戳、占位符）
-  - `--color-ink-300: #A1A1AA`（禁用态提示）
+- 浅色表面层级（低眩光柔白纸感）：
+  - `--color-surface: #FBFBFA`（主画布）
+  - `--color-surface-elevated: #FFFFFF`（输入坞、弹窗、激活项、卡片，平铺无阴影）
+  - `--color-surface-soft: #F4F4F2`（会话侧栏、工作状态条、右侧详情栏、成员气泡）
+  - `--color-surface-rail: #EFEFEC`（64px 左侧导轨）
+  - `--color-surface-sunken: #E8E8E4`（行悬停、行内代码、禁用按钮、Segmented Tabs 槽底）
+- 深色表面层级（哑光中性石墨灰，告别纯黑光晕）：
+  - `--color-surface: #1B1B1B`，`--color-surface-soft: #222222`，`--color-surface-rail: #171717`，`--color-surface-elevated: #282828`，`--color-surface-sunken: #2C2C2C`
+- 墨色层级（高可读中性墨色，保证对比度 >= 4.5:1）：
+  - 浅色：`#181818` / `#2B2B2B` / `#636363` / `#787878` / `#A6A6A6`
+  - 深色：`#F3F3F3` / `#E5E5E5` / `#A6A6A6` / `#858585` / `#575757`
 - 头发丝边框：
-  - `--color-line: rgba(21, 28, 41, 0.09)`（默认 1px 结构分隔线）
-  - `--color-line-strong: rgba(21, 28, 41, 0.16)`（控件边框与强调分隔线）
-- 单点强调色（仅用于激活导航、链接、焦点环、选中态、运行中脉冲指示）：
-  - `--color-mark: #126BE0`
-  - `--color-mark-strong: #0B54BA`
-  - `--color-mark-soft: #EAF3FF`
-  - `--color-mark-line: #B9D8FF`
+  - `--color-line: rgba(24, 24, 24, 0.08)`（深色 `rgba(255, 255, 255, 0.08)`）
+  - `--color-line-strong: rgba(24, 24, 24, 0.15)`（深色 `rgba(255, 255, 255, 0.14)`）
+- 单点强调色（雾感蓝灰，仅用于激活导航、链接、Agent 标记与静态运行指示）：
+  - 浅色：`--color-mark: #325D88` / `--color-mark-strong: #23476B`
+  - 深色：`--color-mark: #9CC2E2` / `--color-mark-strong: #B6D4EE`
 - 语义状态（低饱和柔和色）：
-  - 成功：`#16794B` / `rgba(22, 121, 75, 0.08)`
-  - 等待：`#A16207` / `rgba(161, 98, 7, 0.08)`
-  - 停止/错误/删除：`#C83737` / `rgba(200, 55, 55, 0.08)`
+  - 成功：`#236B48`（深色 `#5BC28E`）
+  - 等待：`#9A5D12`（深色 `#E0AA4F`）
+  - 停止/错误/删除：`#B93838`（深色 `#E27272`）
 
-## 排版与数字
+## 排版、阅读流与克制动效
 
 - 正文字体：`'Geist Sans', 'Noto Sans SC Variable', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif`
 - 等宽字体：`'Geist Mono', ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace`
 - 所有时间戳、未读数、工具序号、运行耗时和 Token 计数均启用 `tabular-nums`。
-- 聊天正文 `15px / 1.65`，UI 标签 `14px / 1.55`，辅助元信息 `12px–13px`。
+- 对话阅读列宽 `768px`、输入坞宽 `800px`；保留左右圆角气泡结构，Agent 回复采用浅边框气泡容器（`15.5px / 1.75`、段间距 `16px`），成员与自己的消息采用轻量圆角气泡（`15px / 1.68`）。
+- 动效与阴影原则：输入框与卡片完全平铺无浮动阴影、无外发光焦点环；不引入脉冲波纹、呼吸闪烁、骨架屏闪动、旋转图标、悬停渐显和平滑滚动。
 
 ## 桌面工作台骨架
 

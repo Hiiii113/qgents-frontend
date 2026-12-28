@@ -68,8 +68,8 @@ export function AuthLayout({
         aria-label="产品概览"
         className="relative hidden flex-col justify-between overflow-hidden border-r border-line bg-surface-soft px-12 py-10 lg:flex"
         style={{
-          backgroundImage: 'radial-gradient(rgba(128, 128, 128, 0.14) 1px, transparent 1px)',
-          backgroundSize: '20px 20px',
+          backgroundImage: 'radial-gradient(rgba(128, 122, 112, 0.1) 1px, transparent 1px)',
+          backgroundSize: '22px 22px',
         }}
       >
         <span className="text-[16px] font-semibold tracking-[-0.03em] text-ink-900">Qgents</span>

@@ -237,17 +237,19 @@ export const MessageRow = memo(function MessageRow({
     ) : (
       <div
         className={cn(
-          'w-fit max-w-full rounded-[12px] border px-3.5 py-2',
+          'w-fit max-w-full rounded-[10px] border',
           isOwn
-            ? 'rounded-tr-[4px] border-bubble-self-border bg-bubble-self text-ink-900'
+            ? 'border-bubble-self-border bg-bubble-self px-4 py-2.5 text-ink-900'
             : isAgent
-              ? 'rounded-tl-[4px] border-line bg-bubble-agent text-ink-700'
-              : 'rounded-tl-[4px] border-line bg-bubble-other text-ink-900',
+              ? 'border-line bg-bubble-agent px-4 py-3 text-ink-700'
+              : 'border-line bg-bubble-other px-4 py-2.5 text-ink-900',
         )}
       >
         <Markdown
           content={getMessageField(msg, 'text')}
-          className={cn('text-[14.5px]', !isAgent && 'text-ink-900')}
+          className={cn(
+            isAgent ? 'text-[15.5px] leading-[1.75]' : 'text-[15px] leading-[1.68] text-ink-900',
+          )}
         />
       </div>
     )
@@ -257,26 +259,26 @@ export const MessageRow = memo(function MessageRow({
       data-align={align}
       title={formatDateTime(msg.createdAt)}
       className={cn(
-        'group flex items-start gap-2.5',
+        'group flex items-start gap-3',
         isOwn && 'flex-row-reverse',
-        compact ? 'pt-1.5' : 'pt-3',
+        compact ? 'pt-2.5' : 'pt-5',
       )}
     >
-      <Avatar name={senderLabel} src={avatarUrl} size="md" isAgent={isAgent} className="mt-0.5" />
+      <Avatar name={senderLabel} src={avatarUrl} size="sm" isAgent={isAgent} className="mt-1" />
 
       <div
         className={cn(
           'flex min-w-0 flex-col',
           isOwn
-            ? 'max-w-[72%] items-end'
+            ? 'max-w-[76%] items-end'
             : isAgent
-              ? 'max-w-[82%] items-start'
-              : 'max-w-[72%] items-start',
+              ? 'max-w-[86%] items-start'
+              : 'max-w-[76%] items-start',
         )}
       >
         {showSenderName && !isOwn ? (
-          <div className="mb-1 flex items-center gap-1.5 px-0.5">
-            <span className="text-[12px] font-medium text-ink-400">{senderLabel}</span>
+          <div className="mb-1.5 flex items-center gap-1.5">
+            <span className="text-[12.5px] font-medium text-ink-400">{senderLabel}</span>
             {isAgent ? <Tag tone="mark">Agent</Tag> : null}
           </div>
         ) : null}
@@ -288,7 +290,7 @@ export const MessageRow = memo(function MessageRow({
             title="回复消息"
             aria-label="回复消息"
             onClick={() => onReply(msg)}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border border-line bg-surface text-ink-400 opacity-0 transition-opacity group-hover:opacity-100 hover:border-line-strong hover:text-ink-900 focus-visible:opacity-100"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border border-line bg-surface-elevated text-ink-400 opacity-0 group-hover:opacity-100 hover:border-line-strong hover:text-ink-900 focus-visible:opacity-100"
           >
             <CornerUpLeft className="h-3.5 w-3.5" aria-hidden="true" />
           </button>

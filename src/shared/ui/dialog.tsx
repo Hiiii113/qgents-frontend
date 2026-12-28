@@ -24,7 +24,7 @@ export function DialogContent({
 }: DialogContentProps) {
   return (
     <RadixDialog.Portal>
-      <RadixDialog.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] dark:bg-black/70" />
+      <RadixDialog.Overlay className="fixed inset-0 z-50 bg-black/35 dark:bg-black/60" />
       <RadixDialog.Content
         className={cn(
           'fixed top-1/2 left-1/2 z-50 max-h-[85vh] w-[min(92vw,460px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[12px] border border-line-strong bg-surface-elevated p-5 shadow-[var(--shadow-popover)] focus:outline-none',
@@ -45,7 +45,7 @@ export function DialogContent({
           {!hideClose ? (
             <RadixDialog.Close
               aria-label="关闭弹窗"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-ink-400 transition-colors hover:bg-surface-sunken hover:text-ink-900"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-ink-400 hover:bg-surface-sunken hover:text-ink-900"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </RadixDialog.Close>

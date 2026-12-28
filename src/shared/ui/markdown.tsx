@@ -74,16 +74,20 @@ const components: Components = {
   h3: ({ children }) => (
     <h3
       id={headingSlug(flattenText(children))}
-      className="mt-4 mb-2 text-[15px] font-semibold text-ink-900"
+      className="mt-5 mb-2 text-[15.5px] font-semibold text-ink-900"
     >
       {children}
     </h3>
   ),
-  p: ({ children }) => <p className="my-2.5 leading-[1.68] first:mt-0 last:mb-0">{children}</p>,
-  ul: ({ children }) => <ul className="my-2.5 list-disc space-y-1 pl-5">{children}</ul>,
-  ol: ({ children }) => <ol className="my-2.5 list-decimal space-y-1 pl-5">{children}</ol>,
+  p: ({ children }) => <p className="my-4 leading-[1.75] first:mt-0 last:mb-0">{children}</p>,
+  ul: ({ children }) => (
+    <ul className="my-4 list-disc space-y-2 pl-5 leading-[1.75]">{children}</ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="my-4 list-decimal space-y-2 pl-5 leading-[1.75]">{children}</ol>
+  ),
   blockquote: ({ children }) => (
-    <blockquote className="my-3 border-l-2 border-line-strong pl-3.5 text-ink-500">
+    <blockquote className="my-4 border-l-2 border-line-strong py-0.5 pl-4 leading-[1.75] text-ink-500">
       {children}
     </blockquote>
   ),
@@ -91,31 +95,33 @@ const components: Components = {
     const isBlock = Boolean(className?.includes('language-'))
     if (isBlock) {
       return (
-        <code className={cn('font-mono text-[13px] leading-[1.6]', className)}>{children}</code>
+        <code className={cn('font-mono text-[13.5px] leading-[1.68]', className)}>{children}</code>
       )
     }
     return (
-      <code className="rounded-[4px] bg-surface-sunken px-1.5 py-0.5 font-mono text-[13px] text-ink-900">
+      <code className="rounded-[5px] bg-surface-sunken px-1.5 py-[1px] font-mono text-[0.88em] text-ink-900">
         {children}
       </code>
     )
   },
   pre: ({ children }) => (
-    <pre className="my-3 overflow-x-auto rounded-[8px] border border-line bg-surface-soft p-3.5 font-mono text-[13px] text-ink-900">
+    <pre className="my-4 overflow-x-auto rounded-[8px] border border-line bg-surface-soft px-4 py-3.5 font-mono text-[13.5px] leading-[1.68] text-ink-900">
       {children}
     </pre>
   ),
   table: ({ children }) => (
-    <div className="my-3 overflow-x-auto rounded-[8px] border border-line">
-      <table className="w-full border-collapse text-left text-[13px]">{children}</table>
+    <div className="my-4 overflow-x-auto rounded-[8px] border border-line">
+      <table className="w-full border-collapse text-left text-[14px] leading-[1.65]">
+        {children}
+      </table>
     </div>
   ),
   th: ({ children }) => (
-    <th className="border-b border-line bg-surface-soft px-3 py-2 font-medium text-ink-900">
+    <th className="border-b border-line bg-surface-soft px-3.5 py-2.5 font-medium text-ink-900">
       {children}
     </th>
   ),
-  td: ({ children }) => <td className="border-b border-line px-3 py-2">{children}</td>,
+  td: ({ children }) => <td className="border-b border-line px-3.5 py-2.5">{children}</td>,
 }
 
 export const Markdown = memo(function Markdown({
@@ -126,7 +132,7 @@ export const Markdown = memo(function Markdown({
   className?: string
 }) {
   return (
-    <div className={cn('text-[15px] text-ink-700 break-words', className)}>
+    <div className={cn('text-[16px] leading-[1.75] text-ink-700 break-words', className)}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
         {content}
       </ReactMarkdown>

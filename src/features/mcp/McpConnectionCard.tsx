@@ -5,7 +5,6 @@ import {
   ExternalLink,
   KeyRound,
   Link2Off,
-  Loader2,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -181,13 +180,7 @@ export function McpConnectionCard({
                 variant="secondary"
                 size="sm"
                 disabled={testing || !conn.enabled}
-                leadingIcon={
-                  testing ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                  )
-                }
+                leadingIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
                 onClick={() => onTest(conn)}
               >
                 {testing ? '测试中…' : '测试连通'}

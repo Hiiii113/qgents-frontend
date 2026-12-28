@@ -55,5 +55,5 @@ export function EmptyState({ icon, title, description, action, className }: Empt
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn('animate-pulse rounded-[6px] bg-surface-sunken', className)} />
+  return <div className={cn('rounded-[6px] bg-surface-sunken/80', className)} />
 }

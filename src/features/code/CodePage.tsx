@@ -95,8 +95,8 @@ function GitHubWorkItemsList({
   return (
     <div
       className={cn(
-        'divide-y divide-line overflow-hidden rounded-[10px] border border-line bg-surface transition-opacity',
-        isPlaceholderData && 'opacity-60',
+        'divide-y divide-line overflow-hidden rounded-[10px] border border-line bg-surface-elevated',
+        isPlaceholderData && 'opacity-70',
       )}
     >
       {items.map((item) => (
@@ -228,10 +228,7 @@ export function CodePage() {
                   onClick={() => void handleSync(inst.id)}
                   className="text-ink-400 hover:text-mark disabled:opacity-50"
                 >
-                  <RefreshCw
-                    className={cn('h-3.5 w-3.5', syncingId === inst.id && 'animate-spin')}
-                    aria-hidden="true"
-                  />
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               ) : null}
             </div>
