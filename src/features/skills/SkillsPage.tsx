@@ -2,7 +2,6 @@ import { useParams } from '@tanstack/react-router'
 import { Eye, Pencil, Sparkles, Upload } from 'lucide-react'
 import { type DragEvent, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { useMeQuery } from '@/entities/auth'
 import { useProjectQuery } from '@/entities/project'
 import {
   type Skill,
@@ -39,7 +38,6 @@ const FILTER_TABS = [
 
 export function SkillsPage() {
   const { projectId } = useParams({ from: '/_app/projects/$projectId/skills' })
-  const { data: me } = useMeQuery()
   const { data: project } = useProjectQuery(projectId)
   const [statusFilter, setStatusFilter] = useState<string>('ALL')
   const { data: allSkills = [], isLoading, isError, error, refetch } = useSkillsQuery(projectId)
@@ -55,7 +53,8 @@ export function SkillsPage() {
 
   const isAdmin = project?.role === 'PROJECT_ADMIN'
   const archived = project?.status === 'ARCHIVED'
-  const currentUserId = me?.user.id
+  const canManage = isAdmin && !archived
+  const visibleStatusFilter = isAdmin ? statusFilter : 'ACTIVE'
 
   const counts = useMemo(() => {
     const map: Record<string, number> = { ALL: allSkills.length }
@@ -66,8 +65,11 @@ export function SkillsPage() {
   }, [allSkills])
 
   const skills = useMemo(
-    () => (statusFilter === 'ALL' ? allSkills : allSkills.filter((s) => s.status === statusFilter)),
-    [allSkills, statusFilter],
+    () =>
+      visibleStatusFilter === 'ALL'
+        ? allSkills
+        : allSkills.filter((s) => s.status === visibleStatusFilter),
+    [allSkills, visibleStatusFilter],
   )
 
   async function pickFile(file: File) {
@@ -92,17 +94,13 @@ export function SkillsPage() {
     <section
       aria-label="Skill 列表"
       className="mx-auto w-full max-w-[1040px] px-6 py-8"
-      onDragOver={(e) => {
-        if (!archived) e.preventDefault()
-      }}
-      onDrop={(e) => {
-        if (!archived) handlePageDrop(e)
-      }}
+      onDragOver={canManage ? (event) => event.preventDefault() : undefined}
+      onDrop={canManage ? handlePageDrop : undefined}
     >
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-ink-900">Skill</h1>
 
-        {!archived ? (
+        {canManage ? (
           <Button
             variant="primary"
             leadingIcon={<Upload className="h-4 w-4" aria-hidden="true" />}
@@ -113,23 +111,27 @@ export function SkillsPage() {
         ) : null}
       </div>
 
-      <div className="mt-5 overflow-x-auto">
-        <Tabs value={statusFilter} onValueChange={setStatusFilter}>
-          <TabsList>
-            {FILTER_TABS.map((tab) => {
-              const count = counts[tab.value] ?? 0
-              return (
-                <TabsTrigger key={tab.value} value={tab.value}>
-                  <span>{tab.label}</span>
-                  {count > 0 ? (
-                    <span className="font-mono text-[11px] text-ink-400 tabular-nums">{count}</span>
-                  ) : null}
-                </TabsTrigger>
-              )
-            })}
-          </TabsList>
-        </Tabs>
-      </div>
+      {isAdmin ? (
+        <div className="mt-5 overflow-x-auto">
+          <Tabs value={statusFilter} onValueChange={setStatusFilter}>
+            <TabsList>
+              {FILTER_TABS.map((tab) => {
+                const count = counts[tab.value] ?? 0
+                return (
+                  <TabsTrigger key={tab.value} value={tab.value}>
+                    <span>{tab.label}</span>
+                    {count > 0 ? (
+                      <span className="font-mono text-[11px] text-ink-400 tabular-nums">
+                        {count}
+                      </span>
+                    ) : null}
+                  </TabsTrigger>
+                )
+              })}
+            </TabsList>
+          </Tabs>
+        </div>
+      ) : null}
 
       <div className="mt-5">
         {isLoading ? (
@@ -152,7 +154,7 @@ export function SkillsPage() {
             icon={<Sparkles className="h-6 w-6" aria-hidden="true" />}
             title="暂无 Skill"
             action={
-              !archived && statusFilter === 'ALL' ? (
+              canManage && statusFilter === 'ALL' ? (
                 <Button variant="secondary" onClick={() => setUploadOpen(true)}>
                   上传 SKILL.md
                 </Button>
@@ -163,9 +165,6 @@ export function SkillsPage() {
           <div className="space-y-3">
             {skills.map((skill) => {
               const meta = STATUS_META[skill.status]
-              const canManage =
-                !archived &&
-                (isAdmin || (currentUserId != null && skill.creator?.id === currentUserId))
               const active = skill.status === 'ACTIVE'
               return (
                 <article
@@ -177,9 +176,6 @@ export function SkillsPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-[15px] font-semibold text-ink-900">{skill.name}</h2>
                         <Tag tone={meta.tone}>{meta.label}</Tag>
-                        <Tag tone="neutral">
-                          {skill.visibility === 'PRIVATE' ? '仅自己可见' : '项目共享'}
-                        </Tag>
                       </div>
                       {skill.description ? (
                         <p className="mt-1 text-[13px] text-ink-500">{skill.description}</p>
@@ -235,7 +231,7 @@ export function SkillsPage() {
       </div>
 
       <SkillUploadDialog
-        open={uploadOpen}
+        open={canManage && uploadOpen}
         pending={createSkill.isPending}
         selectedFile={selectedFile}
         previewName={previewName}
@@ -261,7 +257,7 @@ export function SkillsPage() {
       <SkillInspectDialog skill={inspectSkill} onClose={() => setInspectSkill(null)} />
 
       <SkillEditDialog
-        skill={editSkill}
+        skill={canManage ? editSkill : null}
         pending={updateSkill.isPending}
         onClose={() => setEditSkill(null)}
         onSave={async (target, input) => {

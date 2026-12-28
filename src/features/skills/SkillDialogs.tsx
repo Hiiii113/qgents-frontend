@@ -8,7 +8,7 @@ import {
   useState,
 } from 'react'
 import { toast } from 'sonner'
-import type { Skill, SkillVisibility } from '@/entities/skill'
+import type { Skill } from '@/entities/skill'
 import { cn } from '@/shared/lib/cn'
 import { formatBytes } from '@/shared/lib/format'
 import { Button, Dialog, DialogContent, Field, Markdown, Textarea } from '@/shared/ui'
@@ -30,11 +30,10 @@ export function SkillUploadDialog({
   onOpenChange: (open: boolean) => void
   onPickFile: (file: File) => void
   onClearFile: () => void
-  onUpload: (input: { file: File; visibility: SkillVisibility }) => Promise<void>
+  onUpload: (input: { file: File }) => Promise<void>
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
-  const [visibility, setVisibility] = useState<SkillVisibility>('PROJECT_SHARED')
 
   function handleFileInputChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -55,7 +54,7 @@ export function SkillUploadDialog({
       toast.error('请先选择 SKILL.md 文件')
       return
     }
-    await onUpload({ file: selectedFile, visibility })
+    await onUpload({ file: selectedFile })
   }
 
   return (
@@ -116,26 +115,6 @@ export function SkillUploadDialog({
               <span className="text-[12px] text-ink-400">.md</span>
             </button>
           )}
-
-          <Field label="可见范围">
-            <div className="grid grid-cols-2 gap-2">
-              {(['PROJECT_SHARED', 'PRIVATE'] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  onClick={() => setVisibility(v)}
-                  className={cn(
-                    'h-[34px] rounded-[8px] border text-[13px] font-medium transition-colors',
-                    visibility === v
-                      ? 'border-mark bg-mark-soft text-mark-strong'
-                      : 'border-line-strong bg-surface text-ink-500 hover:text-ink-900',
-                  )}
-                >
-                  {v === 'PROJECT_SHARED' ? '项目共享' : '仅自己可见'}
-                </button>
-              ))}
-            </div>
-          </Field>
 
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="secondary" onClick={() => onOpenChange(false)}>

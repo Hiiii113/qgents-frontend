@@ -10,7 +10,6 @@ interface MockSkill {
   name: string
   description: string
   content: string
-  visibility: 'PRIVATE' | 'PROJECT_SHARED'
   status: 'ACTIVE' | 'DISABLED'
   creator: { id: string; displayName: string; avatarUrl: null }
 }
@@ -39,7 +38,6 @@ describe('SkillsPage external workflow', () => {
         name: '部署检查',
         description: '上线前核对清单',
         content: '# 部署检查\n- 检查环境变量',
-        visibility: 'PROJECT_SHARED',
         status: 'DISABLED',
         creator: { id: 'u1', displayName: 'Alice', avatarUrl: null },
       },
@@ -91,7 +89,6 @@ describe('SkillsPage external workflow', () => {
           name: '代码评审规范',
           description: 'PR 审查指南',
           content: '# 代码评审规范\n先看测试再看实现',
-          visibility: 'PROJECT_SHARED',
           status: 'ACTIVE',
           creator: { id: 'u1', displayName: 'Alice', avatarUrl: null },
         }
@@ -124,11 +121,16 @@ describe('SkillsPage external workflow', () => {
     expect(await screen.findByText('部署检查')).toBeInTheDocument()
     expect(screen.getByText('已停用', { selector: 'article span' })).toBeInTheDocument()
     expect(screen.queryByText('#deploy')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^(仅自己可见|项目共享)$/)).not.toBeInTheDocument()
 
     // 1. Upload a new Skill
     await user.click(screen.getByRole('button', { name: '上传 Skill' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).queryByLabelText('标签')).not.toBeInTheDocument()
+    expect(within(dialog).queryByText('可见范围')).not.toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('button', { name: /^(仅自己可见|项目共享)$/ }),
+    ).not.toBeInTheDocument()
     const fileInput = dialog.querySelector('input[type="file"]') as HTMLInputElement
     const file = new File(['# 代码评审规范\n先看测试再看实现'], 'SKILL.md', {
       type: 'text/markdown',
@@ -141,7 +143,7 @@ describe('SkillsPage external workflow', () => {
       ([url, init]) => url === '/api/v1/projects/p1/skills' && init?.method === 'POST',
     )
     const formData = createRequest?.[1]?.body as FormData
-    expect(Object.fromEntries(formData)).toEqual({ file, visibility: 'PROJECT_SHARED' })
+    expect(Object.fromEntries(formData)).toEqual({ file })
 
     // 2. Edit disabled Skill — first save fails and must preserve edits + keep dialog open
     const deployCard = screen.getByText('部署检查').closest('article') as HTMLElement
@@ -185,80 +187,115 @@ describe('SkillsPage external workflow', () => {
     expect(screen.queryByText('代码评审规范')).not.toBeInTheDocument()
   })
 
-  it('displays labeled name and description while hiding frontmatter metadata in SkillInspectDialog', async () => {
-    const user = userEvent.setup()
-    const skills: MockSkill[] = [
-      {
-        id: 's-extra',
-        projectId: 'p1',
-        name: 'grill-with-docs',
-        description: 'A relentless interview to sharpen a plan or design.',
-        content: [
-          '---',
-          'name: grill-with-docs',
-          'description: A relentless interview to sharpen a plan or design.',
-          'disable-model-invocation: true',
-          '---',
-          '',
+  it.each([
+    { role: 'PROJECT_MEMBER', projectStatus: 'ACTIVE', skillStatus: 'ACTIVE' },
+    { role: 'PROJECT_ADMIN', projectStatus: 'ARCHIVED', skillStatus: 'DISABLED' },
+  ] as const)(
+    'allows read-only inspection for $role in an $projectStatus project',
+    async ({ role, projectStatus, skillStatus }) => {
+      const user = userEvent.setup()
+      let skills: MockSkill[] = [
+        {
+          id: 's-extra',
+          projectId: 'p1',
+          name: 'grill-with-docs',
+          description: 'A relentless interview to sharpen a plan or design.',
+          content: [
+            '---',
+            'name: grill-with-docs',
+            'description: A relentless interview to sharpen a plan or design.',
+            'disable-model-invocation: true',
+            '---',
+            '',
+            'Call the Skill tool twice, for "grilling" and "domain-modeling".',
+          ].join('\n'),
+          status: skillStatus,
+          creator: { id: 'u1', displayName: 'Alice', avatarUrl: null },
+        },
+      ]
+
+      fetchMock.mockImplementation(async (input, init) => {
+        const url = String(input)
+        const method = (init?.method ?? 'GET').toUpperCase()
+        if (url === '/api/v1/me' && method === 'GET') {
+          return jsonResponse({
+            data: {
+              user: { id: 'u1', email: 'alice@qgents.dev', displayName: 'Alice', avatarUrl: null },
+              projects: [],
+            },
+          })
+        }
+        if (url === '/api/v1/notifications' && method === 'GET') return jsonResponse({ data: [] })
+        if (url.startsWith('/api/v1/projects?') && method === 'GET') {
+          return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
+        }
+        if (url === '/api/v1/projects/p1' && method === 'GET') {
+          return jsonResponse({
+            data: {
+              id: 'p1',
+              name: '核心项目',
+              description: '',
+              role,
+              status: projectStatus,
+              memberCount: 2,
+              avatarUrl: null,
+            },
+          })
+        }
+        if (url === '/api/v1/projects/p1/skills' && method === 'GET') {
+          return jsonResponse({ data: skills })
+        }
+        throw new Error(`Unexpected request: ${method} ${url}`)
+      })
+
+      const { queryClient } = renderAppAt('/projects/p1/skills')
+
+      await screen.findByRole('heading', { name: 'grill-with-docs' })
+      const extraCard = screen.getByRole('article')
+      expect(screen.queryByRole('button', { name: '上传 Skill' })).not.toBeInTheDocument()
+      expect(
+        within(extraCard).queryAllByRole('button', { name: /^(编辑|启用|停用)$/ }),
+      ).toHaveLength(0)
+      if (role === 'PROJECT_MEMBER') {
+        expect(screen.queryByRole('tab', { name: /已停用/ })).not.toBeInTheDocument()
+      }
+
+      const file = new File(['# Skill'], 'SKILL.md', { type: 'text/markdown' })
+      fireEvent.drop(screen.getByRole('region', { name: 'Skill 列表' }), {
+        dataTransfer: { files: [file] },
+      })
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(
+        fetchMock.mock.calls.some(([url]) => url === '/api/v1/projects/p1/skills/preview'),
+      ).toBe(false)
+
+      await user.click(within(extraCard).getByRole('button', { name: '查看' }))
+
+      const dialog = await screen.findByRole('dialog')
+      expect(within(dialog).getByText('名称')).toBeInTheDocument()
+      expect(within(dialog).getByText('描述')).toBeInTheDocument()
+      expect(within(dialog).getByText('正文')).toBeInTheDocument()
+      expect(within(dialog).getByText('grill-with-docs')).toBeInTheDocument()
+      expect(
+        within(dialog).getByText('A relentless interview to sharpen a plan or design.'),
+      ).toBeInTheDocument()
+      expect(within(dialog).queryByText(/disable-model-invocation/)).not.toBeInTheDocument()
+      expect(within(dialog).queryByText(/name: grill-with-docs/)).not.toBeInTheDocument()
+      expect(
+        within(dialog).getByText(
           'Call the Skill tool twice, for "grilling" and "domain-modeling".',
-        ].join('\n'),
-        visibility: 'PROJECT_SHARED',
-        status: 'ACTIVE',
-        creator: { id: 'u1', displayName: 'Alice', avatarUrl: null },
-      },
-    ]
+        ),
+      ).toBeInTheDocument()
+      expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument()
+      expect(
+        within(dialog).queryAllByRole('button', { name: /^(编辑|启用|停用|保存修改)$/ }),
+      ).toHaveLength(0)
 
-    fetchMock.mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = (init?.method ?? 'GET').toUpperCase()
-      if (url === '/api/v1/me' && method === 'GET') {
-        return jsonResponse({
-          data: {
-            user: { id: 'u1', email: 'alice@qgents.dev', displayName: 'Alice', avatarUrl: null },
-            projects: [],
-          },
-        })
-      }
-      if (url === '/api/v1/notifications' && method === 'GET') return jsonResponse({ data: [] })
-      if (url.startsWith('/api/v1/projects?') && method === 'GET') {
-        return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
-      }
-      if (url === '/api/v1/projects/p1' && method === 'GET') {
-        return jsonResponse({
-          data: {
-            id: 'p1',
-            name: '核心项目',
-            description: '',
-            role: 'PROJECT_ADMIN',
-            status: 'ACTIVE',
-            memberCount: 2,
-            avatarUrl: null,
-          },
-        })
-      }
-      if (url === '/api/v1/projects/p1/skills' && method === 'GET') {
-        return jsonResponse({ data: skills })
-      }
-      throw new Error(`Unexpected request: ${method} ${url}`)
-    })
-
-    renderAppAt('/projects/p1/skills')
-
-    const extraCard = (await screen.findByText('grill-with-docs')).closest('article') as HTMLElement
-    await user.click(within(extraCard).getByRole('button', { name: '查看' }))
-
-    const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('名称')).toBeInTheDocument()
-    expect(within(dialog).getByText('描述')).toBeInTheDocument()
-    expect(within(dialog).getByText('正文')).toBeInTheDocument()
-    expect(within(dialog).getByText('grill-with-docs')).toBeInTheDocument()
-    expect(
-      within(dialog).getByText('A relentless interview to sharpen a plan or design.'),
-    ).toBeInTheDocument()
-    expect(within(dialog).queryByText(/disable-model-invocation/)).not.toBeInTheDocument()
-    expect(within(dialog).queryByText(/name: grill-with-docs/)).not.toBeInTheDocument()
-    expect(
-      within(dialog).getByText('Call the Skill tool twice, for "grilling" and "domain-modeling".'),
-    ).toBeInTheDocument()
-  })
+      await user.keyboard('{Escape}')
+      skills = []
+      await queryClient.invalidateQueries({ queryKey: ['projects', 'p1', 'skills'] })
+      expect(await screen.findByText('暂无 Skill')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: '上传 SKILL.md' })).not.toBeInTheDocument()
+    },
+  )
 })

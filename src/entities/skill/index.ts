@@ -3,7 +3,6 @@ import { z } from 'zod'
 import { apiRequest, withQuery } from '@/shared/api/http'
 
 export const skillStatusSchema = z.enum(['ACTIVE', 'DISABLED'])
-export const skillVisibilitySchema = z.enum(['PRIVATE', 'PROJECT_SHARED'])
 
 const userSummarySchema = z.object({
   id: z.string(),
@@ -17,7 +16,6 @@ export const skillSchema = z.object({
   name: z.string(),
   description: z.string().nullable().optional().default(''),
   content: z.string().nullable().optional().default(''),
-  visibility: skillVisibilitySchema.optional().default('PROJECT_SHARED'),
   status: skillStatusSchema,
   creator: userSummarySchema.nullable().optional(),
   createdAt: z.string().nullable().optional(),
@@ -31,7 +29,6 @@ export const skillPreviewSchema = z.object({
 })
 
 export type SkillStatus = z.infer<typeof skillStatusSchema>
-export type SkillVisibility = z.infer<typeof skillVisibilitySchema>
 export type Skill = z.infer<typeof skillSchema>
 
 export const skillKeys = {
@@ -58,10 +55,9 @@ export const skillApi = {
     )
   },
 
-  create(projectId: string, input: { file: File; visibility: SkillVisibility }) {
+  create(projectId: string, input: { file: File }) {
     const formData = new FormData()
     formData.append('file', input.file)
-    formData.append('visibility', input.visibility)
     return apiRequest(`/projects/${encodeURIComponent(projectId)}/skills`, skillSchema, {
       method: 'POST',
       body: formData,
@@ -127,8 +123,7 @@ export function useSkillActionMutation(projectId: string) {
 export function useCreateSkillMutation(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: { file: File; visibility: SkillVisibility }) =>
-      skillApi.create(projectId, input),
+    mutationFn: (input: { file: File }) => skillApi.create(projectId, input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'skills'] })
     },
