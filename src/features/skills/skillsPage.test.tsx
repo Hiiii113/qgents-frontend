@@ -10,7 +10,6 @@ interface MockSkill {
   name: string
   description: string
   content: string
-  tags: string[]
   visibility: 'PRIVATE' | 'PROJECT_SHARED'
   status: 'ACTIVE' | 'DISABLED'
   creator: { id: string; displayName: string; avatarUrl: null }
@@ -30,7 +29,7 @@ describe('SkillsPage external workflow', () => {
     vi.unstubAllGlobals()
   })
 
-  it('uploads an active Skill, retries an edit on a disabled Skill, and toggles its status', async () => {
+  it('uploads and edits Skills without tags, retries failed edits, and toggles status', async () => {
     const user = userEvent.setup()
     let failNextPatch = true
     let skills: MockSkill[] = [
@@ -40,7 +39,6 @@ describe('SkillsPage external workflow', () => {
         name: '部署检查',
         description: '上线前核对清单',
         content: '# 部署检查\n- 检查环境变量',
-        tags: ['deploy'],
         visibility: 'PROJECT_SHARED',
         status: 'DISABLED',
         creator: { id: 'u1', displayName: 'Alice', avatarUrl: null },
@@ -77,7 +75,9 @@ describe('SkillsPage external workflow', () => {
         })
       }
       if (url === '/api/v1/projects/p1/skills' && method === 'GET') {
-        return jsonResponse({ data: skills })
+        return jsonResponse({
+          data: skills.map((skill) => (skill.id === 's1' ? { ...skill, tags: ['deploy'] } : skill)),
+        })
       }
       if (url === '/api/v1/projects/p1/skills/preview' && method === 'POST') {
         return jsonResponse({
@@ -85,15 +85,12 @@ describe('SkillsPage external workflow', () => {
         })
       }
       if (url === '/api/v1/projects/p1/skills' && method === 'POST') {
-        const formData = init?.body as FormData
-        const tags = JSON.parse(String(formData.get('tags') ?? '[]')) as string[]
         const created: MockSkill = {
           id: 's2',
           projectId: 'p1',
           name: '代码评审规范',
           description: 'PR 审查指南',
           content: '# 代码评审规范\n先看测试再看实现',
-          tags,
           visibility: 'PROJECT_SHARED',
           status: 'ACTIVE',
           creator: { id: 'u1', displayName: 'Alice', avatarUrl: null },
@@ -106,10 +103,8 @@ describe('SkillsPage external workflow', () => {
           failNextPatch = false
           return jsonResponse({ error: { code: 'CONFLICT', message: '版本冲突' } }, 409)
         }
-        const body = JSON.parse(String(init?.body)) as { content: string; tags: string[] }
-        skills = skills.map((s) =>
-          s.id === 's1' ? { ...s, content: body.content, tags: body.tags } : s,
-        )
+        const body = JSON.parse(String(init?.body)) as { content: string }
+        skills = skills.map((s) => (s.id === 's1' ? { ...s, content: body.content } : s))
         return jsonResponse({ data: skills.find((s) => s.id === 's1') })
       }
       if (url === '/api/v1/projects/p1/skills/s1/enable' && method === 'POST') {
@@ -128,40 +123,51 @@ describe('SkillsPage external workflow', () => {
 
     expect(await screen.findByText('部署检查')).toBeInTheDocument()
     expect(screen.getByText('已停用', { selector: 'article span' })).toBeInTheDocument()
+    expect(screen.queryByText('#deploy')).not.toBeInTheDocument()
 
     // 1. Upload a new Skill
     await user.click(screen.getByRole('button', { name: '上传 Skill' }))
     const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByLabelText('标签')).not.toBeInTheDocument()
     const fileInput = dialog.querySelector('input[type="file"]') as HTMLInputElement
     const file = new File(['# 代码评审规范\n先看测试再看实现'], 'SKILL.md', {
       type: 'text/markdown',
     })
     fireEvent.change(fileInput, { target: { files: [file] } })
     expect(await within(dialog).findByText('代码评审规范')).toBeInTheDocument()
-    await user.type(within(dialog).getByLabelText('标签'), 'review, quality')
     await user.click(within(dialog).getByRole('button', { name: '上传' }))
     expect(await screen.findByText('代码评审规范')).toBeInTheDocument()
-    expect(screen.getByText('#review')).toBeInTheDocument()
+    const createRequest = fetchMock.mock.calls.find(
+      ([url, init]) => url === '/api/v1/projects/p1/skills' && init?.method === 'POST',
+    )
+    const formData = createRequest?.[1]?.body as FormData
+    expect(Object.fromEntries(formData)).toEqual({ file, visibility: 'PROJECT_SHARED' })
 
     // 2. Edit disabled Skill — first save fails and must preserve edits + keep dialog open
     const deployCard = screen.getByText('部署检查').closest('article') as HTMLElement
     await user.click(within(deployCard).getByRole('button', { name: '编辑' }))
     const editDialog = await screen.findByRole('dialog')
+    expect(within(editDialog).queryByLabelText('标签')).not.toBeInTheDocument()
     const contentArea = within(editDialog).getByLabelText('SKILL.md 内容')
+    const updatedContent = '# 部署检查\n- 检查环境变量\n- 确认回滚脚本'
     await user.clear(contentArea)
-    await user.type(contentArea, '# 部署检查\n- 检查环境变量\n- 确认回滚脚本')
+    await user.type(contentArea, updatedContent)
     await user.click(within(editDialog).getByRole('button', { name: '保存修改' }))
 
     await waitFor(() => {
       expect(screen.getByRole('dialog')).toBeInTheDocument()
     })
-    expect(contentArea).toHaveValue('# 部署检查\n- 检查环境变量\n- 确认回滚脚本')
+    expect(contentArea).toHaveValue(updatedContent)
 
     // Retry save -> succeeds and closes dialog; inspect shows updated content
     await user.click(within(editDialog).getByRole('button', { name: '保存修改' }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
+    const patchBodies = fetchMock.mock.calls
+      .filter(([url, init]) => url === '/api/v1/projects/p1/skills/s1' && init?.method === 'PATCH')
+      .map(([, init]) => JSON.parse(String(init?.body)))
+    expect(patchBodies).toEqual([{ content: updatedContent }, { content: updatedContent }])
     await user.click(within(deployCard).getByRole('button', { name: '查看' }))
     expect(await screen.findByText(/确认回滚脚本/)).toBeInTheDocument()
     await user.keyboard('{Escape}')
