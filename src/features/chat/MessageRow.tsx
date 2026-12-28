@@ -246,7 +246,7 @@ export const MessageRow = memo(function MessageRow({
         )}
       >
         <Markdown
-          content={getMessageField(msg, 'text') || getMessageField(msg, 'code')}
+          content={getMessageField(msg, 'text')}
           className={cn('text-[14.5px]', !isAgent && 'text-ink-900')}
         />
       </div>

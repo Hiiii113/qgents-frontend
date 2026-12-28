@@ -1,9 +1,11 @@
 import { z } from 'zod'
 
+const chatMessageTypeSchema = z.enum(['TEXT', 'IMAGE', 'FILE', 'SYSTEM'])
+
 export const topicLatestMessageSchema = z.object({
   senderName: z.string().nullable().optional(),
   text: z.string().nullable().optional(),
-  type: z.string().nullable().optional(),
+  type: chatMessageTypeSchema.nullable().optional(),
 })
 
 export const topicSchema = z.object({
@@ -58,7 +60,7 @@ export const chatMessageSchema = z.object({
   id: z.string(),
   topicId: z.string(),
   sequence: z.number().nullable().optional(),
-  type: z.enum(['TEXT', 'CODE', 'IMAGE', 'FILE', 'SYSTEM']).catch('TEXT'),
+  type: chatMessageTypeSchema,
   content: z.record(z.string(), z.unknown()).nullable().optional().default({}),
   senderId: z.string().nullable().optional(),
   senderType: z.enum(['USER', 'AGENT', 'SYSTEM']).catch('USER'),
@@ -142,7 +144,6 @@ export function getMessageNumber(message: ChatMessage, field: string): number {
 export function getMessagePreviewText(message: ChatMessage): string {
   if (message.type === 'IMAGE') return '[图片]'
   if (message.type === 'FILE') return `[文件] ${getMessageField(message, 'name') || '附件'}`
-  if (message.type === 'CODE') return getMessageField(message, 'code')
   return getMessageField(message, 'text')
 }
 
