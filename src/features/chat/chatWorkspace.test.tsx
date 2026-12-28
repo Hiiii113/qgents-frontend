@@ -122,7 +122,7 @@ describe('ChatWorkspacePage', () => {
               topicId: 't1',
               sequence: 1,
               type: 'TEXT',
-              content: { text: '大家好，开始今天的需求评审' },
+              content: { text: '大家好，开始今天的需求评审\n\n```ts\nconst ready = true\n```' },
               senderId: 'u1',
               senderType: 'USER',
               senderName: 'Alice',
@@ -168,6 +168,7 @@ describe('ChatWorkspacePage', () => {
     renderAppAt('/projects/p1/chat?topicId=t1')
 
     expect(await screen.findByText('大家好，开始今天的需求评审')).toBeInTheDocument()
+    expect(screen.getByText('const ready = true').closest('pre')).toBeInTheDocument()
     expect((await screen.findAllByText('正在检索仓库 PR')).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByRole('button', { name: /Qgent.*运行中/ })).toBeInTheDocument()
 
