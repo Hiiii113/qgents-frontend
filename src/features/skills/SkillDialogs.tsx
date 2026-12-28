@@ -151,6 +151,14 @@ export function SkillUploadDialog({
   )
 }
 
+const FRONTMATTER_RE = /^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/
+
+function stripSkillFrontmatter(content: string): string {
+  const match = FRONTMATTER_RE.exec(content)
+  if (!match) return content
+  return content.slice(match[0].length).replace(/^\s+/, '')
+}
+
 export function SkillInspectDialog({
   skill,
   onClose,
@@ -158,13 +166,38 @@ export function SkillInspectDialog({
   skill: Skill | null
   onClose: () => void
 }) {
+  const body = stripSkillFrontmatter(skill?.content ?? '')
+
   return (
     <Dialog open={Boolean(skill)} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
-        title={skill?.name ?? 'Skill 内容'}
+        title="Skill 详情"
         className="max-h-[82vh] w-[min(92vw,720px)] overflow-y-auto"
       >
-        <Markdown content={skill?.content || '无正文内容'} />
+        <div className="space-y-4">
+          <dl className="space-y-2 rounded-[8px] border border-line bg-surface-soft px-4 py-3 text-[13.5px]">
+            <div className="grid grid-cols-[52px_minmax(0,1fr)] items-baseline gap-2">
+              <dt className="text-[12px] font-medium text-ink-400">名称</dt>
+              <dd className="min-w-0 break-words font-medium text-ink-900">{skill?.name || '—'}</dd>
+            </div>
+            <div className="grid grid-cols-[52px_minmax(0,1fr)] items-baseline gap-2">
+              <dt className="text-[12px] font-medium text-ink-400">描述</dt>
+              <dd className="min-w-0 break-words font-normal leading-[1.65] text-ink-700">
+                {skill?.description || '暂无描述'}
+              </dd>
+            </div>
+          </dl>
+
+          <div>
+            <p className="mb-2 text-[12px] font-medium text-ink-400">正文</p>
+            <div className="rounded-[8px] border border-line bg-surface px-4 py-3.5">
+              <Markdown
+                content={body || '无正文内容'}
+                className="text-[14.5px] font-normal leading-[1.75]"
+              />
+            </div>
+          </div>
+        </div>
       </DialogContent>
     </Dialog>
   )

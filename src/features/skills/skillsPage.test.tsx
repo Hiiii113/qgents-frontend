@@ -184,4 +184,81 @@ describe('SkillsPage external workflow', () => {
     expect(screen.getByText('部署检查')).toBeInTheDocument()
     expect(screen.queryByText('代码评审规范')).not.toBeInTheDocument()
   })
+
+  it('displays labeled name and description while hiding frontmatter metadata in SkillInspectDialog', async () => {
+    const user = userEvent.setup()
+    const skills: MockSkill[] = [
+      {
+        id: 's-extra',
+        projectId: 'p1',
+        name: 'grill-with-docs',
+        description: 'A relentless interview to sharpen a plan or design.',
+        content: [
+          '---',
+          'name: grill-with-docs',
+          'description: A relentless interview to sharpen a plan or design.',
+          'disable-model-invocation: true',
+          '---',
+          '',
+          'Call the Skill tool twice, for "grilling" and "domain-modeling".',
+        ].join('\n'),
+        visibility: 'PROJECT_SHARED',
+        status: 'ACTIVE',
+        creator: { id: 'u1', displayName: 'Alice', avatarUrl: null },
+      },
+    ]
+
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      if (url === '/api/v1/me' && method === 'GET') {
+        return jsonResponse({
+          data: {
+            user: { id: 'u1', email: 'alice@qgents.dev', displayName: 'Alice', avatarUrl: null },
+            projects: [],
+          },
+        })
+      }
+      if (url === '/api/v1/notifications' && method === 'GET') return jsonResponse({ data: [] })
+      if (url.startsWith('/api/v1/projects?') && method === 'GET') {
+        return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
+      }
+      if (url === '/api/v1/projects/p1' && method === 'GET') {
+        return jsonResponse({
+          data: {
+            id: 'p1',
+            name: '核心项目',
+            description: '',
+            role: 'PROJECT_ADMIN',
+            status: 'ACTIVE',
+            memberCount: 2,
+            avatarUrl: null,
+          },
+        })
+      }
+      if (url === '/api/v1/projects/p1/skills' && method === 'GET') {
+        return jsonResponse({ data: skills })
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`)
+    })
+
+    renderAppAt('/projects/p1/skills')
+
+    const extraCard = (await screen.findByText('grill-with-docs')).closest('article') as HTMLElement
+    await user.click(within(extraCard).getByRole('button', { name: '查看' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('名称')).toBeInTheDocument()
+    expect(within(dialog).getByText('描述')).toBeInTheDocument()
+    expect(within(dialog).getByText('正文')).toBeInTheDocument()
+    expect(within(dialog).getByText('grill-with-docs')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('A relentless interview to sharpen a plan or design.'),
+    ).toBeInTheDocument()
+    expect(within(dialog).queryByText(/disable-model-invocation/)).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(/name: grill-with-docs/)).not.toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Call the Skill tool twice, for "grilling" and "domain-modeling".'),
+    ).toBeInTheDocument()
+  })
 })
