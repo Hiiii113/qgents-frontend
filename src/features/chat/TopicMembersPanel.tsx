@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Bot, Check, ClipboardList, UserPlus, X } from 'lucide-react'
+import { Bot, Check, UserPlus, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { useProjectAgentsQuery } from '@/entities/agent'
@@ -13,7 +13,6 @@ export interface TopicMembersPanelProps {
   topicId: string
   isDefaultTopic: boolean
   members: ChatMember[]
-  onInspectAgent: (agentId: string) => void
   onClose: () => void
 }
 
@@ -22,7 +21,6 @@ export function TopicMembersPanel({
   topicId,
   isDefaultTopic,
   members,
-  onInspectAgent,
   onClose,
 }: TopicMembersPanelProps) {
   const queryClient = useQueryClient()
@@ -239,14 +237,6 @@ export function TopicMembersPanel({
                     <p className="truncate text-[11px] text-ink-400">{agent.description}</p>
                   ) : null}
                 </div>
-                <button
-                  type="button"
-                  title="查看计划"
-                  onClick={() => onInspectAgent(agent.id)}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-ink-400 hover:bg-surface-sunken hover:text-mark"
-                >
-                  <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
               </div>
             ))}
           </div>

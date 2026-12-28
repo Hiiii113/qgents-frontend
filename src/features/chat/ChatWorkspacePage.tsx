@@ -300,7 +300,6 @@ export function ChatWorkspacePage() {
       topicId={selectedTopic.id}
       isDefaultTopic={Boolean(selectedTopic.defaultTopic)}
       members={members}
-      onInspectAgent={handleInspectAgent}
       onClose={() => setRightPanel({ mode: 'none' })}
     />
   ) : null
