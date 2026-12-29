@@ -20,7 +20,19 @@ import { uploadAvatarFlow } from '@/shared/api/avatarUpload'
 import { getErrorMessage } from '@/shared/api/http'
 import { cn } from '@/shared/lib/cn'
 import { type ThemeMode, useTheme } from '@/shared/theme'
-import { Avatar, Button, EmptyState, Field, Input, Skeleton, Tag } from '@/shared/ui'
+import {
+  Avatar,
+  Button,
+  EmptyState,
+  Field,
+  Input,
+  Skeleton,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Tag,
+} from '@/shared/ui'
 
 const THEME_MODES: { mode: ThemeMode; label: string; icon: typeof Sun }[] = [
   { mode: 'light', label: '浅色', icon: Sun },
@@ -129,31 +141,10 @@ function ProfileForm({ user }: { user: MeResponse['user'] }) {
 }
 
 function GitHubAuthorizationCard() {
-  const { githubInstalled } = useSearch({ from: '/_app/settings' })
-  const navigate = useNavigate({ from: '/settings' })
-  const queryClient = useQueryClient()
-  const callbackHandled = useRef(false)
   const installationsQuery = useGitHubInstallationsQuery()
   const createInstallation = useCreateInstallationMutation()
   const syncInstallation = useSyncInstallationMutation()
   const installations = installationsQuery.data ?? []
-
-  useEffect(() => {
-    if (githubInstalled !== '1') {
-      callbackHandled.current = false
-      return
-    }
-    if (callbackHandled.current) return
-    callbackHandled.current = true
-    toast.success('GitHub 授权已更新')
-    void queryClient.invalidateQueries({ queryKey: githubKeys.installations })
-    void queryClient.invalidateQueries({ queryKey: githubKeys.available })
-    void navigate({
-      search: (prev) => ({ ...prev, githubInstalled: undefined }),
-      hash: true,
-      replace: true,
-    })
-  }, [githubInstalled, navigate, queryClient])
 
   async function handleConnect() {
     try {
@@ -235,60 +226,99 @@ function GitHubAuthorizationCard() {
   )
 }
 
+type SettingsTab = 'general' | 'appearance' | 'integrations'
+
 export function ProfileSettingsPage() {
+  const { githubInstalled } = useSearch({ from: '/_app/settings' })
+  const navigate = useNavigate({ from: '/settings' })
+  const queryClient = useQueryClient()
+  const callbackHandled = useRef(false)
+  const [tab, setTab] = useState<SettingsTab>(githubInstalled === '1' ? 'integrations' : 'general')
   const { data: me, isLoading, isError, error, refetch } = useMeQuery()
   const { mode: themeMode, setMode: setThemeMode } = useTheme()
 
+  useEffect(() => {
+    if (githubInstalled !== '1') {
+      callbackHandled.current = false
+      return
+    }
+    if (callbackHandled.current) return
+    callbackHandled.current = true
+    setTab('integrations')
+    toast.success('GitHub 授权已更新')
+    void queryClient.invalidateQueries({ queryKey: githubKeys.installations })
+    void queryClient.invalidateQueries({ queryKey: githubKeys.available })
+    void navigate({
+      search: (prev) => ({ ...prev, githubInstalled: undefined }),
+      hash: true,
+      replace: true,
+    })
+  }, [githubInstalled, navigate, queryClient])
+
   return (
-    <div className="mx-auto w-full max-w-[680px] space-y-5 px-6 py-8">
+    <div className="mx-auto w-full max-w-[680px] px-6 py-8">
       <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-ink-900">个人设置</h1>
 
-      {isLoading ? (
-        <div className="space-y-4">
-          <Skeleton className="h-16 w-full" />
-          <Skeleton className="h-32 w-full" />
-        </div>
-      ) : isError || !me ? (
-        <EmptyState
-          title="个人资料加载失败"
-          description={getErrorMessage(error)}
-          action={
-            <Button variant="secondary" onClick={() => void refetch()}>
-              重试
-            </Button>
-          }
-        />
-      ) : (
-        <ProfileForm key={me.user.id} user={me.user} />
-      )}
+      <Tabs value={tab} onValueChange={(value) => setTab(value as SettingsTab)} className="mt-5">
+        <TabsList>
+          <TabsTrigger value="general">常规</TabsTrigger>
+          <TabsTrigger value="appearance">外观</TabsTrigger>
+          <TabsTrigger value="integrations">集成</TabsTrigger>
+        </TabsList>
 
-      <section className="rounded-[10px] border border-line bg-surface p-5">
-        <h2 className="text-[14px] font-semibold text-ink-900">外观</h2>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          {THEME_MODES.map((opt) => {
-            const Icon = opt.icon
-            const active = themeMode === opt.mode
-            return (
-              <button
-                key={opt.mode}
-                type="button"
-                onClick={() => setThemeMode(opt.mode)}
-                className={cn(
-                  'flex h-[38px] items-center justify-center gap-2 rounded-[8px] border text-[13px] font-medium transition-colors',
-                  active
-                    ? 'border-mark bg-mark-soft text-mark-strong'
-                    : 'border-line-strong bg-surface text-ink-500 hover:text-ink-900',
-                )}
-              >
-                <Icon className="h-4 w-4" aria-hidden="true" />
-                <span>{opt.label}</span>
-              </button>
-            )
-          })}
-        </div>
-      </section>
+        <TabsContent value="general" className="mt-5">
+          {isLoading ? (
+            <div className="space-y-4">
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-32 w-full" />
+            </div>
+          ) : isError || !me ? (
+            <EmptyState
+              title="个人资料加载失败"
+              description={getErrorMessage(error)}
+              action={
+                <Button variant="secondary" onClick={() => void refetch()}>
+                  重试
+                </Button>
+              }
+            />
+          ) : (
+            <ProfileForm key={me.user.id} user={me.user} />
+          )}
+        </TabsContent>
 
-      <GitHubAuthorizationCard />
+        <TabsContent value="appearance" className="mt-5">
+          <section className="rounded-[10px] border border-line bg-surface p-5">
+            <h2 className="text-[14px] font-semibold text-ink-900">外观</h2>
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {THEME_MODES.map((opt) => {
+                const Icon = opt.icon
+                const active = themeMode === opt.mode
+                return (
+                  <button
+                    key={opt.mode}
+                    type="button"
+                    onClick={() => setThemeMode(opt.mode)}
+                    className={cn(
+                      'flex h-[38px] items-center justify-center gap-2 rounded-[8px] border text-[13px] font-medium transition-colors',
+                      active
+                        ? 'border-mark bg-mark-soft text-mark-strong'
+                        : 'border-line-strong bg-surface text-ink-500 hover:text-ink-900',
+                    )}
+                  >
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                    <span>{opt.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+        </TabsContent>
+
+        <TabsContent value="integrations" className="mt-5">
+          <GitHubAuthorizationCard />
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

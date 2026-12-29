@@ -179,6 +179,7 @@ describe('ProfileSettingsPage external workflow', () => {
     })
 
     const { queryClient, router } = renderAppAt('/settings')
+    await user.click(await screen.findByRole('tab', { name: '集成' }))
     expect(await screen.findByRole('heading', { name: 'GitHub 授权' })).toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: '连接 GitHub' }))
     await waitFor(() => expect(showError).toHaveBeenCalledWith('授权暂不可用'))
@@ -187,6 +188,8 @@ describe('ProfileSettingsPage external workflow', () => {
       expect.objectContaining({ method: 'POST' }),
     )
 
+    // Switch away to general tab first to verify ?githubInstalled=1 auto-switches to the integrations tab
+    await user.click(screen.getByRole('tab', { name: '常规' }))
     queryClient.setQueryData(githubKeys.available, [])
     connected = true
     await act(() => router.navigate({ href: '/settings?githubInstalled=1' }))

@@ -107,6 +107,7 @@ describe('Theme controls through AppShell and ProfileSettingsPage', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(false)
 
     // Selecting dark mode from ProfileSettingsPage applies dark class and updates header toggle label
+    await user.click(screen.getByRole('tab', { name: '外观' }))
     await user.click(screen.getByRole('button', { name: '黑夜' }))
     await waitFor(() => {
       expect(document.documentElement.classList.contains('dark')).toBe(true)

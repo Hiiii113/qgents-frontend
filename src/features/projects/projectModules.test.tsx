@@ -144,7 +144,8 @@ describe('Project modules (Memory & Direct Member Settings)', () => {
     })
     expect(nameInput).toHaveValue('本地未保存草稿')
 
-    // 2. Add Bob and verify Bob visibly renders in the member list
+    // 2. Switch to Members tab, add Bob, and verify Bob visibly renders in the member list
+    await user.click(screen.getByRole('tab', { name: /成员/ }))
     await user.type(screen.getByPlaceholderText('输入成员邮箱…'), 'bob@q.dev')
     await user.click(screen.getByRole('button', { name: '添加' }))
 

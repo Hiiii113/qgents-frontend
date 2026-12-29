@@ -331,19 +331,25 @@ describe('SkillsPage external workflow', () => {
     const deployCard = screen.getByRole('heading', { name: '部署检查' }).closest('article')
     assert.exists(deployCard)
     const card = within(deployCard)
-    await user.click(card.getByRole('button', { name: '启用' }))
+    const toggle = card.getByRole('switch', { name: '启用 部署检查' })
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    await user.click(toggle)
     expect(await card.findByText('启用中')).toBeInTheDocument()
-    await user.click(card.getByRole('button', { name: '停用' }))
+    expect(card.getByRole('switch', { name: '停用 部署检查' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    await user.click(card.getByRole('switch', { name: '停用 部署检查' }))
     expect(await card.findByText('已停用')).toBeInTheDocument()
 
-    await user.click(card.getByRole('button', { name: '删除' }))
+    await user.click(card.getByRole('button', { name: '删除 部署检查' }))
     const confirm = within(await screen.findByRole('dialog', { name: '删除 Skill' }))
     expect(confirm.getByText(/部署检查/)).toBeInTheDocument()
     await user.click(confirm.getByRole('button', { name: '取消' }))
     expect(deleted).toBe(false)
     expect(card.getByRole('heading', { name: '部署检查' })).toBeInTheDocument()
 
-    await user.click(card.getByRole('button', { name: '删除' }))
+    await user.click(card.getByRole('button', { name: '删除 部署检查' }))
     const reopened = within(await screen.findByRole('dialog', { name: '删除 Skill' }))
     await user.click(reopened.getByRole('button', { name: '确认删除' }))
     await waitFor(() => {
@@ -396,7 +402,8 @@ describe('SkillsPage external workflow', () => {
 
     expect(await screen.findByText('4 个文件')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '编辑' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '查看' }))
+    expect(screen.queryByRole('button', { name: '查看' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '部署检查' }))
 
     const dialog = within(await screen.findByRole('dialog', { name: 'Skill 详情' }))
     expect(await dialog.findByRole('heading', { name: '部署步骤' })).toBeInTheDocument()
@@ -448,8 +455,9 @@ describe('SkillsPage external workflow', () => {
     expect(screen.getByRole('tab', { name: /全部/ })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('heading', { name: activeSkill.name })).toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: /^(上传 Skill|选择文件|启用|停用|删除|编辑)$/ }),
+      screen.queryByRole('button', { name: /^(上传 Skill|选择文件|删除 .*|编辑)$/ }),
     ).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     fireEvent.drop(screen.getByRole('region', { name: 'Skill 列表' }), {
       dataTransfer: { files: [new File(['# Skill'], 'SKILL.md')] },
     })
@@ -463,7 +471,7 @@ describe('SkillsPage external workflow', () => {
     expect(screen.queryByRole('heading', { name: activeSkill.name })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: skill.name })).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: '查看' }))
+    await user.click(screen.getByRole('button', { name: '部署检查' }))
     const dialog = within(await screen.findByRole('dialog', { name: 'Skill 详情' }))
     expect(await dialog.findByRole('heading', { name: '确认回滚脚本' })).toBeInTheDocument()
     expect(dialog.getByText('名称')).toBeInTheDocument()
@@ -499,7 +507,7 @@ describe('SkillsPage external workflow', () => {
       }
     })
 
-    await user.click(await screen.findByRole('button', { name: '查看' }))
+    await user.click(await screen.findByRole('button', { name: '部署检查' }))
     const dialog = within(await screen.findByRole('dialog', { name: 'Skill 详情' }))
     expect(await dialog.findByRole('heading', { name: '部署步骤' })).toBeInTheDocument()
 
