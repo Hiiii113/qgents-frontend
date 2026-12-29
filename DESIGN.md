@@ -38,7 +38,7 @@ Calm Editorial Desktop AI Workspace（中性柔灰纸感 / 哑光石墨灰 + 舒
 
 - AppShell：`grid-template-rows: 56px minmax(0, 1fr)` + `grid-template-columns: 64px minmax(0, 1fr)`。
   - 56px 全宽顶栏：左上纯字标 `Qgents` + `/` + Project 快速切换器；右上 `⌘K` 全局命令面板入口 + 通知铃铛 + 用户头像菜单。
-  - 64px 左侧导轨（位于顶栏下方，`--color-surface-rail`）：项目内主区为 对话 / Agent / 记忆 / Skill / 代码 / MCP（6 项），底部固定 项目设置。
+  - 64px 左侧导轨（位于顶栏下方，`--color-surface-rail`）：项目内主区为 对话 / Agent / 记忆 / Skill / GitHub / MCP（6 项），底部固定 项目设置。
 - 聊天页三栏骨架：
   - 左侧会话列（`288px`，`--color-surface-soft`）：Topic / 私聊双标签、搜索、置顶标志、未读胶囊、`@` 提醒、最新摘要与相对时间。
   - 中间聊天画布（纯白）：60px 会话头 + 整条交付的消息流 + 输入框正上方 `RunStopBar` 工作状态条 + 底部 14px 圆角输入坞（支持引用回复、附件直传、`@Agent/@成员` 补全）。

@@ -6,7 +6,7 @@ import {
   Check,
   ChevronsUpDown,
   Folder,
-  GitBranch,
+  Github as GitHubIcon,
   LayoutGrid,
   LogOut,
   MessageSquare,
@@ -46,7 +46,7 @@ const PROJECT_NAV = [
   { key: 'agents', label: 'Agent', to: '/projects/$projectId/agents', icon: Bot },
   { key: 'memory', label: '记忆', to: '/projects/$projectId/memory', icon: BookOpen },
   { key: 'skills', label: 'Skill', to: '/projects/$projectId/skills', icon: Sparkles },
-  { key: 'code', label: '代码', to: '/projects/$projectId/code', icon: GitBranch },
+  { key: 'github', label: 'GitHub', to: '/projects/$projectId/github', icon: GitHubIcon },
   { key: 'mcp', label: 'MCP', to: '/projects/$projectId/mcp', icon: Plug },
 ] as const
 
