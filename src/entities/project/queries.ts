@@ -1,5 +1,12 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  type QueryClient,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { authKeys } from '@/entities/auth/queries'
+import { notificationKeys } from '@/entities/notification'
 import {
   type AddProjectMemberInput,
   type CreateProjectInput,
@@ -91,13 +98,20 @@ export function useRestoreProjectMutation(projectId: string) {
   })
 }
 
+export function evictDeletedProject(queryClient: QueryClient, projectId: string) {
+  queryClient.removeQueries({ queryKey: projectKeys.detail(projectId) })
+  queryClient.removeQueries({ queryKey: ['chat', projectId] })
+  queryClient.removeQueries({ queryKey: ['memory', projectId] })
+  void queryClient.invalidateQueries({ queryKey: projectKeys.all, exact: true })
+  void queryClient.invalidateQueries({ queryKey: notificationKeys.all })
+}
+
 export function useDeleteProjectMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: projectApi.deleteProject,
     onSuccess: (_result, projectId) => {
-      queryClient.removeQueries({ queryKey: projectKeys.detail(projectId) })
-      void queryClient.invalidateQueries({ queryKey: projectKeys.all })
+      evictDeletedProject(queryClient, projectId)
     },
   })
 }

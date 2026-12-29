@@ -24,7 +24,7 @@ import { useMeQuery, useSignOut } from '@/entities/auth'
 import { githubKeys } from '@/entities/github'
 import { memoryKeys } from '@/entities/memory'
 import { notificationKeys } from '@/entities/notification'
-import { projectKeys, useProjectsQuery } from '@/entities/project'
+import { evictDeletedProject, projectKeys, useProjectsQuery } from '@/entities/project'
 import { skillKeys } from '@/entities/skill'
 import { getSessionTokens, setOnSessionExpired } from '@/shared/api/http'
 import { realtimeClient } from '@/shared/api/ws'
@@ -158,11 +158,13 @@ export function AppShell() {
   } = useTheme()
 
   const handleProjectDeleted = useEffectEvent((deletedProjectId: string) => {
-    queryClient.removeQueries({ queryKey: projectKeys.detail(deletedProjectId) })
-    void queryClient.invalidateQueries({ queryKey: projectKeys.all })
     if (projectId === deletedProjectId) {
-      void navigate({ to: '/projects', replace: true })
+      void navigate({ to: '/projects', replace: true }).finally(() => {
+        evictDeletedProject(queryClient, deletedProjectId)
+      })
+      return
     }
+    evictDeletedProject(queryClient, deletedProjectId)
   })
 
   useEffect(() => {

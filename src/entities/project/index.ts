@@ -5,6 +5,7 @@ export {
   type UpdateProjectInput,
 } from './api'
 export {
+  evictDeletedProject,
   projectKeys,
   projectMembersQueryOptions,
   projectQueryOptions,

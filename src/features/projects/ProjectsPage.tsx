@@ -101,9 +101,8 @@ function DeleteProjectButton({
       </DialogTrigger>
       <DialogContent
         title="永久删除项目"
-        description="此操作无法撤销。项目的所有对话、记忆、Skills、附件、工作区和本地文件将被永久删除。设置中的个人 GitHub 授权不受影响。"
-        className="shadow-none!"
-        hideClose
+        description="此操作无法撤销。项目的所有对话、记忆、Skill、附件、工作区和本地文件将被永久删除。设置中的个人 GitHub 授权不受影响。"
+        hideClose={deleteProject.isPending}
       >
         <form onSubmit={submitDelete} className="space-y-4">
           <div className="space-y-2">
