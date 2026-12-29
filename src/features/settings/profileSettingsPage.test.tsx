@@ -1,7 +1,9 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { authKeys } from '@/entities/auth'
+import { githubKeys } from '@/entities/github'
 import { clearSessionTokens, setSessionTokens } from '@/shared/api/http'
 import { jsonResponse, renderAppAt } from '@/test/renderApp'
 
@@ -16,6 +18,7 @@ describe('ProfileSettingsPage external workflow', () => {
 
   afterEach(() => {
     clearSessionTokens()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
@@ -59,6 +62,7 @@ describe('ProfileSettingsPage external workflow', () => {
         return jsonResponse({ data: { avatarUrl: currentUser.avatarUrl } })
       }
       if (url === '/api/v1/notifications' && method === 'GET') return jsonResponse({ data: [] })
+      if (url === '/api/v1/integrations/github/installations') return jsonResponse({ data: [] })
       if (url.startsWith('/api/v1/projects?') && method === 'GET') {
         return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
       }
@@ -125,6 +129,7 @@ describe('ProfileSettingsPage external workflow', () => {
         })
       }
       if (url === '/api/v1/notifications') return jsonResponse({ data: [] })
+      if (url === '/api/v1/integrations/github/installations') return jsonResponse({ data: [] })
       if (url.startsWith('/api/v1/projects?')) {
         return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
       }
@@ -135,5 +140,79 @@ describe('ProfileSettingsPage external workflow', () => {
     expect(await screen.findByText('个人资料加载失败')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '重试' }))
     expect(await screen.findByLabelText('显示名称')).toHaveValue('Alice')
+  })
+
+  it('starts authorization in personal settings and consumes the GitHub callback', async () => {
+    const user = userEvent.setup()
+    const showSuccess = vi.spyOn(toast, 'success')
+    const showError = vi.spyOn(toast, 'error')
+    const installationsUrl = '/api/v1/integrations/github/installations'
+    const installation = {
+      id: 'inst-1',
+      userId: 'u1',
+      providerInstallationId: '9001',
+      accountLogin: 'qgents-org',
+      accountType: 'Organization',
+      suspended: true,
+    }
+    let connected = false
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url === '/api/v1/me') {
+        return jsonResponse({
+          data: {
+            user: { id: 'u1', email: 'alice@q.dev', displayName: 'Alice', avatarUrl: null },
+            projects: [],
+          },
+        })
+      }
+      if (url === installationsUrl && init?.method === 'POST') {
+        return jsonResponse({ error: { code: 'GITHUB_ERR', message: '授权暂不可用' } }, 502)
+      }
+      if (url === installationsUrl) {
+        return jsonResponse({ data: connected ? [installation] : [] })
+      }
+      if (url === `${installationsUrl}/inst-1/sync` && init?.method === 'POST') {
+        return jsonResponse({ data: { ...installation, suspended: false } })
+      }
+      return jsonResponse({ data: [] })
+    })
+
+    const { queryClient, router } = renderAppAt('/settings')
+    expect(await screen.findByRole('heading', { name: 'GitHub 授权' })).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: '连接 GitHub' }))
+    await waitFor(() => expect(showError).toHaveBeenCalledWith('授权暂不可用'))
+    expect(fetchMock).toHaveBeenCalledWith(
+      installationsUrl,
+      expect.objectContaining({ method: 'POST' }),
+    )
+
+    const availableKey = ['github', 'available']
+    queryClient.setQueryData(availableKey, [])
+    connected = true
+    await act(() => router.navigate({ href: '/settings?githubInstalled=1' }))
+    expect(await screen.findByText('qgents-org')).toBeInTheDocument()
+    expect(screen.getByText('已暂停')).toBeInTheDocument()
+    expect(showSuccess).toHaveBeenCalledExactlyOnceWith('GitHub 授权已更新')
+    expect(queryClient.getQueryState(availableKey)?.isInvalidated).toBe(true)
+    await waitFor(() => expect(router.state.location.href).toBe('/settings'))
+
+    const affectedKeys = [
+      githubKeys.repos('p1'),
+      githubKeys.prs('p1', 'open'),
+      githubKeys.issues('p2', 'closed'),
+    ]
+    for (const key of affectedKeys) queryClient.setQueryData(key, [])
+    await user.click(screen.getByRole('button', { name: '同步 qgents-org' }))
+    expect(await screen.findByText('已连接')).toBeInTheDocument()
+    for (const key of affectedKeys) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true)
+
+    await user.click(screen.getByRole('button', { name: '管理授权' }))
+    await waitFor(() => expect(showError).toHaveBeenCalledTimes(2))
+    expect(
+      fetchMock.mock.calls.filter(
+        ([url, init]) => url === installationsUrl && init?.method === 'POST',
+      ),
+    ).toHaveLength(2)
   })
 })

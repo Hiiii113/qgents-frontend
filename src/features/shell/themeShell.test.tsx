@@ -58,6 +58,7 @@ describe('Theme controls through AppShell and ProfileSettingsPage', () => {
         })
       }
       if (url === '/api/v1/notifications') return jsonResponse({ data: [] })
+      if (url === '/api/v1/integrations/github/installations') return jsonResponse({ data: [] })
       if (url.startsWith('/api/v1/projects?')) {
         return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
       }

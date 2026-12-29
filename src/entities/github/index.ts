@@ -1,9 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { apiRequest, apiRequestVoid, withQuery } from '@/shared/api/http'
 
 export const githubInstallationSchema = z.object({
   id: z.union([z.string(), z.number()]).transform(String),
+  userId: z.union([z.string(), z.number()]).transform(String),
   providerInstallationId: z.union([z.string(), z.number()]).transform(String).optional(),
   accountLogin: z.string().optional().default(''),
   accountType: z.string().optional().default(''),
@@ -61,8 +62,8 @@ export type PullRequestItem = z.infer<typeof pullRequestSchema>
 export type IssueItem = z.infer<typeof issueItemSchema>
 
 export const githubKeys = {
-  installations: (projectId: string) => ['projects', projectId, 'github', 'installations'] as const,
-  available: (projectId: string) => ['projects', projectId, 'github', 'available'] as const,
+  installations: ['github', 'installations'] as const,
+  available: ['github', 'available'] as const,
   repos: (projectId: string) => ['projects', projectId, 'repositories'] as const,
   prs: (projectId: string, state: string) =>
     ['projects', projectId, 'github', 'prs', state] as const,
@@ -70,37 +71,27 @@ export const githubKeys = {
     ['projects', projectId, 'github', 'issues', state] as const,
 }
 
+const installationPath = '/integrations/github/installations'
+
 export const githubApi = {
-  createInstallation(projectId: string) {
-    return apiRequest(
-      `/projects/${encodeURIComponent(projectId)}/integrations/github/installations`,
-      installationUrlSchema,
-      { method: 'POST' },
-    )
+  createInstallation() {
+    return apiRequest(installationPath, installationUrlSchema, { method: 'POST' })
   },
 
-  listInstallations(projectId: string, signal?: AbortSignal) {
-    return apiRequest(
-      `/projects/${encodeURIComponent(projectId)}/integrations/github/installations`,
-      z.array(githubInstallationSchema),
-      { signal },
-    )
+  listInstallations(signal?: AbortSignal) {
+    return apiRequest(installationPath, z.array(githubInstallationSchema), { signal })
   },
 
-  syncInstallation(projectId: string, installationId: string) {
+  syncInstallation(installationId: string) {
     return apiRequest(
-      `/projects/${encodeURIComponent(projectId)}/integrations/github/installations/${encodeURIComponent(installationId)}/sync`,
+      `${installationPath}/${encodeURIComponent(installationId)}/sync`,
       githubInstallationSchema,
       { method: 'POST' },
     )
   },
 
-  listAvailableRepositories(projectId: string, signal?: AbortSignal) {
-    return apiRequest(
-      `/projects/${encodeURIComponent(projectId)}/integrations/github/repositories`,
-      z.array(availableRepoSchema),
-      { signal },
-    )
+  listAvailableRepositories(signal?: AbortSignal) {
+    return apiRequest('/integrations/github/repositories', z.array(availableRepoSchema), { signal })
   },
 
   listProjectRepositories(projectId: string, signal?: AbortSignal) {
@@ -129,36 +120,42 @@ export const githubApi = {
     )
   },
 
-  listPullRequests(projectId: string, state = 'open', signal?: AbortSignal) {
+  listPullRequests(projectId: string, state = 'open', refresh = false, signal?: AbortSignal) {
     return apiRequest(
-      withQuery(`/projects/${encodeURIComponent(projectId)}/github/pull-requests`, { state }),
+      withQuery(`/projects/${encodeURIComponent(projectId)}/github/pull-requests`, {
+        state,
+        refresh: refresh || undefined,
+      }),
       z.array(pullRequestSchema),
       { signal },
     )
   },
 
-  listIssues(projectId: string, state = 'open', signal?: AbortSignal) {
+  listIssues(projectId: string, state = 'open', refresh = false, signal?: AbortSignal) {
     return apiRequest(
-      withQuery(`/projects/${encodeURIComponent(projectId)}/github/issues`, { state }),
+      withQuery(`/projects/${encodeURIComponent(projectId)}/github/issues`, {
+        state,
+        refresh: refresh || undefined,
+      }),
       z.array(issueItemSchema),
       { signal },
     )
   },
 }
 
-export function useGitHubInstallationsQuery(projectId: string) {
+export function useGitHubInstallationsQuery(enabled = true) {
   return useQuery({
-    queryKey: githubKeys.installations(projectId),
-    queryFn: ({ signal }) => githubApi.listInstallations(projectId, signal),
-    enabled: Boolean(projectId),
+    queryKey: githubKeys.installations,
+    queryFn: ({ signal }) => githubApi.listInstallations(signal),
+    enabled,
   })
 }
 
-export function useAvailableReposQuery(projectId: string, enabled = true) {
+export function useAvailableReposQuery(enabled = true) {
   return useQuery({
-    queryKey: githubKeys.available(projectId),
-    queryFn: ({ signal }) => githubApi.listAvailableRepositories(projectId, signal),
-    enabled: Boolean(projectId && enabled),
+    queryKey: githubKeys.available,
+    queryFn: ({ signal }) => githubApi.listAvailableRepositories(signal),
+    enabled,
   })
 }
 
@@ -173,8 +170,9 @@ export function useProjectReposQuery(projectId: string) {
 export function usePullRequestsQuery(projectId: string, state: string, enabled = true) {
   return useQuery({
     queryKey: githubKeys.prs(projectId, state),
-    queryFn: ({ signal }) => githubApi.listPullRequests(projectId, state, signal),
+    queryFn: ({ signal }) => githubApi.listPullRequests(projectId, state, false, signal),
     enabled: Boolean(projectId && enabled),
+    staleTime: 3 * 60_000,
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === projectId ? prev : undefined),
   })
 }
@@ -182,25 +180,34 @@ export function usePullRequestsQuery(projectId: string, state: string, enabled =
 export function useIssuesQuery(projectId: string, state: string, enabled = true) {
   return useQuery({
     queryKey: githubKeys.issues(projectId, state),
-    queryFn: ({ signal }) => githubApi.listIssues(projectId, state, signal),
+    queryFn: ({ signal }) => githubApi.listIssues(projectId, state, false, signal),
     enabled: Boolean(projectId && enabled),
+    staleTime: 3 * 60_000,
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === projectId ? prev : undefined),
   })
 }
 
-export function useSyncInstallationMutation(projectId: string) {
+function invalidateProjectGitHubQueries(queryClient: QueryClient, projectId?: string) {
+  return queryClient.invalidateQueries({
+    queryKey: projectId ? ['projects', projectId] : ['projects'],
+    predicate: ({ queryKey: [, , resource, kind] }) =>
+      resource === 'repositories' ||
+      (resource === 'github' && (kind === 'prs' || kind === 'issues')),
+  })
+}
+
+export function useSyncInstallationMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (installationId: string) => githubApi.syncInstallation(projectId, installationId),
+    mutationFn: (installationId: string) => githubApi.syncInstallation(installationId),
     onSuccess: (updated) => {
       queryClient.setQueryData<GitHubInstallation[]>(
-        githubKeys.installations(projectId),
+        githubKeys.installations,
         (prev) => prev?.map((item) => (item.id === updated.id ? updated : item)) ?? [updated],
       )
-      void queryClient.invalidateQueries({ queryKey: githubKeys.repos(projectId) })
-      void queryClient.invalidateQueries({ queryKey: githubKeys.available(projectId) })
-      void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'github', 'prs'] })
-      void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'github', 'issues'] })
+      void queryClient.invalidateQueries({ queryKey: githubKeys.available })
+      // One installation may back repositories in multiple projects.
+      void invalidateProjectGitHubQueries(queryClient)
     },
   })
 }
@@ -211,8 +218,7 @@ export function useImportRepoMutation(projectId: string) {
     mutationFn: (input: { installationId: string; repositoryId: number }) =>
       githubApi.importRepository(projectId, input),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: githubKeys.repos(projectId) })
-      void queryClient.invalidateQueries({ queryKey: githubKeys.available(projectId) })
+      void invalidateProjectGitHubQueries(queryClient, projectId)
     },
   })
 }
@@ -222,7 +228,7 @@ export function useRemoveRepoMutation(projectId: string) {
   return useMutation({
     mutationFn: (repositoryId: string) => githubApi.removeRepository(projectId, repositoryId),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: githubKeys.repos(projectId) })
+      void invalidateProjectGitHubQueries(queryClient, projectId)
     },
   })
 }

@@ -10,7 +10,7 @@ import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RegisterPage } from '@/features/auth/RegisterPage'
 import { ChatWorkspacePage } from '@/features/chat/ChatWorkspacePage'
-import { CodePage } from '@/features/code/CodePage'
+import { GitHubPage } from '@/features/github/GitHubPage'
 import { McpPage } from '@/features/mcp/McpPage'
 import { MemoryPage } from '@/features/memory/MemoryPage'
 import { ProjectSettingsPage } from '@/features/projects/ProjectSettingsPage'
@@ -34,10 +34,6 @@ export interface ChatSearch {
 
 export interface MemorySearch {
   topicId?: string
-}
-
-export interface CodeSearch {
-  installed?: string
 }
 
 const rootRoute = createRootRoute({
@@ -119,6 +115,14 @@ const projectsRoute = createRoute({
 const settingsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/settings',
+  validateSearch: (search: Record<string, unknown>): { githubInstalled?: string } => ({
+    githubInstalled:
+      typeof search.githubInstalled === 'string'
+        ? search.githubInstalled
+        : search.githubInstalled === 1
+          ? '1'
+          : undefined,
+  }),
   component: ProfileSettingsPage,
 })
 
@@ -166,15 +170,10 @@ const projectSkillsRoute = createRoute({
   component: SkillsPage,
 })
 
-const projectCodeRoute = createRoute({
+const projectGitHubRoute = createRoute({
   getParentRoute: () => appRoute,
-  path: '/projects/$projectId/code',
-  validateSearch: (search: Record<string, unknown>): CodeSearch => {
-    const out: CodeSearch = {}
-    if (search.installed === '1' || search.installed === true) out.installed = '1'
-    return out
-  },
-  component: CodePage,
+  path: '/projects/$projectId/github',
+  component: GitHubPage,
 })
 
 const projectMcpRoute = createRoute({
@@ -202,7 +201,7 @@ const routeTree = rootRoute.addChildren([
     projectAgentsRoute,
     projectMemoryRoute,
     projectSkillsRoute,
-    projectCodeRoute,
+    projectGitHubRoute,
     projectMcpRoute,
     projectSettingsRoute,
   ]),

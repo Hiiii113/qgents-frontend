@@ -1,10 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { githubKeys } from '@/entities/github'
 import { clearSessionTokens, setSessionTokens } from '@/shared/api/http'
 import { jsonResponse, renderAppAt } from '@/test/renderApp'
 
-describe('CodePage external workflow', () => {
+describe('GitHubPage external workflow', () => {
   const fetchMock = vi.fn<typeof fetch>()
 
   beforeEach(() => {
@@ -15,19 +17,22 @@ describe('CodePage external workflow', () => {
 
   afterEach(() => {
     clearSessionTokens()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
-  it('syncs installations, imports and removes repositories, switches PR/Issue tabs with filters, and recovers from errors', async () => {
+  it('imports from the admin’s own GitHub authorization and refreshes filtered work items', async () => {
     const user = userEvent.setup()
+    const showError = vi.spyOn(toast, 'error')
     let failPrOnce = true
-    let installations = [
+    const installations = [
       {
         id: 'inst-1',
+        userId: 'u1',
         providerInstallationId: '9001',
         accountLogin: 'qgents-org',
         accountType: 'Organization',
-        suspended: true,
+        suspended: false,
       },
     ]
     let projectRepos = [
@@ -88,25 +93,20 @@ describe('CodePage external workflow', () => {
           },
         })
       }
-      if (url === '/api/v1/projects/p1/integrations/github/installations' && method === 'GET') {
+      if (url === '/api/v1/integrations/github/installations' && method === 'GET') {
         return jsonResponse({ data: installations })
       }
-      if (
-        url === '/api/v1/projects/p1/integrations/github/installations/inst-1/sync' &&
-        method === 'POST'
-      ) {
-        installations = installations.map((i) =>
-          i.id === 'inst-1' ? { ...i, suspended: false } : i,
-        )
-        return jsonResponse({ data: installations[0] })
-      }
-      if (url === '/api/v1/projects/p1/integrations/github/repositories' && method === 'GET') {
+      if (url === '/api/v1/integrations/github/repositories' && method === 'GET') {
         return jsonResponse({ data: availableRepos })
       }
       if (url === '/api/v1/projects/p1/repositories' && method === 'GET') {
         return jsonResponse({ data: projectRepos })
       }
       if (url === '/api/v1/projects/p1/repositories' && method === 'POST') {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          installationId: 'inst-1',
+          repositoryId: 102,
+        })
         const added = {
           id: 'r2',
           installationId: 'inst-1',
@@ -128,7 +128,8 @@ describe('CodePage external workflow', () => {
           failPrOnce = false
           return jsonResponse({ error: { code: 'GITHUB_ERR', message: 'GitHub 暂时不可用' } }, 502)
         }
-        const state = new URL(url, 'http://localhost').searchParams.get('state')
+        const params = new URL(url, 'http://localhost').searchParams
+        const state = params.get('state')
         return jsonResponse({
           data:
             state === 'closed'
@@ -136,7 +137,7 @@ describe('CodePage external workflow', () => {
                   {
                     repository: 'qgents-org/frontend',
                     number: 11,
-                    title: '重构代码页',
+                    title: params.get('refresh') === 'true' ? '已刷新 PR' : '重构代码页',
                     state: 'closed',
                     merged: true,
                     author: 'alice',
@@ -159,6 +160,10 @@ describe('CodePage external workflow', () => {
         })
       }
       if (url.startsWith('/api/v1/projects/p1/github/issues?') && method === 'GET') {
+        const params = new URL(url, 'http://localhost').searchParams
+        if (params.get('refresh') === 'true') {
+          return jsonResponse({ error: { code: 'GITHUB_ERR', message: '刷新失败' } }, 502)
+        }
         return jsonResponse({
           data: [
             {
@@ -176,31 +181,41 @@ describe('CodePage external workflow', () => {
       throw new Error(`Unexpected request: ${method} ${url}`)
     })
 
-    renderAppAt('/projects/p1/code')
+    const { queryClient } = renderAppAt('/projects/p1/github')
+    expect(await screen.findByRole('heading', { name: 'GitHub' })).toBeInTheDocument()
+    const nav = screen.getByRole('link', { name: 'GitHub' })
+    expect(nav).toHaveAttribute('href', '/projects/p1/github')
+    expect(nav).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('button', { name: '管理授权' })).not.toBeInTheDocument()
+    const importButton = await screen.findByRole('button', { name: '导入仓库' })
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).includes('/integrations/github/')),
+    ).toBe(false)
 
-    // 1. Sync installation flips badge from 已暂停 to 已连接 and shows 管理授权 entry
-    expect(await screen.findByText('已暂停')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '管理授权' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '新增安装' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '同步 qgents-org' }))
-    expect(await screen.findByText('已连接')).toBeInTheDocument()
-
-    // 2. Import repository and remove existing repository
-    await user.click(screen.getByRole('button', { name: '导入仓库' }))
+    const prKey = githubKeys.prs('p1', 'closed')
+    const issueKey = githubKeys.issues('p1', 'closed')
+    queryClient.setQueryData(prKey, [])
+    queryClient.setQueryData(issueKey, [])
+    await user.click(importButton)
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByRole('button', { name: '去 GitHub 调整授权' })).toBeInTheDocument()
+    expect(await within(dialog).findByRole('button', { name: '已导入' })).toBeDisabled()
     const frontendRow = (await within(dialog).findByText('qgents-org/frontend')).closest('div')
       ?.parentElement as HTMLElement
     await user.click(within(frontendRow).getByRole('button', { name: '导入' }))
     await user.keyboard('{Escape}')
     expect(await screen.findByText('qgents-org/frontend')).toBeInTheDocument()
+    expect(queryClient.getQueryState(prKey)?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(issueKey)?.isInvalidated).toBe(true)
 
+    queryClient.setQueryData(prKey, [])
+    queryClient.setQueryData(issueKey, [])
     await user.click(screen.getByRole('button', { name: '移除 qgents-org/backend' }))
     await waitFor(() => {
       expect(screen.queryByText('qgents-org/backend')).not.toBeInTheDocument()
     })
+    expect(queryClient.getQueryState(prKey)?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(issueKey)?.isInvalidated).toBe(true)
 
-    // 3. Switch to Pull Requests -> fails once with explicit error + retry -> succeeds & filters closed/merged
     await user.click(screen.getByRole('tab', { name: 'Pull Requests' }))
     expect(await screen.findByText('Pull Requests 加载失败')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '重试' }))
@@ -210,8 +225,94 @@ describe('CodePage external workflow', () => {
     expect(await screen.findByText('重构代码页')).toBeInTheDocument()
     expect(screen.getByText('Merged')).toBeInTheDocument()
 
-    // 4. Switch to Issues tab
+    await user.click(screen.getByRole('button', { name: '刷新' }))
+    expect(await screen.findByText('已刷新 PR')).toBeInTheDocument()
+    expect(queryClient.getQueryData(prKey)).toEqual([
+      expect.objectContaining({ title: '已刷新 PR' }),
+    ])
+
     await user.click(screen.getByRole('tab', { name: 'Issues' }))
     expect(await screen.findByText('补齐错误重试状态')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '刷新' }))
+    await waitFor(() => expect(showError).toHaveBeenCalledWith('刷新失败'))
+    expect(screen.getByText('补齐错误重试状态')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/projects/p1/github/issues?state=closed&refresh=true',
+      expect.anything(),
+    )
+
+    await user.click(screen.getByRole('tab', { name: 'Pull Requests' }))
+    expect(screen.getByText('已刷新 PR')).toBeInTheDocument()
+    expect(
+      fetchMock.mock.calls.filter(([url]) =>
+        /\/github\/pull-requests\?state=closed(?:&refresh=false)?$/.test(String(url)),
+      ),
+    ).toHaveLength(1)
   })
+
+  it.each([
+    { role: 'PROJECT_ADMIN', suspended: false, bound: false },
+    { role: 'PROJECT_ADMIN', suspended: true, bound: true },
+    { role: 'PROJECT_MEMBER', suspended: false, bound: true },
+  ])(
+    'gates importing by role and active authorization ($role, $suspended, $bound)',
+    async ({ role, suspended, bound }) => {
+      const user = userEvent.setup()
+      fetchMock.mockImplementation(async (input) => {
+        const url = String(input)
+        if (url === '/api/v1/me') {
+          return jsonResponse({
+            data: {
+              user: { id: 'u1', email: 'alice@q.dev', displayName: 'Alice', avatarUrl: null },
+              projects: [],
+            },
+          })
+        }
+        if (url === '/api/v1/projects/p1') {
+          return jsonResponse({
+            data: { id: 'p1', name: '核心项目', role, status: 'ACTIVE' },
+          })
+        }
+        if (url === '/api/v1/integrations/github/installations') {
+          return jsonResponse({
+            data: bound
+              ? [
+                  {
+                    id: 'inst-1',
+                    userId: 'u1',
+                    providerInstallationId: '9001',
+                    accountLogin: 'alice',
+                    accountType: 'User',
+                    suspended,
+                  },
+                ]
+              : [],
+          })
+        }
+        return jsonResponse({ data: [] })
+      })
+
+      const { router } = renderAppAt('/projects/p1/github')
+      expect(await screen.findByText('暂无已导入仓库')).toBeInTheDocument()
+      if (role === 'PROJECT_MEMBER') {
+        expect(screen.queryByRole('button', { name: '导入仓库' })).not.toBeInTheDocument()
+        expect(
+          fetchMock.mock.calls.some(([url]) => String(url).includes('/integrations/github/')),
+        ).toBe(false)
+        return
+      }
+
+      await user.click(await screen.findByRole('button', { name: '导入仓库' }))
+      const dialog = await screen.findByRole('dialog')
+      const settingsLink = await within(dialog).findByRole('link', { name: '前往个人设置' })
+      expect(settingsLink).toHaveAttribute('href', '/settings')
+      expect(
+        fetchMock.mock.calls.some(([url]) =>
+          String(url).endsWith('/integrations/github/repositories'),
+        ),
+      ).toBe(false)
+      await user.click(settingsLink)
+      await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
+    },
+  )
 })
