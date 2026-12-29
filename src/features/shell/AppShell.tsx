@@ -198,7 +198,7 @@ export function AppShell() {
         return
       }
       if (frame.type.startsWith('skill.')) {
-        void queryClient.invalidateQueries({ queryKey: skillKeys.list(frame.projectId) })
+        void queryClient.invalidateQueries({ queryKey: skillKeys.project(frame.projectId) })
         return
       }
       if (frame.type.startsWith('repository.')) {

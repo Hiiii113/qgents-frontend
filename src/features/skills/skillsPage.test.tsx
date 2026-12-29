@@ -1,22 +1,72 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearSessionTokens, setSessionTokens } from '@/shared/api/http'
 import { jsonResponse, renderAppAt } from '@/test/renderApp'
 
-interface MockSkill {
-  id: string
-  projectId: string
-  name: string
-  description: string
-  content: string
-  status: 'ACTIVE' | 'DISABLED'
-  creator: { id: string; displayName: string; avatarUrl: null }
+const skillsUrl = '/api/v1/projects/p1/skills'
+
+function skillSummary(id: string, name: string, status: 'ACTIVE' | 'DISABLED' = 'ACTIVE') {
+  return {
+    id,
+    projectId: 'p1',
+    directoryName: name,
+    name,
+    description: '上线前核对清单',
+    fileCount: 1,
+    status,
+    creator: { id: 'u1', displayName: 'Alice', avatarUrl: null },
+    createdAt: '2026-12-28T10:00:00',
+    updatedAt: '2026-12-28T10:00:00',
+  }
+}
+
+const fetchMock = vi.fn<typeof fetch>()
+
+function renderSkillsPage(
+  handleSkills: (url: string, method: string, body: RequestInit['body']) => Response | undefined,
+  status: 'ACTIVE' | 'ARCHIVED' = 'ACTIVE',
+  role: 'PROJECT_MEMBER' | 'PROJECT_ADMIN' = 'PROJECT_MEMBER',
+) {
+  fetchMock.mockImplementation(async (input, init) => {
+    const url = String(input)
+    const method = init?.method ?? 'GET'
+
+    if (url === '/api/v1/me' && method === 'GET') {
+      return jsonResponse({
+        data: {
+          user: { id: 'u1', email: 'alice@qgents.dev', displayName: 'Alice', avatarUrl: null },
+          projects: [],
+        },
+      })
+    }
+    if (url === '/api/v1/notifications' && method === 'GET') return jsonResponse({ data: [] })
+    if (url.startsWith('/api/v1/projects?') && method === 'GET') {
+      return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
+    }
+    if (url === '/api/v1/projects/p1' && method === 'GET') {
+      return jsonResponse({
+        data: {
+          id: 'p1',
+          name: '核心项目',
+          description: '',
+          role,
+          status,
+          memberCount: 2,
+          avatarUrl: null,
+        },
+      })
+    }
+
+    const response = handleSkills(url, method, init?.body)
+    if (response) return response
+    throw new Error(`Unexpected request: ${method} ${url}`)
+  })
+
+  return renderAppAt('/projects/p1/skills')
 }
 
 describe('SkillsPage external workflow', () => {
-  const fetchMock = vi.fn<typeof fetch>()
-
   beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock)
     fetchMock.mockReset()
@@ -28,274 +78,453 @@ describe('SkillsPage external workflow', () => {
     vi.unstubAllGlobals()
   })
 
-  it('uploads and edits Skills without tags, retries failed edits, and toggles status', async () => {
-    const user = userEvent.setup()
-    let failNextPatch = true
-    let skills: MockSkill[] = [
-      {
-        id: 's1',
-        projectId: 'p1',
-        name: '部署检查',
-        description: '上线前核对清单',
-        content: '# 部署检查\n- 检查环境变量',
-        status: 'DISABLED',
-        creator: { id: 'u1', displayName: 'Alice', avatarUrl: null },
-      },
-    ]
-
-    fetchMock.mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = (init?.method ?? 'GET').toUpperCase()
-
-      if (url === '/api/v1/me' && method === 'GET') {
-        return jsonResponse({
-          data: {
-            user: { id: 'u1', email: 'alice@qgents.dev', displayName: 'Alice', avatarUrl: null },
-            projects: [],
-          },
-        })
-      }
-      if (url === '/api/v1/notifications' && method === 'GET') return jsonResponse({ data: [] })
-      if (url.startsWith('/api/v1/projects?') && method === 'GET') {
-        return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
-      }
-      if (url === '/api/v1/projects/p1' && method === 'GET') {
-        return jsonResponse({
-          data: {
-            id: 'p1',
-            name: '核心项目',
-            description: '',
-            role: 'PROJECT_ADMIN',
-            status: 'ACTIVE',
-            memberCount: 2,
-            avatarUrl: null,
-          },
-        })
-      }
-      if (url === '/api/v1/projects/p1/skills' && method === 'GET') {
-        return jsonResponse({
-          data: skills.map((skill) => (skill.id === 's1' ? { ...skill, tags: ['deploy'] } : skill)),
-        })
-      }
-      if (url === '/api/v1/projects/p1/skills/preview' && method === 'POST') {
-        return jsonResponse({
-          data: { name: '代码评审规范', description: 'PR 审查指南', content: '# 规范' },
-        })
-      }
-      if (url === '/api/v1/projects/p1/skills' && method === 'POST') {
-        const created: MockSkill = {
-          id: 's2',
-          projectId: 'p1',
-          name: '代码评审规范',
-          description: 'PR 审查指南',
-          content: '# 代码评审规范\n先看测试再看实现',
-          status: 'ACTIVE',
-          creator: { id: 'u1', displayName: 'Alice', avatarUrl: null },
-        }
-        skills = [created, ...skills]
-        return jsonResponse({ data: created }, 201)
-      }
-      if (url === '/api/v1/projects/p1/skills/s1' && method === 'PATCH') {
-        if (failNextPatch) {
-          failNextPatch = false
-          return jsonResponse({ error: { code: 'CONFLICT', message: '版本冲突' } }, 409)
-        }
-        const body = JSON.parse(String(init?.body)) as { content: string }
-        skills = skills.map((s) => (s.id === 's1' ? { ...s, content: body.content } : s))
-        return jsonResponse({ data: skills.find((s) => s.id === 's1') })
-      }
-      if (url === '/api/v1/projects/p1/skills/s1/enable' && method === 'POST') {
-        skills = skills.map((s) => (s.id === 's1' ? { ...s, status: 'ACTIVE' } : s))
-        return jsonResponse({ data: skills.find((s) => s.id === 's1') })
-      }
-      if (url === '/api/v1/projects/p1/skills/s1/disable' && method === 'POST') {
-        skills = skills.map((s) => (s.id === 's1' ? { ...s, status: 'DISABLED' } : s))
-        return jsonResponse({ data: skills.find((s) => s.id === 's1') })
-      }
-
-      throw new Error(`Unexpected request: ${method} ${url}`)
-    })
-
-    renderAppAt('/projects/p1/skills')
-
-    expect(await screen.findByText('部署检查')).toBeInTheDocument()
-    expect(screen.getByText('已停用', { selector: 'article span' })).toBeInTheDocument()
-    expect(screen.queryByText('#deploy')).not.toBeInTheDocument()
-    expect(screen.queryByText(/^(仅自己可见|项目共享)$/)).not.toBeInTheDocument()
-
-    // 1. Upload a new Skill
-    await user.click(screen.getByRole('button', { name: '上传 Skill' }))
-    const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).queryByLabelText('标签')).not.toBeInTheDocument()
-    expect(within(dialog).queryByText('可见范围')).not.toBeInTheDocument()
-    expect(
-      within(dialog).queryByRole('button', { name: /^(仅自己可见|项目共享)$/ }),
-    ).not.toBeInTheDocument()
-    const fileInput = dialog.querySelector('input[type="file"]') as HTMLInputElement
-    const file = new File(['# 代码评审规范\n先看测试再看实现'], 'SKILL.md', {
-      type: 'text/markdown',
-    })
-    fireEvent.change(fileInput, { target: { files: [file] } })
-    expect(await within(dialog).findByText('代码评审规范')).toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: '上传' }))
-    expect(await screen.findByText('代码评审规范')).toBeInTheDocument()
-    const createRequest = fetchMock.mock.calls.find(
-      ([url, init]) => url === '/api/v1/projects/p1/skills' && init?.method === 'POST',
-    )
-    const formData = createRequest?.[1]?.body as FormData
-    expect(Object.fromEntries(formData)).toEqual({ file })
-
-    // 2. Edit disabled Skill — first save fails and must preserve edits + keep dialog open
-    const deployCard = screen.getByText('部署检查').closest('article') as HTMLElement
-    await user.click(within(deployCard).getByRole('button', { name: '编辑' }))
-    const editDialog = await screen.findByRole('dialog')
-    expect(within(editDialog).queryByLabelText('标签')).not.toBeInTheDocument()
-    const contentArea = within(editDialog).getByLabelText('SKILL.md 内容')
-    const updatedContent = '# 部署检查\n- 检查环境变量\n- 确认回滚脚本'
-    await user.clear(contentArea)
-    await user.type(contentArea, updatedContent)
-    await user.click(within(editDialog).getByRole('button', { name: '保存修改' }))
-
-    await waitFor(() => {
-      expect(screen.getByRole('dialog')).toBeInTheDocument()
-    })
-    expect(contentArea).toHaveValue(updatedContent)
-
-    // Retry save -> succeeds and closes dialog; inspect shows updated content
-    await user.click(within(editDialog).getByRole('button', { name: '保存修改' }))
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    })
-    const patchBodies = fetchMock.mock.calls
-      .filter(([url, init]) => url === '/api/v1/projects/p1/skills/s1' && init?.method === 'PATCH')
-      .map(([, init]) => JSON.parse(String(init?.body)))
-    expect(patchBodies).toEqual([{ content: updatedContent }, { content: updatedContent }])
-    await user.click(within(deployCard).getByRole('button', { name: '查看' }))
-    expect(await screen.findByText(/确认回滚脚本/)).toBeInTheDocument()
-    await user.keyboard('{Escape}')
-
-    await user.click(within(deployCard).getByRole('button', { name: '启用' }))
-    expect(await within(deployCard).findByText('启用中')).toBeInTheDocument()
-    await user.click(within(deployCard).getByRole('button', { name: '停用' }))
-    expect(await within(deployCard).findByText('已停用')).toBeInTheDocument()
-
-    await user.click(screen.getByRole('tab', { name: /启用中/ }))
-    expect(screen.queryByText('部署检查')).not.toBeInTheDocument()
-    expect(screen.getByText('代码评审规范')).toBeInTheDocument()
-    await user.click(screen.getByRole('tab', { name: /已停用/ }))
-    expect(screen.getByText('部署检查')).toBeInTheDocument()
-    expect(screen.queryByText('代码评审规范')).not.toBeInTheDocument()
-  })
-
   it.each([
-    { role: 'PROJECT_MEMBER', projectStatus: 'ACTIVE', skillStatus: 'ACTIVE' },
-    { role: 'PROJECT_ADMIN', projectStatus: 'ARCHIVED', skillStatus: 'DISABLED' },
-  ] as const)(
-    'allows read-only inspection for $role in an $projectStatus project',
-    async ({ role, projectStatus, skillStatus }) => {
-      const user = userEvent.setup()
-      let skills: MockSkill[] = [
-        {
-          id: 's-extra',
-          projectId: 'p1',
-          name: 'grill-with-docs',
-          description: 'A relentless interview to sharpen a plan or design.',
-          content: [
-            '---',
-            'name: grill-with-docs',
-            'description: A relentless interview to sharpen a plan or design.',
-            'disable-model-invocation: true',
-            '---',
-            '',
-            'Call the Skill tool twice, for "grilling" and "domain-modeling".',
-          ].join('\n'),
-          status: skillStatus,
-          creator: { id: 'u1', displayName: 'Alice', avatarUrl: null },
-        },
-      ]
+    { filename: 'SKILL.md', archive: false, summary: '成功 1 个，失败 0 个' },
+    { filename: 'skills.zip', archive: true, summary: '成功 1 个，失败 1 个' },
+  ])('lets a member preview and import $filename', async ({ filename, archive, summary }) => {
+    const user = userEvent.setup()
+    const file = new File(['skill package'], filename)
+    const importedSkill = skillSummary('s2', '代码评审规范')
+    const validItem = {
+      sourcePath: archive ? 'review' : '.',
+      name: importedSkill.name,
+      description: importedSkill.description,
+      fileCount: 1,
+      valid: true,
+      errorCode: null,
+      errorMessage: null,
+    }
+    const invalidItem = {
+      sourcePath: 'broken',
+      name: null,
+      description: null,
+      fileCount: 1,
+      valid: false,
+      errorCode: 'INVALID_SKILL_DOCUMENT',
+      errorMessage: '缺少 description',
+    }
+    const uploadedFiles: Record<string, FormDataEntryValue>[] = []
+    let imported = false
 
-      fetchMock.mockImplementation(async (input, init) => {
-        const url = String(input)
-        const method = (init?.method ?? 'GET').toUpperCase()
-        if (url === '/api/v1/me' && method === 'GET') {
-          return jsonResponse({
-            data: {
-              user: { id: 'u1', email: 'alice@qgents.dev', displayName: 'Alice', avatarUrl: null },
-              projects: [],
-            },
-          })
-        }
-        if (url === '/api/v1/notifications' && method === 'GET') return jsonResponse({ data: [] })
-        if (url.startsWith('/api/v1/projects?') && method === 'GET') {
-          return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
-        }
-        if (url === '/api/v1/projects/p1' && method === 'GET') {
-          return jsonResponse({
-            data: {
-              id: 'p1',
-              name: '核心项目',
-              description: '',
-              role,
-              status: projectStatus,
-              memberCount: 2,
-              avatarUrl: null,
-            },
-          })
-        }
-        if (url === '/api/v1/projects/p1/skills' && method === 'GET') {
-          return jsonResponse({ data: skills })
-        }
-        throw new Error(`Unexpected request: ${method} ${url}`)
-      })
-
-      const { queryClient } = renderAppAt('/projects/p1/skills')
-
-      await screen.findByRole('heading', { name: 'grill-with-docs' })
-      const extraCard = screen.getByRole('article')
-      expect(screen.queryByRole('button', { name: '上传 Skill' })).not.toBeInTheDocument()
-      expect(
-        within(extraCard).queryAllByRole('button', { name: /^(编辑|启用|停用)$/ }),
-      ).toHaveLength(0)
-      if (role === 'PROJECT_MEMBER') {
-        expect(screen.queryByRole('tab', { name: /已停用/ })).not.toBeInTheDocument()
+    renderSkillsPage((url, method, body) => {
+      if (url === skillsUrl && method === 'GET') {
+        return jsonResponse({ data: imported ? [importedSkill] : [] })
       }
+      if (url === `${skillsUrl}/preview` && method === 'POST' && body instanceof FormData) {
+        uploadedFiles.push(Object.fromEntries(body))
+        return jsonResponse({
+          data: {
+            items: archive ? [validItem, invalidItem] : [validItem],
+            validCount: 1,
+            invalidCount: archive ? 1 : 0,
+          },
+        })
+      }
+      if (url === skillsUrl && method === 'POST' && body instanceof FormData) {
+        uploadedFiles.push(Object.fromEntries(body))
+        imported = true
+        return jsonResponse(
+          {
+            data: {
+              succeeded: [importedSkill],
+              failed: archive
+                ? [
+                    {
+                      sourcePath: 'broken',
+                      name: null,
+                      code: 'INVALID_SKILL_DOCUMENT',
+                      message: '缺少 description',
+                    },
+                  ]
+                : [],
+              succeededCount: 1,
+              failedCount: archive ? 1 : 0,
+            },
+          },
+          201,
+        )
+      }
+    })
 
-      const file = new File(['# Skill'], 'SKILL.md', { type: 'text/markdown' })
+    const upload = await screen.findByRole('button', { name: '上传 Skill' })
+    if (archive) {
       fireEvent.drop(screen.getByRole('region', { name: 'Skill 列表' }), {
         dataTransfer: { files: [file] },
       })
+    } else {
+      await user.click(upload)
+      const input = within(
+        screen.getByRole('dialog', { name: '上传 Skill' }),
+      ).getByLabelText<HTMLInputElement>('选择 Skill 文件')
+      expect(input.accept.split(',')).toContain('.zip')
+      await user.upload(input, file)
+    }
+
+    const dialog = within(await screen.findByRole('dialog', { name: '上传 Skill' }))
+    expect(await dialog.findByText(importedSkill.name)).toBeInTheDocument()
+    expect(dialog.getByText(importedSkill.description)).toBeInTheDocument()
+    expect(
+      dialog.getByText(archive ? '可导入 1 个，无法导入 1 个' : '可导入 1 个，无法导入 0 个'),
+    ).toBeInTheDocument()
+    if (archive) {
+      expect(dialog.getByText('broken')).toBeInTheDocument()
+      expect(dialog.getByText('缺少 description')).toBeInTheDocument()
+    }
+    expect(imported).toBe(false)
+
+    await user.click(dialog.getByRole('button', { name: '上传' }))
+    expect(await dialog.findByText(summary)).toBeInTheDocument()
+    if (archive) {
+      expect(dialog.getByText('broken')).toBeInTheDocument()
+      expect(dialog.getByText('缺少 description')).toBeInTheDocument()
+    }
+    expect(uploadedFiles).toEqual([{ file }, { file }])
+    await user.click(dialog.getByRole('button', { name: '完成' }))
+    expect(await screen.findByRole('heading', { name: importedSkill.name })).toBeInTheDocument()
+  })
+
+  it('shows an archive-level preview rejection and disables upload', async () => {
+    const message = '无法读取上传文件或 ZIP 已损坏'
+    renderSkillsPage((url, method) => {
+      if (url === skillsUrl && method === 'GET') return jsonResponse({ data: [] })
+      if (url === `${skillsUrl}/preview` && method === 'POST') {
+        return jsonResponse({ error: { code: 'INVALID_SKILL_ARCHIVE', message } }, 422)
+      }
+    })
+
+    await screen.findByRole('button', { name: '上传 Skill' })
+    fireEvent.drop(screen.getByRole('region', { name: 'Skill 列表' }), {
+      dataTransfer: { files: [new File(['invalid archive'], 'skills.zip')] },
+    })
+
+    const dialog = within(await screen.findByRole('dialog', { name: '上传 Skill' }))
+    expect(await dialog.findByRole('alert')).toHaveTextContent(message)
+    expect(dialog.getByRole('button', { name: '上传' })).toBeDisabled()
+  })
+
+  it('uses the selected filename for an unnamed root Skill in preview', async () => {
+    const message = '必须包含 frontmatter 和非空正文'
+    renderSkillsPage((url, method) => {
+      if (url === skillsUrl && method === 'GET') return jsonResponse({ data: [] })
+      if (url === `${skillsUrl}/preview` && method === 'POST') {
+        return jsonResponse({
+          data: {
+            items: [
+              {
+                sourcePath: '.',
+                name: null,
+                description: null,
+                fileCount: 1,
+                valid: false,
+                errorCode: 'INVALID_SKILL_DOCUMENT',
+                errorMessage: message,
+              },
+            ],
+            validCount: 0,
+            invalidCount: 1,
+          },
+        })
+      }
+    })
+
+    await screen.findByRole('button', { name: '上传 Skill' })
+    fireEvent.drop(screen.getByRole('region', { name: 'Skill 列表' }), {
+      dataTransfer: { files: [new File(['archive'], 'root-skill.zip')] },
+    })
+
+    const dialog = within(await screen.findByRole('dialog', { name: '上传 Skill' }))
+    const row = within(await dialog.findByRole('listitem'))
+    expect(row.getByText('root-skill.zip')).toBeInTheDocument()
+    expect(row.getByText(message)).toBeInTheDocument()
+    expect(row.queryByText('.')).not.toBeInTheDocument()
+    expect(dialog.getByRole('button', { name: '上传' })).toBeDisabled()
+  })
+
+  it('shows a failed root import by name without a path subtitle', async () => {
+    const user = userEvent.setup()
+    const skill = skillSummary('s1', '部署检查')
+    const message = '项目内已存在同名 Skill'
+    renderSkillsPage((url, method) => {
+      if (url === skillsUrl && method === 'GET') return jsonResponse({ data: [] })
+      if (url === `${skillsUrl}/preview` && method === 'POST') {
+        return jsonResponse({
+          data: {
+            items: [
+              {
+                sourcePath: '.',
+                name: skill.name,
+                description: skill.description,
+                fileCount: 1,
+                valid: true,
+                errorCode: null,
+                errorMessage: null,
+              },
+            ],
+            validCount: 1,
+            invalidCount: 0,
+          },
+        })
+      }
+      if (url === skillsUrl && method === 'POST') {
+        return jsonResponse({
+          data: {
+            succeeded: [],
+            failed: [{ sourcePath: '.', name: skill.name, code: 'SKILL_NAME_CONFLICT', message }],
+            succeededCount: 0,
+            failedCount: 1,
+          },
+        })
+      }
+    })
+
+    await screen.findByRole('button', { name: '上传 Skill' })
+    fireEvent.drop(screen.getByRole('region', { name: 'Skill 列表' }), {
+      dataTransfer: { files: [new File(['skill'], 'SKILL.md')] },
+    })
+
+    const dialog = within(await screen.findByRole('dialog', { name: '上传 Skill' }))
+    expect(await dialog.findByText(skill.description)).toBeInTheDocument()
+    await user.click(dialog.getByRole('button', { name: '上传' }))
+
+    expect(await dialog.findByText('成功 0 个，失败 1 个')).toBeInTheDocument()
+    const row = within(dialog.getByRole('listitem'))
+    expect(row.getByText(skill.name)).toBeInTheDocument()
+    expect(row.getByText(message)).toBeInTheDocument()
+    expect(row.queryByText('.')).not.toBeInTheDocument()
+  })
+
+  it('lets a member filter, enable, disable and confirm deletion of a Skill', async () => {
+    const user = userEvent.setup()
+    let deployment = skillSummary('s1', '部署检查', 'DISABLED')
+    const review = skillSummary('s2', '代码评审')
+    let deleted = false
+
+    renderSkillsPage((url, method) => {
+      if (url === skillsUrl && method === 'GET') {
+        return jsonResponse({ data: deleted ? [review] : [deployment, review] })
+      }
+      if (url === `${skillsUrl}/s1/enable` && method === 'POST') {
+        deployment = { ...deployment, status: 'ACTIVE' }
+        return jsonResponse({ data: deployment })
+      }
+      if (url === `${skillsUrl}/s1/disable` && method === 'POST') {
+        deployment = { ...deployment, status: 'DISABLED' }
+        return jsonResponse({ data: deployment })
+      }
+      if (url === `${skillsUrl}/s1` && method === 'DELETE') {
+        deleted = true
+        return jsonResponse({ data: null })
+      }
+    })
+
+    expect(await screen.findByRole('heading', { name: '部署检查' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '编辑' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: /启用中/ }))
+    expect(screen.queryByRole('heading', { name: '部署检查' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '代码评审' })).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /已停用/ }))
+    expect(screen.queryByRole('heading', { name: '代码评审' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '部署检查' })).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /全部/ }))
+
+    const deployCard = screen.getByRole('heading', { name: '部署检查' }).closest('article')
+    assert.exists(deployCard)
+    const card = within(deployCard)
+    await user.click(card.getByRole('button', { name: '启用' }))
+    expect(await card.findByText('启用中')).toBeInTheDocument()
+    await user.click(card.getByRole('button', { name: '停用' }))
+    expect(await card.findByText('已停用')).toBeInTheDocument()
+
+    await user.click(card.getByRole('button', { name: '删除' }))
+    const confirm = within(await screen.findByRole('dialog', { name: '删除 Skill' }))
+    expect(confirm.getByText(/部署检查/)).toBeInTheDocument()
+    await user.click(confirm.getByRole('button', { name: '取消' }))
+    expect(deleted).toBe(false)
+    expect(card.getByRole('heading', { name: '部署检查' })).toBeInTheDocument()
+
+    await user.click(card.getByRole('button', { name: '删除' }))
+    const reopened = within(await screen.findByRole('dialog', { name: '删除 Skill' }))
+    await user.click(reopened.getByRole('button', { name: '确认删除' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: '部署检查' })).not.toBeInTheDocument()
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-      expect(
-        fetchMock.mock.calls.some(([url]) => url === '/api/v1/projects/p1/skills/preview'),
-      ).toBe(false)
+    })
+    expect(deleted).toBe(true)
+    expect(screen.getByRole('heading', { name: '代码评审' })).toBeInTheDocument()
+  })
 
-      await user.click(within(extraCard).getByRole('button', { name: '查看' }))
+  it('lets an admin inspect Markdown, scripts and binary files in a Skill directory', async () => {
+    const user = userEvent.setup()
+    const skill = { ...skillSummary('s1', '部署检查'), fileCount: 4 }
+    const reference = { path: 'references/发布 & 回滚.md', sizeBytes: 80 }
+    const script = { path: 'scripts/deploy.sh', sizeBytes: 18 }
+    const binary = { path: 'assets/logo.png', sizeBytes: 2048 }
+    const content = '---\nname: 部署检查\ndescription: 上线前核对清单\n---\n\n## 部署步骤'
+    const requestedPaths: string[] = []
 
-      const dialog = await screen.findByRole('dialog')
-      expect(within(dialog).getByText('名称')).toBeInTheDocument()
-      expect(within(dialog).getByText('描述')).toBeInTheDocument()
-      expect(within(dialog).getByText('正文')).toBeInTheDocument()
-      expect(within(dialog).getByText('grill-with-docs')).toBeInTheDocument()
-      expect(
-        within(dialog).getByText('A relentless interview to sharpen a plan or design.'),
-      ).toBeInTheDocument()
-      expect(within(dialog).queryByText(/disable-model-invocation/)).not.toBeInTheDocument()
-      expect(within(dialog).queryByText(/name: grill-with-docs/)).not.toBeInTheDocument()
-      expect(
-        within(dialog).getByText(
-          'Call the Skill tool twice, for "grilling" and "domain-modeling".',
-        ),
-      ).toBeInTheDocument()
-      expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument()
-      expect(
-        within(dialog).queryAllByRole('button', { name: /^(编辑|启用|停用|保存修改)$/ }),
-      ).toHaveLength(0)
+    renderSkillsPage(
+      (url, method) => {
+        if (url === skillsUrl && method === 'GET') return jsonResponse({ data: [skill] })
+        if (url === `${skillsUrl}/s1` && method === 'GET') {
+          return jsonResponse({
+            data: {
+              ...skill,
+              content,
+              files: [{ path: 'SKILL.md', sizeBytes: 92 }, binary, reference, script],
+            },
+          })
+        }
+        if (url.startsWith(`${skillsUrl}/s1/file?`) && method === 'GET') {
+          const params = new URL(url, 'https://qgents.test').searchParams
+          const path = params.get('path') ?? ''
+          requestedPaths.push(path)
+          if (path === reference.path) {
+            return jsonResponse({ data: { ...reference, binary: false, content: '## 回滚指南' } })
+          }
+          if (path === script.path) {
+            return jsonResponse({ data: { ...script, binary: false, content: 'echo deploy' } })
+          }
+          if (path === binary.path) {
+            return jsonResponse({ data: { ...binary, binary: true, content: null } })
+          }
+        }
+      },
+      'ACTIVE',
+      'PROJECT_ADMIN',
+    )
 
-      await user.keyboard('{Escape}')
-      skills = []
-      await queryClient.invalidateQueries({ queryKey: ['projects', 'p1', 'skills'] })
-      expect(await screen.findByText('暂无 Skill')).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: '上传 SKILL.md' })).not.toBeInTheDocument()
-    },
-  )
+    expect(await screen.findByText('4 个文件')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '编辑' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '查看' }))
+
+    const dialog = within(await screen.findByRole('dialog', { name: 'Skill 详情' }))
+    expect(await dialog.findByRole('heading', { name: '部署步骤' })).toBeInTheDocument()
+    expect(dialog.getByRole('button', { name: 'SKILL.md' })).toHaveAttribute('aria-pressed', 'true')
+    expect(dialog.queryByText(/name: 部署检查/)).not.toBeInTheDocument()
+    expect(requestedPaths).toEqual([])
+
+    await user.click(dialog.getByRole('button', { name: reference.path }))
+    expect(await dialog.findByRole('heading', { name: '回滚指南' })).toBeInTheDocument()
+    expect(dialog.queryByRole('heading', { name: '部署步骤' })).not.toBeInTheDocument()
+
+    await user.click(dialog.getByRole('button', { name: script.path }))
+    expect(await dialog.findByText('echo deploy', { selector: 'pre' })).toBeInTheDocument()
+
+    await user.click(dialog.getByRole('button', { name: binary.path }))
+    expect(await dialog.findByText(/二进制文件.*2\.0 KB/)).toBeInTheDocument()
+    expect(dialog.queryByText('echo deploy')).not.toBeInTheDocument()
+    expect(requestedPaths).toEqual([reference.path, script.path, binary.path])
+
+    await user.click(dialog.getByRole('button', { name: 'SKILL.md' }))
+    expect(dialog.getByRole('heading', { name: '部署步骤' })).toBeInTheDocument()
+    expect(dialog.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(dialog.queryByRole('button', { name: /编辑|保存/ })).not.toBeInTheDocument()
+  })
+
+  it('keeps an archived project read-only even for an admin', async () => {
+    const user = userEvent.setup()
+    const skill = skillSummary('s1', '部署检查', 'DISABLED')
+    const activeSkill = skillSummary('s2', '代码评审')
+    renderSkillsPage(
+      (url, method) => {
+        if (url === skillsUrl && method === 'GET')
+          return jsonResponse({ data: [skill, activeSkill] })
+        if (url === `${skillsUrl}/s1` && method === 'GET') {
+          return jsonResponse({
+            data: {
+              ...skill,
+              content: '---\nname: 部署检查\ndescription: 上线前核对清单\n---\n\n## 确认回滚脚本',
+              files: [{ path: 'SKILL.md', sizeBytes: 96 }],
+            },
+          })
+        }
+      },
+      'ARCHIVED',
+      'PROJECT_ADMIN',
+    )
+
+    expect(await screen.findByRole('heading', { name: '部署检查' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /全部/ })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('heading', { name: activeSkill.name })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /^(上传 Skill|选择文件|启用|停用|删除|编辑)$/ }),
+    ).not.toBeInTheDocument()
+    fireEvent.drop(screen.getByRole('region', { name: 'Skill 列表' }), {
+      dataTransfer: { files: [new File(['# Skill'], 'SKILL.md')] },
+    })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url]) => url === `${skillsUrl}/preview`)).toBe(false)
+
+    await user.click(screen.getByRole('tab', { name: /启用中/ }))
+    expect(screen.queryByRole('heading', { name: skill.name })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: activeSkill.name })).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /已停用/ }))
+    expect(screen.queryByRole('heading', { name: activeSkill.name })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: skill.name })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '查看' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Skill 详情' }))
+    expect(await dialog.findByRole('heading', { name: '确认回滚脚本' })).toBeInTheDocument()
+    expect(dialog.getByText('名称')).toBeInTheDocument()
+    expect(dialog.getByText('描述')).toBeInTheDocument()
+    expect(dialog.getByText('正文')).toBeInTheDocument()
+    expect(dialog.getByText(skill.name)).toBeInTheDocument()
+    expect(dialog.getByText(skill.description)).toBeInTheDocument()
+    expect(dialog.queryByText(/name: 部署检查|description:/)).not.toBeInTheDocument()
+    expect(dialog.queryByRole('button', { name: 'SKILL.md' })).not.toBeInTheDocument()
+    expect(dialog.queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
+  it('refreshes the list and open details when another member deletes the Skill', async () => {
+    const user = userEvent.setup()
+    const socket: { onmessage?: (event: MessageEvent) => void; close: () => void } = {
+      close: vi.fn(),
+    }
+    vi.stubGlobal(
+      'WebSocket',
+      vi.fn(() => socket),
+    )
+    const skill = skillSummary('s1', '部署检查')
+    let deleted = false
+
+    renderSkillsPage((url, method) => {
+      if (url === skillsUrl && method === 'GET')
+        return jsonResponse({ data: deleted ? [] : [skill] })
+      if (url === `${skillsUrl}/s1` && method === 'GET') {
+        if (deleted) return jsonResponse({ error: { message: 'Skill 不存在' } }, 404)
+        return jsonResponse({
+          data: { ...skill, content: '## 部署步骤', files: [{ path: 'SKILL.md', sizeBytes: 24 }] },
+        })
+      }
+    })
+
+    await user.click(await screen.findByRole('button', { name: '查看' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Skill 详情' }))
+    expect(await dialog.findByRole('heading', { name: '部署步骤' })).toBeInTheDocument()
+
+    deleted = true
+    expect(socket.onmessage).toBeTypeOf('function')
+    socket.onmessage?.(
+      new MessageEvent('message', {
+        data: JSON.stringify({
+          type: 'skill.deleted',
+          scope: 'project',
+          projectId: 'p1',
+          resourceId: 's1',
+          payload: {
+            projectId: 'p1',
+            resourceType: 'SKILL',
+            resourceId: 's1',
+            eventVersion: 1,
+            updatedAt: '2026-12-28T00:00:00Z',
+          },
+        }),
+      }),
+    )
+
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Skill 不存在')
+    await user.keyboard('{Escape}')
+    expect(await screen.findByText('暂无 Skill')).toBeInTheDocument()
+  })
 })
