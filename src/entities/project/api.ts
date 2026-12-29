@@ -1,5 +1,5 @@
 import { avatarConfirmSchema, avatarCredentialSchema } from '@/entities/auth/schemas'
-import { apiRequest, apiRequestAllPages } from '@/shared/api/http'
+import { apiRequest, apiRequestAllPages, apiRequestVoid } from '@/shared/api/http'
 import { type ProjectRole, projectMemberSchema, projectSchema } from './schemas'
 
 export interface CreateProjectInput {
@@ -50,6 +50,10 @@ export const projectApi = {
     return apiRequest(`/projects/${encodeURIComponent(projectId)}/restore`, projectSchema, {
       method: 'POST',
     })
+  },
+
+  deleteProject(projectId: string) {
+    return apiRequestVoid(`/projects/${encodeURIComponent(projectId)}`, { method: 'DELETE' })
   },
 
   createAvatarCredential(projectId: string, input: { mediaType: string; sizeBytes: number }) {

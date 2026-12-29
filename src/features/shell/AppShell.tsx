@@ -19,12 +19,12 @@ import {
   Sun,
   User,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { useMeQuery, useSignOut } from '@/entities/auth'
 import { githubKeys } from '@/entities/github'
 import { memoryKeys } from '@/entities/memory'
 import { notificationKeys } from '@/entities/notification'
-import { projectKeys, useProjectsQuery } from '@/entities/project'
+import { evictDeletedProject, projectKeys, useProjectsQuery } from '@/entities/project'
 import { skillKeys } from '@/entities/skill'
 import { getSessionTokens, setOnSessionExpired } from '@/shared/api/http'
 import { realtimeClient } from '@/shared/api/ws'
@@ -157,6 +157,16 @@ export function AppShell() {
     toggle: toggleTheme,
   } = useTheme()
 
+  const handleProjectDeleted = useEffectEvent((deletedProjectId: string) => {
+    if (projectId === deletedProjectId) {
+      void navigate({ to: '/projects', replace: true }).finally(() => {
+        evictDeletedProject(queryClient, deletedProjectId)
+      })
+      return
+    }
+    evictDeletedProject(queryClient, deletedProjectId)
+  })
+
   useEffect(() => {
     setOnSessionExpired(() => {
       realtimeClient.disconnect()
@@ -183,6 +193,10 @@ export function AppShell() {
         return
       }
       if (!frame.projectId) return
+      if (frame.type === 'project.deleted') {
+        handleProjectDeleted(frame.projectId)
+        return
+      }
       if (frame.type.startsWith('project.')) {
         void queryClient.invalidateQueries({ queryKey: projectKeys.detail(frame.projectId) })
         void queryClient.invalidateQueries({ queryKey: projectKeys.all })
