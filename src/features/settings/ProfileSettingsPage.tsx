@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { ExternalLink, Monitor, Moon, RefreshCw, Sun, Upload } from 'lucide-react'
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react'
@@ -11,8 +11,8 @@ import {
   useUpdateMeMutation,
 } from '@/entities/auth'
 import {
-  githubApi,
   githubKeys,
+  useCreateInstallationMutation,
   useGitHubInstallationsQuery,
   useSyncInstallationMutation,
 } from '@/entities/github'
@@ -134,7 +134,7 @@ function GitHubAuthorizationCard() {
   const queryClient = useQueryClient()
   const callbackHandled = useRef(false)
   const installationsQuery = useGitHubInstallationsQuery()
-  const createInstallation = useMutation({ mutationFn: githubApi.createInstallation })
+  const createInstallation = useCreateInstallationMutation()
   const syncInstallation = useSyncInstallationMutation()
   const installations = installationsQuery.data ?? []
 

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,6 +8,38 @@ import { jsonResponse, renderAppAt } from '@/test/renderApp'
 
 describe('GitHubPage external workflow', () => {
   const fetchMock = vi.fn<typeof fetch>()
+
+  function mockPullRequests(
+    respond: (url: URL, signal?: AbortSignal | null) => Response | Promise<Response>,
+  ) {
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/v1/me') {
+        return jsonResponse({
+          data: {
+            user: { id: 'u1', email: 'alice@q.dev', displayName: 'Alice', avatarUrl: null },
+            projects: [],
+          },
+        })
+      }
+      if (url.pathname.endsWith('/github/pull-requests')) return respond(url, init?.signal)
+      return jsonResponse({ data: [], page: { nextCursor: null, hasMore: false } })
+    })
+  }
+
+  function pullRequestResponse(title: string) {
+    return jsonResponse({
+      data: [
+        {
+          repository: 'qgents-org/frontend',
+          number: 12,
+          title,
+          state: 'open',
+          htmlUrl: 'https://github.com/qgents-org/frontend/pull/12',
+        },
+      ],
+    })
+  }
 
   beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock)
@@ -233,9 +265,11 @@ describe('GitHubPage external workflow', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Issues' }))
     expect(await screen.findByText('补齐错误重试状态')).toBeInTheDocument()
+    const issueCacheBeforeRefresh = queryClient.getQueryState(issueKey)
     await user.click(screen.getByRole('button', { name: '刷新' }))
     await waitFor(() => expect(showError).toHaveBeenCalledWith('刷新失败'))
     expect(screen.getByText('补齐错误重试状态')).toBeInTheDocument()
+    expect(queryClient.getQueryState(issueKey)).toEqual(issueCacheBeforeRefresh)
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/projects/p1/github/issues?state=closed&refresh=true',
       expect.anything(),
@@ -248,7 +282,98 @@ describe('GitHubPage external workflow', () => {
         /\/github\/pull-requests\?state=closed(?:&refresh=false)?$/.test(String(url)),
       ),
     ).toHaveLength(1)
+
+    await user.click(screen.getByRole('tab', { name: 'Issues' }))
+    expect(screen.getByText('补齐错误重试状态')).toBeInTheDocument()
+    expect(
+      fetchMock.mock.calls.filter(([url]) => String(url).includes('/github/issues?')),
+    ).toHaveLength(2)
   })
+
+  it('uses a normal request when invalidating the cache after manual refresh', async () => {
+    const user = userEvent.setup()
+    const refreshFlags: boolean[] = []
+    mockPullRequests((url) => {
+      const forced = url.searchParams.get('refresh') === 'true'
+      refreshFlags.push(forced)
+      return pullRequestResponse(forced ? '手动刷新后' : '普通加载')
+    })
+
+    const { queryClient } = renderAppAt('/projects/p1/github')
+    await user.click(await screen.findByRole('tab', { name: 'Pull Requests' }))
+    expect(await screen.findByText('普通加载')).toBeInTheDocument()
+    const queryKey = githubKeys.prs('p1', 'open')
+    const cachedQuery = queryClient.getQueryCache().find({ queryKey })
+    const normalQueryFn = cachedQuery?.options.queryFn
+    const queryFnsOnSuccess: (typeof normalQueryFn)[] = []
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (
+        event.query === cachedQuery &&
+        event.type === 'updated' &&
+        event.action.type === 'success'
+      ) {
+        queryFnsOnSuccess.push(event.query.options.queryFn)
+      }
+    })
+    await user.click(screen.getByRole('button', { name: '刷新' }))
+    expect(await screen.findByText('手动刷新后')).toBeInTheDocument()
+    unsubscribe()
+    expect(queryFnsOnSuccess).toEqual([normalQueryFn])
+
+    await act(() => queryClient.invalidateQueries({ queryKey }))
+    expect(await screen.findByText('普通加载')).toBeInTheDocument()
+    expect(refreshFlags).toEqual([false, true, false])
+  })
+
+  it.each(['tab', 'filter', 'project', 'unmount'] as const)(
+    'aborts an in-flight manual refresh during %s navigation without showing a toast',
+    async (change) => {
+      const user = userEvent.setup()
+      const showError = vi.spyOn(toast, 'error')
+      let refreshSignal: AbortSignal | undefined
+      mockPullRequests((url, signal) => {
+        if (url.searchParams.get('refresh') !== 'true') return pullRequestResponse('已缓存 PR')
+        if (!signal) throw new Error('Manual refresh requires an AbortSignal')
+        refreshSignal = signal
+        return new Promise<Response>((_, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+        })
+      })
+
+      const { queryClient, router, unmount } = renderAppAt('/projects/p1/github')
+      await user.click(await screen.findByRole('tab', { name: 'Pull Requests' }))
+      expect(await screen.findByText('已缓存 PR')).toBeInTheDocument()
+      const cacheKey = githubKeys.prs('p1', 'open')
+      const beforeRefresh = queryClient.getQueryState(cacheKey)
+      const refreshButton = screen.getByRole('button', { name: '刷新' })
+      await user.click(refreshButton)
+      expect(refreshSignal?.aborted).toBe(false)
+      expect(refreshButton).toBeDisabled()
+      const pendingLabel = refreshButton.textContent
+
+      switch (change) {
+        case 'tab':
+          await user.click(screen.getByRole('tab', { name: 'Issues' }))
+          break
+        case 'filter':
+          await user.click(screen.getByRole('tab', { name: '已关闭' }))
+          break
+        case 'project':
+          await act(() =>
+            router.navigate({ to: '/projects/$projectId/github', params: { projectId: 'p2' } }),
+          )
+          break
+        case 'unmount':
+          unmount()
+          break
+      }
+
+      expect(refreshSignal?.aborted).toBe(true)
+      expect(showError).not.toHaveBeenCalled()
+      expect(queryClient.getQueryState(cacheKey)).toEqual(beforeRefresh)
+      expect(pendingLabel).toBe('刷新中...')
+    },
+  )
 
   it.each([
     { role: 'PROJECT_ADMIN', suspended: false, bound: false },

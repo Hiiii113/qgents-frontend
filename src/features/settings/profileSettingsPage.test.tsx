@@ -187,14 +187,13 @@ describe('ProfileSettingsPage external workflow', () => {
       expect.objectContaining({ method: 'POST' }),
     )
 
-    const availableKey = ['github', 'available']
-    queryClient.setQueryData(availableKey, [])
+    queryClient.setQueryData(githubKeys.available, [])
     connected = true
     await act(() => router.navigate({ href: '/settings?githubInstalled=1' }))
     expect(await screen.findByText('qgents-org')).toBeInTheDocument()
     expect(screen.getByText('已暂停')).toBeInTheDocument()
     expect(showSuccess).toHaveBeenCalledExactlyOnceWith('GitHub 授权已更新')
-    expect(queryClient.getQueryState(availableKey)?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(githubKeys.available)?.isInvalidated).toBe(true)
     await waitFor(() => expect(router.state.location.href).toBe('/settings'))
 
     const affectedKeys = [

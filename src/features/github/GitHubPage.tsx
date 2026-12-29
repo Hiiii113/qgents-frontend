@@ -1,7 +1,7 @@
-import { isCancelledError, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from '@tanstack/react-router'
 import { CircleDot, GitBranch, GitPullRequest, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   githubApi,
@@ -43,6 +43,59 @@ interface WorkItemRow {
   author?: string | null
   htmlUrl: string
   updatedAt?: string | null
+}
+
+function RefreshWorkItemsButton({
+  projectId,
+  kind,
+  itemState,
+  isFetching,
+}: {
+  projectId: string
+  kind: 'prs' | 'issues'
+  itemState: string
+  isFetching: boolean
+}) {
+  const queryClient = useQueryClient()
+  const activeRequest = useRef<AbortController | null>(null)
+  const [isRefreshing, setIsRefreshing] = useState(false)
+
+  useLayoutEffect(() => () => activeRequest.current?.abort(), [])
+
+  async function refreshWorkItems() {
+    if (activeRequest.current) return
+    const controller = new AbortController()
+    const { signal } = controller
+    activeRequest.current = controller
+    setIsRefreshing(true)
+
+    const listItems = kind === 'prs' ? githubApi.listPullRequests : githubApi.listIssues
+    try {
+      const items = await listItems(projectId, itemState, true, signal)
+      if (!signal.aborted) queryClient.setQueryData(githubKeys[kind](projectId, itemState), items)
+    } catch (err) {
+      if (!signal.aborted && !(err instanceof DOMException && err.name === 'AbortError')) {
+        toast.error(getErrorMessage(err, '刷新失败'))
+      }
+    } finally {
+      if (!signal.aborted) {
+        activeRequest.current = null
+        setIsRefreshing(false)
+      }
+    }
+  }
+
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      leadingIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+      disabled={isFetching || isRefreshing}
+      onClick={() => void refreshWorkItems()}
+    >
+      {isRefreshing ? '刷新中...' : '刷新'}
+    </Button>
+  )
 }
 
 function GitHubWorkItemsList({
@@ -122,7 +175,6 @@ function GitHubWorkItemsList({
 
 export function GitHubPage() {
   const { projectId } = useParams({ from: '/_app/projects/$projectId/github' })
-  const queryClient = useQueryClient()
 
   const { data: project } = useProjectQuery(projectId)
   const [tab, setTab] = useState<'repos' | 'prs' | 'issues'>('repos')
@@ -136,29 +188,6 @@ export function GitHubPage() {
 
   const isAdmin = project?.role === 'PROJECT_ADMIN'
   const repos = reposQuery.data ?? []
-  const isFetchingItems = tab === 'prs' ? prsQuery.isFetching : issuesQuery.isFetching
-
-  async function refreshWorkItems(kind: 'prs' | 'issues') {
-    try {
-      if (kind === 'prs') {
-        await queryClient.fetchQuery({
-          queryKey: githubKeys.prs(projectId, itemState),
-          queryFn: ({ signal }) => githubApi.listPullRequests(projectId, itemState, true, signal),
-          staleTime: 0,
-          retry: false,
-        })
-      } else {
-        await queryClient.fetchQuery({
-          queryKey: githubKeys.issues(projectId, itemState),
-          queryFn: ({ signal }) => githubApi.listIssues(projectId, itemState, true, signal),
-          staleTime: 0,
-          retry: false,
-        })
-      }
-    } catch (err) {
-      if (!isCancelledError(err)) toast.error(getErrorMessage(err, '刷新失败'))
-    }
-  }
 
   return (
     <div className="mx-auto w-full max-w-[1040px] px-6 py-8">
@@ -198,20 +227,13 @@ export function GitHubPage() {
                   <TabsTrigger value="all">全部</TabsTrigger>
                 </TabsList>
               </Tabs>
-              <Button
-                variant="secondary"
-                size="sm"
-                leadingIcon={
-                  <RefreshCw
-                    className={cn('h-3.5 w-3.5', isFetchingItems && 'motion-safe:animate-spin')}
-                    aria-hidden="true"
-                  />
-                }
-                disabled={isFetchingItems}
-                onClick={() => void refreshWorkItems(tab)}
-              >
-                刷新
-              </Button>
+              <RefreshWorkItemsButton
+                key={`${projectId}:${tab}:${itemState}`}
+                projectId={projectId}
+                kind={tab}
+                itemState={itemState}
+                isFetching={tab === 'prs' ? prsQuery.isFetching : issuesQuery.isFetching}
+              />
             </div>
           ) : null}
         </div>

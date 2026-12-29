@@ -143,6 +143,10 @@ export const githubApi = {
   },
 }
 
+export function useCreateInstallationMutation() {
+  return useMutation({ mutationFn: githubApi.createInstallation })
+}
+
 export function useGitHubInstallationsQuery(enabled = true) {
   return useQuery({
     queryKey: githubKeys.installations,
