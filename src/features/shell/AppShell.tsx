@@ -19,7 +19,7 @@ import {
   Sun,
   User,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { useMeQuery, useSignOut } from '@/entities/auth'
 import { githubKeys } from '@/entities/github'
 import { memoryKeys } from '@/entities/memory'
@@ -157,6 +157,14 @@ export function AppShell() {
     toggle: toggleTheme,
   } = useTheme()
 
+  const handleProjectDeleted = useEffectEvent((deletedProjectId: string) => {
+    queryClient.removeQueries({ queryKey: projectKeys.detail(deletedProjectId) })
+    void queryClient.invalidateQueries({ queryKey: projectKeys.all })
+    if (projectId === deletedProjectId) {
+      void navigate({ to: '/projects', replace: true })
+    }
+  })
+
   useEffect(() => {
     setOnSessionExpired(() => {
       realtimeClient.disconnect()
@@ -183,6 +191,10 @@ export function AppShell() {
         return
       }
       if (!frame.projectId) return
+      if (frame.type === 'project.deleted') {
+        handleProjectDeleted(frame.projectId)
+        return
+      }
       if (frame.type.startsWith('project.')) {
         void queryClient.invalidateQueries({ queryKey: projectKeys.detail(frame.projectId) })
         void queryClient.invalidateQueries({ queryKey: projectKeys.all })

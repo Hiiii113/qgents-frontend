@@ -1,9 +1,18 @@
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { Archive, ArrowRight, Plus, RotateCcw, Search, Users } from 'lucide-react'
-import { type FormEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { toast } from 'sonner'
 import {
   useCreateProjectMutation,
+  useDeleteProjectMutation,
   useProjectsQuery,
   useRestoreProjectMutation,
 } from '@/entities/project'
@@ -11,6 +20,10 @@ import { getErrorMessage } from '@/shared/api/http'
 import {
   Avatar,
   Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTrigger,
   EmptyState,
   Input,
   Skeleton,
@@ -44,6 +57,80 @@ function RestoreProjectButton({
     >
       {restoreProject.isPending ? '恢复中…' : '恢复'}
     </Button>
+  )
+}
+
+function DeleteProjectButton({
+  projectId,
+  projectName,
+}: {
+  projectId: string
+  projectName: string
+}) {
+  const deleteProject = useDeleteProjectMutation()
+  const [open, setOpen] = useState(false)
+  const [confirmName, setConfirmName] = useState('')
+  const confirmNameId = useId()
+  const canDelete = confirmName === projectName && !deleteProject.isPending
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (deleteProject.isPending) return
+    setOpen(nextOpen)
+    if (!nextOpen) setConfirmName('')
+  }
+
+  async function submitDelete(event: FormEvent) {
+    event.preventDefault()
+    if (!canDelete) return
+    try {
+      await deleteProject.mutateAsync(projectId)
+      setOpen(false)
+      setConfirmName('')
+      toast.success(`已永久删除「${projectName}」`)
+    } catch (err) {
+      toast.error(getErrorMessage(err, '删除项目失败'))
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger asChild>
+        <Button variant="danger" size="sm" className="h-[26px] px-2 text-[12px]">
+          永久删除
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        title="永久删除项目"
+        description="此操作无法撤销。项目的所有对话、记忆、Skills、附件、工作区和本地文件将被永久删除。设置中的个人 GitHub 授权不受影响。"
+        className="shadow-none!"
+        hideClose
+      >
+        <form onSubmit={submitDelete} className="space-y-4">
+          <div className="space-y-2">
+            <label htmlFor={confirmNameId} className="block break-words text-[13px] text-ink-700">
+              请输入完整项目名称{' '}
+              <strong className="font-semibold text-ink-900">{projectName}</strong>
+            </label>
+            <Input
+              id={confirmNameId}
+              autoComplete="off"
+              spellCheck={false}
+              value={confirmName}
+              onChange={(event) => setConfirmName(event.target.value)}
+              disabled={deleteProject.isPending}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <DialogClose asChild>
+              <Button disabled={deleteProject.isPending}>取消</Button>
+            </DialogClose>
+            <Button type="submit" variant="danger" disabled={!canDelete}>
+              确认永久删除
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -297,16 +384,19 @@ export function ProjectsPage() {
                   ) : null}
                 </Link>
 
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-2.5 text-[12px] text-ink-400">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5 text-[12px] text-ink-400">
                   <span className="inline-flex items-center gap-1 tabular-nums">
                     <Users className="h-3.5 w-3.5" aria-hidden="true" />
                     {project.memberCount ?? 0} 位成员
                   </span>
                   {project.status === 'ARCHIVED' ? (
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <Tag tone="wait">已归档</Tag>
                       {project.role === 'PROJECT_ADMIN' ? (
-                        <RestoreProjectButton projectId={project.id} projectName={project.name} />
+                        <>
+                          <RestoreProjectButton projectId={project.id} projectName={project.name} />
+                          <DeleteProjectButton projectId={project.id} projectName={project.name} />
+                        </>
                       ) : null}
                     </div>
                   ) : null}

@@ -12,6 +12,7 @@ export {
   useAddProjectMemberMutation,
   useArchiveProjectMutation,
   useCreateProjectMutation,
+  useDeleteProjectMutation,
   useProjectMembersQuery,
   useProjectQuery,
   useProjectsQuery,

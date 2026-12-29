@@ -91,6 +91,17 @@ export function useRestoreProjectMutation(projectId: string) {
   })
 }
 
+export function useDeleteProjectMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: projectApi.deleteProject,
+    onSuccess: (_result, projectId) => {
+      queryClient.removeQueries({ queryKey: projectKeys.detail(projectId) })
+      void queryClient.invalidateQueries({ queryKey: projectKeys.all })
+    },
+  })
+}
+
 export function useAddProjectMemberMutation(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
